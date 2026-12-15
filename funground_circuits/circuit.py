@@ -58,6 +58,13 @@ class Circuit:
     def switch(self, a, b, closed=False, name=None):
         return self.add(P.Switch(name or self._auto("S"), closed=closed), a, b)
 
+    def button(self, a, b, name=None):
+        """A push button: a switch that is closed only while it is held (on the bench, while the mouse holds it)."""
+        return self.add(P.Switch(name or self._auto("BTN"), momentary=True), a, b)
+
+    def light_sensor(self, a, b, lux=300.0, name=None):
+        return self.add(P.LightSensor(name or self._auto("LDR"), lux=lux), a, b)
+
     def potentiometer(self, a, wiper, b, ohms=10000, turn=0.5, name=None):
         return self.add(P.Potentiometer(name or self._auto("POT"), ohms=ohms, turn=turn), a, wiper, b)
 
@@ -213,13 +220,14 @@ class Problem:
 
 
 def _si(value, unit):
-    """12.27 mA, 4.5 V, 330 mW: a number with a prefix that keeps three figures."""
+    """12.2 mA, 4.5 V, 23.2 kΩ, 5 pA: a number with the prefix that keeps it between 1 and 1000, three figures."""
     a = abs(value)
-    for factor, prefix in ((1, ""), (1e-3, "m"), (1e-6, "µ"), (1e-9, "n")):
-        if a >= factor or factor == 1e-9:
-            if a >= factor:
-                return "%.3g %s%s" % (value / factor, prefix, unit)
-    return "0 %s" % unit
+    if a < 1e-15:
+        return "0 %s" % unit
+    for factor, prefix in ((1e6, "M"), (1e3, "k"), (1, ""), (1e-3, "m"), (1e-6, "µ"), (1e-9, "n"), (1e-12, "p")):
+        if a >= factor * 0.9995:
+            return "%.3g %s%s" % (value / factor, prefix, unit)
+    return "%.3g f%s" % (value / 1e-15, unit)
 
 
 class Result:
@@ -282,9 +290,9 @@ class Result:
                                      % (p.name, _si(watts, "W"), _si(rt.max_power, "W"), rt.source)))
             if isinstance(p, P.Diode) and r["volts"] < -1.0 and not (set(p.nodes) & floating):
                 found.append(Problem("reversed", p.name, "%s is reverse biased: its cathode is %s above its anode, "
-                                     "so only %s flows. A %s conducts only from anode (+) to cathode (-)."
-                                     % (p.name, _si(-r["volts"], "V"), _si(abs(r["amps"]), "A"), p.kind.upper()
-                                        if p.kind == "led" else p.kind)))
+                                     "so only %s flows. %s conducts only from anode (+) to cathode (-)."
+                                     % (p.name, _si(-r["volts"], "V"), _si(abs(r["amps"]), "A"),
+                                        "An LED" if p.kind == "led" else "A diode")))
         return found
 
     def explain(self, name):
@@ -299,6 +307,14 @@ class Result:
                 name, _si(r["volts"], "V"), _si(r["amps"], "A"), round(100 * p.brightness(self.solution))))
         elif isinstance(p, P.VoltageSource):
             text = "%s gives %s into the circuit at %s." % (name, _si(r["amps"], "A"), _si(r["volts"], "V"))
+        elif isinstance(p, P.LightSensor):
+            text = ("%s sees %g lux, so its resistance is %s; %s flows through it with %s across it."
+                    % (name, p.lux, _si(p.ohms, "Ω"), _si(r["amps"], "A"), _si(r["volts"], "V")))
+        elif isinstance(p, P.Potentiometer):
+            text = ("%s is turned %d%% of the way; its wiper sits at %s." % (name, round(100 * p.turn),
+                                                                            _si(r["wiper_volts"], "V")))
+        elif isinstance(p, P.Switch):
+            text = "%s is %s: %s flows through it." % (name, "closed" if p.closed else "open", _si(r["amps"], "A"))
         else:
             text = "%s: %s across, %s through." % (name, _si(r["volts"], "V"), _si(r["amps"], "A"))
         notes = [str(q) for q in self.problems if q.part == name]

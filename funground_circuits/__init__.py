@@ -14,11 +14,21 @@ Every number comes from solving the circuit (Modified Nodal Analysis), never fro
 """
 from .board import PIN_MODEL, LineLink, Nano, Pin, plug_in, serial_module
 from .circuit import SCHEMA, Circuit, Problem, Result
-from .parts import LED, Capacitor, Diode, Part, Potentiometer, Rating, Resistor, Switch, VoltageSource
+from .backends import backend
+from .parts import LED, Capacitor, Diode, LightSensor, Part, Potentiometer, Rating, Resistor, Switch, VoltageSource
+from .scope import Scope
 from .solver import SolveError
 
 __version__ = "0.1.0.dev0"
 
 __all__ = ["Circuit", "Result", "Problem", "SCHEMA", "Nano", "Pin", "LineLink", "PIN_MODEL", "plug_in",
            "serial_module", "Part", "Rating", "Resistor", "Switch", "Potentiometer", "VoltageSource", "Diode", "LED",
-           "Capacitor", "SolveError"]
+           "Capacitor", "LightSensor", "Scope", "SolveError", "backend", "Bench"]
+
+
+def __getattr__(name):
+    """``Bench`` needs funground; it is imported only when asked for, so the solver alone needs nothing."""
+    if name == "Bench":
+        from .bench import Bench
+        return Bench
+    raise AttributeError("module 'funground_circuits' has no attribute %r" % name)

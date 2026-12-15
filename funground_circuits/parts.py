@@ -95,8 +95,10 @@ class Resistor(Part):
 
 @dataclass
 class Switch(Part):
-    """A switch: almost no resistance when closed, almost none of a path when open."""
+    """A switch: almost no resistance when closed, almost none of a path when open. ``momentary`` makes it a push
+    button: on the bench it is closed only while it is held down."""
     closed: bool = False
+    momentary: bool = False
     on_ohms: float = 0.01
     kind = "switch"
     terminals = ("a", "b")
@@ -104,7 +106,7 @@ class Switch(Part):
     assumptions = "Closed is 0.01 ohms, open is a 1e12 ohm leak; it never bounces."
 
     def params(self):
-        return {"closed": self.closed}
+        return {"closed": self.closed, "momentary": self.momentary}
 
     def stamp(self, s, x, t):
         s.conductance(self.nodes[0], self.nodes[1], 1.0 / self.on_ohms if self.closed else GMIN)
@@ -152,6 +154,47 @@ class Potentiometer(Part):
         v = _voltage(sol, a, b)
         return {"volts": v, "amps": i, "wiper_volts": sol.v(w),
                 "watts": _voltage(sol, a, w) ** 2 / upper + _voltage(sol, w, b) ** 2 / lower}
+
+
+@dataclass
+class LightSensor(Part):
+    """A light-dependent resistor (LDR, photoresistor): the more light, the less resistance.
+
+    R = ``ohms_at_10_lux`` x (lux / 10) ^ -``gamma``, kept between 100 ohms and ``dark_ohms``. The numbers are those of
+    a common GL5528 cell (8 to 20 kilohms at 10 lux, gamma about 0.7, 1 megohm in the dark). ``lux`` is the light on
+    it: about 1 in a dark room, 300 at a desk, 10,000 or more in daylight.
+    """
+    lux: float = 300.0
+    ohms_at_10_lux: float = 10000.0
+    gamma: float = 0.7
+    dark_ohms: float = 1e6
+    kind = "light_sensor"
+    terminals = ("a", "b")
+    fidelity = "typical"
+    assumptions = ("A GL5528-like LDR: R = 10 kilohms x (lux / 10)^-0.7, between 100 ohms and 1 megohm. It answers "
+                   "light at once (a real one takes tens of milliseconds) and does not warm up.")
+    rating: Rating = field(default_factory=lambda: Rating(max_power=0.1, source="GL5528 datasheet (100 mW)"))
+
+    def params(self):
+        return {"lux": self.lux, "ohms_at_10_lux": self.ohms_at_10_lux, "gamma": self.gamma,
+                "dark_ohms": self.dark_ohms}
+
+    @property
+    def ohms(self):
+        if self.lux <= 0:
+            return self.dark_ohms
+        return min(self.dark_ohms, max(100.0, self.ohms_at_10_lux * (self.lux / 10.0) ** -self.gamma))
+
+    def stamp(self, s, x, t):
+        s.conductance(self.nodes[0], self.nodes[1], 1.0 / self.ohms)
+
+    def dc_paths(self):
+        return [self.nodes]
+
+    def report(self, sol):
+        v = _voltage(sol, *self.nodes)
+        i = v / self.ohms
+        return {"volts": v, "amps": i, "watts": v * i, "ohms": self.ohms}
 
 
 @dataclass
@@ -242,8 +285,7 @@ class LED(Diode):
                    "10 mA. No series resistance, no reverse breakdown, no heating. Brightness is taken as "
                    "proportional to current.")
     rating: Rating = field(default_factory=lambda: Rating(max_current=0.020, absolute_current=0.030,
-                                                         source="a typical 5 mm LED datasheet (20 mA continuous, "
-                                                                "30 mA absolute maximum)"))
+                                                         source="a typical 5 mm LED"))
 
     def __post_init__(self):
         vf = self.forward_volts or LED_FORWARD_VOLTS.get(self.color, 2.0)
@@ -293,4 +335,5 @@ class Capacitor(Part):
         return {"volts": v, "amps": i, "watts": v * i}
 
 
-KINDS = {cls.kind: cls for cls in (Resistor, Switch, Potentiometer, VoltageSource, Diode, LED, Capacitor)}
+KINDS = {cls.kind: cls for cls in (Resistor, Switch, Potentiometer, LightSensor, VoltageSource, Diode, LED,
+                                   Capacitor)}

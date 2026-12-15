@@ -54,7 +54,7 @@ class Pin(P.Part):
     board_part = True
     rating: P.Rating = field(default_factory=lambda: P.Rating(
         max_current=PIN_MODEL["pin_max_amps"], absolute_current=PIN_MODEL["pin_absolute_amps"],
-        source="ATmega328P: 20 mA per pin recommended, 40 mA absolute maximum"))
+        source="the ATmega328P datasheet"))
 
     def params(self):
         return {"mode": self.mode, "level": self.level}

@@ -1,0 +1,376 @@
+"""The bench: a circuit drawn with funground, live. Every part is a card with its meters; LEDs glow with their
+computed current; switches click, buttons press, knobs and light sensors slide; a scope draws voltages over time.
+
+    import funground as f
+    import funground_circuits as circuits
+
+    c = circuits.Circuit("night light")
+    nano = circuits.Nano(c)
+    ...
+    bench = circuits.Bench(nano, scope=["A0"])
+
+    def setup():
+        f.size(960, 600)
+
+    def draw():
+        bench.update()        # the circuit's time moves on by f.delta_time; the mouse works the controls
+        bench.draw()
+
+    f.run()
+
+The bench only draws and reads the mouse; every number on it comes from the solver. Space pauses the circuit's time.
+"""
+from __future__ import annotations
+
+import math
+
+import funground as f
+
+from . import parts as P
+from .board import Nano, Pin, Supply
+from .circuit import _si
+from .scope import Scope
+
+CARD_W, CARD_H, GAP = 196, 124, 12
+PAPER = (250, 247, 240)
+INK = (40, 44, 52)
+FAINT = (140, 140, 140)
+TRACE_COLORS = ["#E4572E", "#2E86AB", "#76B041", "#F2A541", "#8E44AD", "#17BEBB"]
+LED_COLORS = {"red": (235, 50, 40), "orange": (255, 140, 20), "yellow": (250, 215, 30), "green": (60, 200, 70),
+              "blue": (50, 110, 255), "white": (245, 245, 255)}
+PROBLEM_COLORS = {"over_rating": (210, 40, 40), "short": (210, 40, 40), "no_ground": (210, 40, 40),
+                  "open": (225, 150, 20), "floating": (225, 150, 20), "reversed": (225, 150, 20)}
+
+
+class Bench:
+    """Draws ``source`` (a Nano or a Circuit) as cards and a scope, and lets the mouse work its controls."""
+
+    def __init__(self, source, scope=(), scope_seconds=5.0, x=0, y=0, columns=3, title=None):
+        self.nano = source if isinstance(source, Nano) else None
+        self.circuit = source.circuit if self.nano else source
+        self.scope = Scope(scope, scope_seconds) if scope else None
+        self.x, self.y, self.columns = x, y, columns
+        self.title = title or self.circuit.name
+        self.paused = False
+        self.frame_seconds = None                       # None: real time (f.delta_time); a number: that much a frame
+        self.hover = None
+        self._dragging = None
+        self._was_pressed = False
+        self._was_space = False
+        self.result = self.nano.result if self.nano else self.circuit.solve()
+
+    # --- which parts get a card ----------------------------------------------------------------------------------
+    def cards(self):
+        """Your parts first, then the pins they use, then the board's own light."""
+        parts = [p for p in self.circuit.parts if not (isinstance(p, Supply) or p.name == "L resistor")]
+        mine = [p for p in parts if not getattr(p, "board_part", False)]
+        pins = sorted((p for p in parts if isinstance(p, Pin)), key=lambda p: (p.nodes[0][0], int(p.nodes[0][1:])))
+        board = [p for p in parts if getattr(p, "board_part", False) and not isinstance(p, Pin)]
+        return mine + pins + board
+
+    def _card_box(self, k):
+        col, row = k % self.columns, k // self.columns
+        return (self.x + 16 + col * (CARD_W + GAP), self.y + 56 + row * (CARD_H + GAP), CARD_W, CARD_H)
+
+    # --- time and the mouse ----------------------------------------------------------------------------------------
+    def update(self, seconds=None):
+        """Work the controls with the mouse, then move the circuit on by ``seconds`` (default: the last frame's)."""
+        self._mouse()
+        space = f.key_down(" ")
+        if space and not self._was_space:
+            self.paused = not self.paused
+        self._was_space = space
+        if self.paused:
+            return self.result
+        dt = seconds if seconds is not None else self.frame_seconds if self.frame_seconds else f.delta_time
+        dt = min(max(dt, 0.0), 0.1)                     # a long pause (a window dragged) is not a long jump
+        if self.nano:
+            self.nano.advance(dt) if dt > 0 else self.nano._solve()
+            self.result = self.nano.result
+        else:
+            self.result = self.circuit.run(dt) if dt > 0 else self.circuit.solve()
+        if self.scope:
+            self.scope.sample(self.result)
+        return self.result
+
+    def _mouse(self):
+        mx, my, pressed = f.mouse_x, f.mouse_y, f.is_mouse_pressed
+        clicked = pressed and not self._was_pressed
+        self._was_pressed = pressed
+        self.hover = None
+        for k, p in enumerate(self.cards()):
+            x, y, w, h = self._card_box(k)
+            if x <= mx <= x + w and y <= my <= y + h:
+                self.hover = p
+                slider = y + h - 18 <= my <= y + h - 2
+                if isinstance(p, P.Switch):
+                    if p.momentary:
+                        p.closed = pressed
+                    elif clicked:
+                        p.closed = not p.closed
+                elif isinstance(p, (P.Potentiometer, P.LightSensor)) and clicked and slider:
+                    self._dragging = (p, x, w)
+        for p in self.cards():                          # a button let go of outside its card opens again
+            if isinstance(p, P.Switch) and p.momentary and p is not self.hover:
+                p.closed = False
+        if self._dragging:
+            if not pressed:
+                self._dragging = None
+            else:
+                p, x, w = self._dragging
+                t = min(1.0, max(0.0, (mx - x - 10) / (w - 20)))
+                if isinstance(p, P.Potentiometer):
+                    p.turn = round(t, 3)
+                else:
+                    p.lux = round(10 ** (t * 4), 1)          # 1 to 10,000 lux, on a log scale
+
+    # --- drawing -------------------------------------------------------------------------------------------------
+    def draw(self):
+        f.push()
+        f.background(*PAPER)
+        f.text_style("normal")
+        self._title()
+        for k, p in enumerate(self.cards()):
+            self._card(p, *self._card_box(k))
+        right = self.x + 16 + self.columns * (CARD_W + GAP) + 8
+        if self.scope:
+            self._scope(right, self.y + 56, f.width - right - 16, 220)
+            self._notes(right, self.y + 290, f.width - right - 16)
+        else:
+            self._notes(right, self.y + 56, f.width - right - 16)
+        f.pop()
+
+    def _title(self):
+        f.no_stroke()
+        f.fill(*INK)
+        f.text_size(20)
+        f.text_align("left", "baseline")
+        f.text(self.title, self.x + 16, self.y + 34)
+        f.text_size(13)
+        f.fill(*FAINT)
+        state = "paused (Space)" if self.paused else "running (Space pauses)"
+        f.text_align("right", "baseline")
+        f.text("circuit time %.2f s   ·   %s" % (self.circuit.time, state), f.width - 16, self.y + 34)
+        f.text_align("left", "baseline")
+
+    def _problems_for(self, part):
+        if not self.result:
+            return []
+        return [q for q in self.result.problems if q.part == part.name or q.part in part.nodes]
+
+    def _card(self, p, x, y, w, h):
+        problems = self._problems_for(p)
+        f.stroke_width(2 if problems or p is self.hover else 1)
+        if problems:
+            f.stroke(*PROBLEM_COLORS.get(problems[0].kind, FAINT))
+        else:
+            f.stroke(*((90, 120, 200) if p is self.hover else (205, 200, 190)))
+        f.fill(255, 255, 255)
+        f.rect(x, y, w, h, 10)
+        f.no_stroke()
+        f.fill(*INK)
+        f.text_size(14)
+        f.text(p.name, x + 12, y + 20)
+        f.fill(*FAINT)
+        f.text_size(11)
+        f.text(_kind_label(p), x + 12, y + 35)
+        self._symbol(p, x + 40, y + 74)
+        lines = self._readings(p)
+        f.text_size(12)
+        for k, line in enumerate(lines):
+            f.fill(*(INK if k else (90, 90, 90)))
+            f.text(line, x + 84, y + 54 + 16 * k)
+        if isinstance(p, P.Potentiometer):
+            self._slider(x, y, w, h, p.turn, "turn %d%%" % round(100 * p.turn))
+        elif isinstance(p, P.LightSensor):
+            self._slider(x, y, w, h, math.log10(max(p.lux, 1)) / 4, "%g lux" % p.lux)
+        elif isinstance(p, P.Switch):
+            f.fill(*FAINT)
+            f.text_size(10)
+            f.text("hold to press" if p.momentary else "click to switch", x + 12, y + h - 8)
+
+    def _readings(self, p):
+        if not self.result or not self.result.ok:
+            return [_value_label(p), "not solved"]
+        r = p.report(self.result.solution)
+        lines = [_value_label(p), "V  " + _si(r["volts"], "V"), "I  " + _si(r["amps"], "A")]
+        if isinstance(p, Pin):
+            if p.nodes[0].startswith("A"):
+                lines[0] = "%s · reads %d" % (p.mode.replace("_", " "), self.nano.analog_read(p.nodes[0]))
+            else:
+                lines[0] = "%s · %s" % (p.mode.replace("_", " "), ("HIGH" if p.level else "LOW") if p.mode ==
+                                        "output" else "reads %d" % self.nano._last_read.get(p.nodes[0], 0))
+        else:
+            lines.append("P  " + _si(r["watts"], "W"))
+        return lines
+
+    def _slider(self, x, y, w, h, t, label):
+        f.stroke(210, 205, 195)
+        f.stroke_width(4)
+        f.line(x + 10, y + h - 10, x + w - 10, y + h - 10)
+        f.no_stroke()
+        f.fill(90, 120, 200)
+        f.circle(x + 10 + t * (w - 20), y + h - 10, 14)
+        f.fill(*FAINT)
+        f.text_size(10)
+        f.text_align("right", "baseline")
+        f.text(label, x + w - 10, y + h - 20)
+        f.text_align("left", "baseline")
+
+    def _symbol(self, p, cx, cy):
+        """A small schematic symbol, centred on (cx, cy)."""
+        f.stroke(*INK)
+        f.stroke_width(2)
+        f.no_fill()
+        if isinstance(p, P.LED):
+            if self.result and self.result.ok:
+                glow = min(1.0, p.brightness(self.result.solution))
+                rgb = LED_COLORS.get(p.color, (235, 50, 40))
+                f.no_stroke()
+                for k in range(4, 0, -1):
+                    f.fill(*rgb, int(255 * glow * (0.18 + 0.2 * (4 - k))))
+                    f.circle(cx, cy, 14 + 9 * k * (0.4 + glow))
+                f.stroke(*INK)
+                f.no_fill()
+            _diode(cx, cy)
+            f.line(cx + 6, cy - 14, cx + 14, cy - 22)
+            f.line(cx + 12, cy - 10, cx + 20, cy - 18)
+        elif isinstance(p, P.Diode):
+            _diode(cx, cy)
+        elif isinstance(p, P.LightSensor):
+            f.rect(cx - 16, cy - 7, 32, 14)
+            f.line(cx - 22, cy - 24, cx - 10, cy - 12)
+            f.line(cx - 12, cy - 26, cx, cy - 14)
+        elif isinstance(p, P.Potentiometer):
+            _zigzag(cx, cy)
+            f.line(cx, cy + 16, cx, cy + 6)
+            f.line(cx - 4, cy + 10, cx, cy + 6)
+            f.line(cx + 4, cy + 10, cx, cy + 6)
+        elif isinstance(p, P.Resistor):
+            _zigzag(cx, cy)
+        elif isinstance(p, P.Capacitor):
+            f.line(cx - 4, cy - 14, cx - 4, cy + 14)
+            f.line(cx + 4, cy - 14, cx + 4, cy + 14)
+            f.line(cx - 24, cy, cx - 4, cy)
+            f.line(cx + 4, cy, cx + 24, cy)
+        elif isinstance(p, P.Switch):
+            f.line(cx - 24, cy, cx - 10, cy)
+            f.line(cx + 10, cy, cx + 24, cy)
+            f.circle(cx - 10, cy, 4)
+            f.circle(cx + 10, cy, 4)
+            f.line(cx - 10, cy, cx + 10, cy - (0 if p.closed else 14))
+        elif isinstance(p, P.VoltageSource):
+            f.line(cx - 4, cy - 16, cx - 4, cy + 16)
+            f.stroke_width(5)
+            f.line(cx + 4, cy - 8, cx + 4, cy + 8)
+        elif isinstance(p, Pin):
+            f.rect(cx - 16, cy - 16, 32, 32, 4)
+            f.no_stroke()
+            f.fill(*INK)
+            f.text_size(11)
+            f.text_align("center", "center")
+            f.text(p.nodes[0], cx, cy)
+            f.text_align("left", "baseline")
+
+    def _scope(self, x, y, w, h):
+        f.stroke(205, 200, 190)
+        f.stroke_width(1)
+        f.fill(24, 28, 34)
+        f.rect(x, y, w, h, 8)
+        top = 5.0
+        for n in self.scope.nets:
+            for _, v in self.scope.trace(n):
+                top = max(top, v)
+        f.stroke(55, 62, 72)
+        for k in range(1, 5):
+            f.line(x + 8, y + h * k / 5, x + w - 8, y + h * k / 5)
+        for k, n in enumerate(self.scope.nets):
+            trace = self.scope.trace(n)
+            if len(trace) < 2:
+                continue
+            end = trace[-1][0]
+            f.stroke(TRACE_COLORS[k % len(TRACE_COLORS)])
+            f.stroke_width(2)
+            f.no_fill()
+            f.begin_shape()
+            for t, v in trace:
+                f.vertex(x + 8 + (w - 16) * (1 - (end - t) / self.scope.seconds), y + h - 10 - (h - 20) * v / top)
+            f.end_shape()
+            f.no_stroke()
+            f.fill(TRACE_COLORS[k % len(TRACE_COLORS)])
+            f.text_size(12)
+            f.text("%s  %s" % (n, _si(trace[-1][1], "V")), x + 12, y + 18 + 16 * k)
+        f.fill(150, 155, 165)
+        f.text_size(10)
+        f.text_align("right", "baseline")
+        f.text("%g V top · last %g s" % (top, self.scope.seconds), x + w - 10, y + h - 6)
+        f.text_align("left", "baseline")
+
+    def _notes(self, x, y, w):
+        f.no_stroke()
+        f.fill(*INK)
+        f.text_size(13)
+        if self.result is None:
+            return
+        if self.hover is not None and self.result.ok:
+            text = self.result.explain(self.hover.name)
+            if self.hover.assumptions:
+                text += "  Model: " + self.hover.assumptions
+        else:
+            text = "Point at a part to see what it is doing, and why."
+        rest = f.text_box(text, x, y, w, 150)
+        y += 160
+        problems = [str(q) for q in self.result.problems]
+        if problems:
+            f.fill(*PROBLEM_COLORS["over_rating"])
+            f.text_size(12)
+            for q in problems:
+                if y > f.height - 30:
+                    break
+                left = f.text_box("• " + q, x, y, w, f.height - y - 10)
+                lines = max(1, round(f.text_width("• " + q) / w + 0.5))
+                y += 16 * lines + 8
+        return rest
+
+
+def _diode(cx, cy):
+    f.line(cx - 24, cy, cx + 24, cy)
+    f.fill(*INK)
+    f.triangle(cx - 8, cy - 10, cx - 8, cy + 10, cx + 8, cy)
+    f.no_fill()
+    f.line(cx + 8, cy - 10, cx + 8, cy + 10)
+
+
+def _zigzag(cx, cy):
+    f.begin_shape()
+    f.vertex(cx - 24, cy)
+    for k in range(7):
+        f.vertex(cx - 18 + 6 * k, cy + (-7 if k % 2 == 0 else 7))
+    f.vertex(cx + 24, cy)
+    f.end_shape()
+
+
+def _kind_label(p):
+    if isinstance(p, Pin):
+        return "Nano pin"
+    if getattr(p, "board_part", False):
+        return "on the board"
+    if isinstance(p, P.Switch) and p.momentary:
+        return "push button"
+    return {"led": "LED", "light_sensor": "light sensor (LDR)"}.get(p.kind, p.kind.replace("_", " "))
+
+
+def _value_label(p):
+    if isinstance(p, P.LED):
+        return "%s LED" % p.color
+    if isinstance(p, P.LightSensor):
+        return _si(p.ohms, "Ω")
+    if isinstance(p, (P.Resistor, P.Potentiometer)):
+        return _si(p.ohms, "Ω")
+    if isinstance(p, P.Capacitor):
+        return _si(p.farads, "F")
+    if isinstance(p, P.VoltageSource):
+        return _si(p.volts, "V")
+    if isinstance(p, P.Switch):
+        return "closed" if p.closed else "open"
+    return ""

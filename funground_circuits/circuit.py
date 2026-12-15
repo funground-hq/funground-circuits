@@ -320,6 +320,22 @@ class Result:
         notes = [str(q) for q in self.problems if q.part == name]
         return " ".join([text] + notes)
 
+    def table(self):
+        """Every part's volts, amps and watts as a text table, for printing when there is no bench to look at."""
+        if not self.ok:
+            return "Not solved: " + "; ".join(str(q) for q in self.problems)
+        rows = [("part", "kind", "volts", "amps", "watts")]
+        for p in self.circuit.parts:
+            if getattr(p, "board_part", False) and not p.kind == "pin":
+                continue
+            r = p.report(self.solution)
+            rows.append((p.name, p.kind, _si(r["volts"], "V"), _si(r["amps"], "A"), _si(r["watts"], "W")))
+        widths = [max(len(row[k]) for row in rows) for k in range(5)]
+        lines = ["  ".join(cell.ljust(w) for cell, w in zip(row, widths)).rstrip() for row in rows]
+        lines.insert(1, "  ".join("-" * w for w in widths))
+        lines += ["! " + str(q) for q in self.problems]
+        return "\n".join(lines)
+
     def assumptions(self):
         """Every simplification behind this result, one line per kind of part."""
         seen = {}

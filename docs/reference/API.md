@@ -76,6 +76,7 @@ What `solve()` and `run()` return.
 | `r.explain(name)` | one or two sentences about a part, made from the solved numbers |
 | `r.problems` | a list of `Problem`; each has `.kind`, `.part` (a part or net name, or None) and `str(problem)`, the message |
 | `r.assumptions()` | one line per kind of part: every simplification behind the numbers |
+| `r.table()` | every part's volts, amps and watts, and the problems, as text to `print` |
 | `r.solution` *(developer)* | the raw solution: `.voltages`, `.time`, `.step`, `.iterations` |
 
 Problem kinds: `no_ground`, `short`, `open`, `floating`, `reversed`, `over_rating`, `singular`, `no_convergence`

@@ -176,3 +176,9 @@ def test_explanations_use_the_computed_numbers():
     amps = r.amps("R1")
     assert "%.3g mA" % (amps * 1000) in text and "220 Ω" in text
     assert any("led" in line for line in r.assumptions())
+
+
+def test_the_table_lists_every_part_with_its_numbers():
+    _, _, r = led_on_pin()
+    text = r.table()
+    assert "R1" in text and "LED1" in text and "pin D9" in text and "12.2 mA" in text

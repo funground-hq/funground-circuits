@@ -40,7 +40,10 @@ It answers light at once; a real one takes tens of milliseconds to follow a chan
 ## Diode · `simplified`
 
 Shockley's law, I = Is (e^(V / n·Vt) − 1), with Is = 2.52 nA and n = 1.752 (1N4148-like), Vt = kT/q at 27 °C =
-25.865 mV (as SPICE uses), plus a 1e-12 S leak. No series resistance, no reverse breakdown, no heating, no capacitance.
+25.865 mV (as SPICE uses), plus a 1e-12 S leak. Above the voltage where the curve reaches 1 A it carries on as a
+straight line (a real diode's own resistance flattens it there), so a diode wired straight across a battery gives a
+large, finite current and an `over_rating` problem rather than an overflow. No series resistance below 1 A, no reverse
+breakdown, no heating, no capacitance.
 Rated 200 mA, 300 mA absolute maximum.
 
 ## LED · `simplified`

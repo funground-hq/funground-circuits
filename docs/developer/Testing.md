@@ -26,6 +26,7 @@ Optional layers switch on by themselves when their tool is there:
 | `test_board.py` | line_link as the firmware speaks it; `LED 1` lights an LED on D13; `WIRE 1` sent by itself; a capacitor on A0 charging in the board's own time; `plug_in` |
 | `test_lesson_sketches.py` | funground's `04_knob.py`, `02_light.py`, `03_wire.py` run unchanged on a simulated Nano and see solved values |
 | `test_examples.py` | every example runs and its bench solves |
+| `test_random_circuits.py` | 500 random wirings of batteries, resistors, LEDs, diodes, switches, capacitors, knobs and light sensors: each solves (and obeys Kirchhoff's current law) or reports why; none raises |
 
 **Tolerances are not loosened to pass.** Each comes from the spike's bars (written before the solver) or from a
 stated cause (Newton's 1 µV stopping rule).

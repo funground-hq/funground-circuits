@@ -1,0 +1,105 @@
+# Learn circuits with funground-circuits
+
+These lessons teach you how electricity moves through a circuit, and how a small board like an Arduino can read and
+control it. You build each circuit in Python, a solver works out what the electricity does, and a funground sketch
+draws it live on a **bench**: every part is a card with its own meters.
+
+You need **no board and no parts**. Everything is simulated: the computer works it out from the laws of electricity.
+When you have a real board later, the ideas are the same.
+
+![The bench for lesson 2. Five white cards show a resistor, a red LED that glows, pin D9 set to HIGH, pin D13 and the board's own light L. Each card lists its voltage, current and power. On the right, a dark scope shows two square waves: D9 jumping between 0 and 4.69 V, and the LED's anode between 0 and 2.01 V.](../images/bench_led.png)
+
+## What you need
+
+- A computer with Python 3.11 or newer
+- **funground**, the creative-coding library you may know already (it draws the bench)
+- **funground-circuits**, this package
+
+## Install it
+
+funground-circuits is **not on PyPI yet**, so you install it straight from its repository. In a terminal:
+
+```
+python -m pip install funground
+python -m pip install "funground-circuits @ git+https://github.com/funground-hq/funground-circuits"
+```
+
+The lessons use the example files, so get a copy of the repository too:
+
+```
+git clone https://github.com/funground-hq/funground-circuits
+cd funground-circuits
+```
+
+## Run an example
+
+From inside the `funground-circuits` folder:
+
+```
+python examples/01_first_circuit.py
+```
+
+Lesson 1 prints its answers in the terminal. From lesson 2 on, each example opens a window with the bench. Point at
+a card to read what that part is doing and why. Press **Space** to pause the circuit's time, and again to go on.
+
+## The lessons
+
+Take them in order. Each one adds one idea.
+
+| # | Lesson | The new idea | Minutes |
+|---|---|---|---|
+| 1 | [Your first circuit](01_your_first_circuit.md) | Voltage, current, resistance and Ohm's law | 15 |
+| 2 | [An LED on a pin](02_an_led_on_a_pin.md) | A pin is a small power supply; an LED needs a resistor | 20 |
+| 3 | [A knob on A0](03_a_knob_on_a0.md) | A voltage divider, and turning volts into a number | 15 |
+| 4 | [A night light](04_a_night_light.md) | Circuit to code to circuit: code decides from a measurement | 20 |
+| 5 | [Buttons and pull-ups](05_buttons_and_pull_ups.md) | Floating inputs, and why LOW can mean pressed | 20 |
+| 6 | [Capacitors take time](06_capacitors_take_time.md) | Charging curves and the time constant | 20 |
+| 7 | [When things go wrong](07_when_things_go_wrong.md) | The six kinds of problem the solver reports | 20 |
+| 8 | [Board lessons without a board](08_board_lessons_without_a_board.md) | funground's board lessons on a simulated Nano | 20 |
+| 9 | [How true is it?](09_how_true_is_it.md) | What the models leave out, and why that is fine | 15 |
+
+## Words you will meet
+
+Each word is explained again in the lesson where it first comes up.
+
+| Word | What it means |
+|---|---|
+| **circuit** | A whole loop that electricity can travel round, from a source, through parts, and back. |
+| **voltage** (volts, V) | The push that makes electricity move. Always measured between two places. |
+| **current** (amps, A; milliamps, mA) | How much electricity flows past a point each second. 1 mA is a thousandth of an amp. |
+| **resistance** (ohms, Ω; kilohms, kΩ) | How hard a part makes it for current to flow. 1 kΩ is 1000 Ω. |
+| **power** (watts, W; milliwatts, mW) | How fast a part turns electricity into something else, mostly heat. Volts × amps. |
+| **Ohm's law** | For a resistor: V = I × R. Know two of the three, and you can work out the third. |
+| **ground** (GND) | The place we call 0 V. Every other voltage is measured from it. |
+| **net** (or **node**) | A set of ends joined by wire. In code, a net is just a name, like `"a"` or `"D9"`. |
+| **series** | Parts one after another on a single path. The same current goes through each. |
+| **parallel** | Parts side by side between the same two nets. Each has the same voltage across it. |
+| **short circuit** | Two nets joined by (almost) nothing, so a huge current can flow. |
+| **open circuit** | A gap in the path, so no current can flow. |
+| **rating** | The most a part should carry. Beyond its **absolute maximum**, damage is likely. |
+| **LED** | A light-emitting diode: a part that glows when current goes through it the right way. |
+| **diode** | A part that lets current through in one direction only. |
+| **anode / cathode** | The two ends of a diode or LED. Current goes in at the anode (+) and out at the cathode (−). |
+| **forward voltage** | The voltage an LED takes for itself when it is lit: about 2 V for red, 3 V for blue. |
+| **reverse biased** | A diode or LED put in the wrong way round, so it blocks. |
+| **pin** | One of the board's metal legs. Code can make it an output (it pushes) or an input (it measures). |
+| **HIGH / LOW** | An output pin at 5 V (HIGH, 1) or 0 V (LOW, 0). An input reads HIGH or LOW from its voltage. |
+| **potentiometer** | A knob: a resistor with a third end, the **wiper**, that slides along it. |
+| **voltage divider** | Two resistances in series. The voltage between them is a fraction of the whole. |
+| **ADC** | The analogue-to-digital converter: it turns a voltage from 0 to 5 V into a number from 0 to 1023. |
+| **light sensor** (LDR) | A light-dependent resistor: the more light on it, the lower its resistance. |
+| **lux** | How much light falls on something. About 1 in a dark room, 300 at a desk. |
+| **floating** | A net joined to nothing that sets its voltage. A meter there reads nonsense. |
+| **pull-up resistor** | A resistor from an input up to 5 V, so the input reads HIGH when nothing else pulls it down. |
+| **capacitor** (farads, F; microfarads, µF) | A part that stores electricity and lets it out, so voltages change over time, not at once. |
+| **time constant** (τ, "tau") | R × C: the time a capacitor takes to charge about 63 % of the way. |
+| **scope** | Short for oscilloscope: a graph of voltage against time. |
+| **line_link** | The plain-text language that funground's board lessons use to talk to a board. |
+| **model** | The simplified description of a part that the solver uses. |
+
+## How true is it?
+
+The solver gets the big things right: which way current goes, roughly how much, when a part is pushed past its
+rating, and how fast a capacitor charges. But every part is a **model**, a simplified version of the real thing,
+with typical numbers from datasheets. A real LED or board will differ a little, and the simulation never shows heat,
+smoke or a part breaking. [Lesson 9](09_how_true_is_it.md) says exactly what each model leaves out.

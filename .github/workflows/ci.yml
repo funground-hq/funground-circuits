@@ -1,0 +1,60 @@
+# CI, spent as funground's is (D-095): the full suite runs locally before a push; GitHub adds what that cannot.
+#
+#   a push that changes code, tests or examples   Windows, Python 3.11: one job (ngspice and the lesson test skip)
+#   a pull request to main                        that, then Linux 3.11 and 3.14 with ngspice and funground
+#   a push of docs only                           nothing (the path filters)
+
+name: ci
+
+on:
+  push:
+    branches: ["**"]
+    paths: ["funground_circuits/**", "tests/**", "examples/**", "tools/**", "pyproject.toml", ".github/workflows/**"]
+  pull_request:
+    branches: [main]
+    paths: ["funground_circuits/**", "tests/**", "examples/**", "tools/**", "pyproject.toml", ".github/workflows/**"]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install -e ".[dev]" pytest-timeout
+      - run: python -m pytest -q --timeout=60
+
+  linux:
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    needs: windows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        python: ["3.11", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: funground-hq/funground
+          path: funground-checkout
+          sparse-checkout: examples/lessons/board
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: sudo apt-get update && sudo apt-get install -y ngspice libcairo2-dev pkg-config
+      - run: python -m pip install -e ".[dev,bench]" pytest-timeout
+      - run: python -m pytest -q --timeout=120
+        env:
+          FUNGROUND_HEADLESS: "1"
+          FUNGROUND_EXAMPLES: ${{ github.workspace }}/funground-checkout/examples/lessons/board

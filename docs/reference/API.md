@@ -1,0 +1,153 @@
+# API reference
+
+Everything `import funground_circuits as circuits` gives you. Names marked *(developer)* are for people building on
+the package; a sketch does not need them.
+
+Units are always volts (V), amps (A), ohms (Ω), farads (F), watts (W), seconds and lux. Nets are strings; `"GND"`
+(or `"0"`) is 0 V.
+
+## Circuit
+
+`circuits.Circuit(name="circuit")`: an empty circuit.
+
+### Adding parts
+
+Each helper adds a part, gives it a name if you leave `name` out (`R1`, `LED1`, ...) and returns it. The arguments
+before the values are the nets its ends join, in order.
+
+| Call | Ends, in order | Values |
+|---|---|---|
+| `c.resistor(a, b, ohms, name=None)` | a, b | `ohms` |
+| `c.led(anode, cathode, color="red", name=None)` | anode (+, long leg), cathode (−, flat side) | `color`: red, orange, yellow, green, blue, white |
+| `c.diode(anode, cathode, name=None)` | anode, cathode | a 1N4148-like small-signal diode |
+| `c.battery(plus, minus, volts, ohms=0.0, name=None)` | plus, minus | `volts`; `ohms` its internal resistance (0: ideal) |
+| `c.switch(a, b, closed=False, name=None)` | a, b | `closed` |
+| `c.button(a, b, name=None)` | a, b | a switch that is closed only while held on the bench |
+| `c.potentiometer(a, wiper, b, ohms=10000, turn=0.5, name=None)` | end a, wiper, end b | `turn`: 0 puts the wiper at b, 1 at a |
+| `c.light_sensor(a, b, lux=300.0, name=None)` | a, b | `lux`: the light on it |
+| `c.capacitor(a, b, farads, start_volts=0.0, name=None)` | a, b | `farads`; `start_volts` its charge at the start |
+| `c.add(part, *nets)` *(developer)* | | any `Part` object |
+
+```python
+c = circuits.Circuit("divider")
+c.battery("p", "GND", volts=9)
+c.resistor("p", "m", 1000)
+c.resistor("m", "GND", 2000)
+```
+
+### Changing and reading parts
+
+| | |
+|---|---|
+| `c["R1"]` | the part called R1; change its values directly: `c["R1"].ohms = 470`, `c["S1"].closed = True`, `c["POT1"].turn = 0.8`, `c["LDR1"].lux = 5` |
+| `c.remove("R1")` | take a part out |
+| `c.nets` | every net name, in the order first used |
+| `c.parts` | the parts, in the order added |
+| `c.time` | the circuit's own clock, in seconds |
+| `c.board` | the `Nano` wired in, or None |
+
+### Solving
+
+| | Returns |
+|---|---|
+| `c.solve()` | a `Result` for the steady state: what the meters settle on. Capacitors are open gaps. |
+| `c.run(seconds, step=0.001)` | a `Result` after moving the circuit's time on by `seconds`, in steps of `step`. Capacitors charge. With no capacitor it is the same as `solve()`. |
+
+### Saving
+
+| | |
+|---|---|
+| `c.to_dict()` | the circuit as plain data (JSON-ready), schema `funground-circuits/1` |
+| `circuits.Circuit.from_dict(data)` | a circuit from that data; a saved board is wired in again |
+
+Format: [Circuit_Document.md](Circuit_Document.md).
+
+## Result
+
+What `solve()` and `run()` return.
+
+| | |
+|---|---|
+| `r.ok` | True when the circuit was solved; False when a problem stopped it (then only `problems` is useful) |
+| `r.v(net)` | the voltage at a net, from GND |
+| `r.volts(a, b="GND")` | a voltmeter between two nets (an ideal one: it takes no current) |
+| `r.amps(name)` | an ammeter in series with a part (an ideal one: no resistance) |
+| `r.part(name)` | a dict: `volts` across, `amps` through, `watts` used; and `wiper_volts` for a knob, `ohms` for a light sensor |
+| `r.explain(name)` | one or two sentences about a part, made from the solved numbers |
+| `r.problems` | a list of `Problem`; each has `.kind`, `.part` (a part or net name, or None) and `str(problem)`, the message |
+| `r.assumptions()` | one line per kind of part: every simplification behind the numbers |
+| `r.solution` *(developer)* | the raw solution: `.voltages`, `.time`, `.step`, `.iterations` |
+
+Problem kinds: `no_ground`, `short`, `open`, `floating`, `reversed`, `over_rating`, `singular`, `no_convergence`
+(meanings in [Architecture.md § 5](../developer/Architecture.md#5-diagnostics-and-explanations)).
+
+## Nano
+
+`circuits.Nano(circuit=None, onboard_led=True, step=0.001)`: a simulated Arduino Nano wired into `circuit` (a new one
+if None). Nets named `D2`…`D13`, `A0`…`A7`, `5V`, `3V3` and `GND` are its pins. It adds its 5V and 3V3 supplies and,
+with `onboard_led`, the L light on D13.
+
+| | |
+|---|---|
+| `nano.write(pin, level)` | make a pin an output, HIGH (1) or LOW (0); solves at once. `pin` is `9`, `"9"` or `"D9"` |
+| `nano.mode(pin, mode)` | `"input"`, `"input_pullup"` or `"output"` |
+| `nano.digital_read(pin)` | 1 or 0 from the pin's voltage (thresholds 3.0 V and 1.5 V; in between, the last reading) |
+| `nano.analog_read(pin)` | 0 to 1023 from the pin's voltage (10 bits, 5 V reference) |
+| `nano.volts(net)` | the voltage at any net now |
+| `nano.advance(seconds)` | move the circuit's time on (capacitors charge) |
+| `nano.result` | the last `Result` |
+| `nano.pin(pin)` *(developer)* | the `Pin` part for a pin |
+| `circuits.PIN_MODEL` | the numbers behind every pin (output resistance, pull-up, thresholds, ratings) and where they come from |
+
+Every read solves the circuit again first, so a knob turned or a switch clicked since is seen.
+
+## Bench
+
+`circuits.Bench(nano_or_circuit, scope=(), scope_seconds=5.0, x=0, y=0, columns=3, title=None)`: draws the circuit
+with funground (needs funground installed).
+
+| | |
+|---|---|
+| `bench.update(seconds=None)` | in `draw()`, before drawing: works the controls with the mouse, then moves time on by `seconds` (default: the frame's own `f.delta_time`, at most 0.1 s) |
+| `bench.draw()` | draws the cards, the scope, the explanation of the part under the mouse and every problem |
+| `bench.paused` | True stops the circuit's time (Space toggles it) |
+| `bench.frame_seconds` | None for real time; a number to move time on by exactly that each frame |
+| `bench.scope` | the `Scope`, or None |
+
+Mouse: click a switch; hold a button; drag the slider at the bottom of a knob's or a light sensor's card.
+
+## Scope
+
+`circuits.Scope(nets, seconds=5.0, samples=600)`: remembers the voltages at `nets`.
+
+| | |
+|---|---|
+| `scope.sample(result)` | take one reading of every net |
+| `scope.trace(net)` | `[(time, volts), ...]` within the last `seconds` |
+| `scope.clear()` | forget everything |
+
+## Talking line_link: running funground's board lessons on a simulated board
+
+| | |
+|---|---|
+| `circuits.plug_in(nano, clock=None)` | from now on `import serial` gives a stand-in whose every port is this Nano; the lessons' `board.py` then works unchanged |
+| `circuits.serial_module(nano, clock=None)` *(developer)* | the stand-in module itself |
+| `circuits.LineLink(nano, clock=None, max_step=0.25)` *(developer)* | the serial port: `in_waiting`, `read(n)`, `write(bytes)` |
+
+`clock` is a function returning seconds (default `time.monotonic`). Protocol: [Nano_and_line_link.md](Nano_and_line_link.md).
+
+## Parts *(developer)*
+
+The classes behind the helpers: `Resistor`, `LED`, `Diode`, `Capacitor`, `Switch`, `Potentiometer`, `LightSensor`,
+`VoltageSource`, `Pin`, all subclasses of `Part`, each with a `Rating`. Every part has `name`, `nodes`, `kind`,
+`terminals`, `fidelity` (`ideal`, `simplified` or `typical`), `assumptions`, `rating`, `params()`, `report(solution)`.
+Models and their numbers: [Parts_and_Models.md](Parts_and_Models.md). Adding one: [Adding_a_part.md](../developer/Adding_a_part.md).
+
+## Backends *(developer)*
+
+`circuits.backend(name="native")` returns a backend with `operating_point(circuit)` and
+`transient(circuit, stop, step, nets)`. Names: `"native"` (always), `"ngspice"` (when the ngspice program is
+installed). See [Backends.md](../developer/Backends.md).
+
+`circuits.SolveError` is raised by the solver itself (`kind` is `"singular"` or `"no_convergence"`); `Circuit.solve()`
+and `run()` catch it and report it as a problem instead.

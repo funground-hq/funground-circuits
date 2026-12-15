@@ -1,0 +1,102 @@
+# funground-circuits
+
+**Circuits you can code with.** Build a circuit in a few lines of Python, wire it to a simulated Arduino Nano, and
+watch it on a live bench: LEDs glow with the current the solver found, meters show volts, amps and watts, a scope
+draws voltages over time, and when something is wrong it tells you what and why, with the numbers. Your
+[funground](https://github.com/funground-hq/funground) sketch drives the pins and reads them back, exactly as it would
+a real board.
+
+![The night light on the bench: a light sensor and a 10 kilohm resistor make 1.22 V on A0, which reads 250; the code
+decides it is dark and drives pin 9, so the yellow LED glows with 11.8 mA. A scope on the right shows A0 and the
+LED's anode.](docs/images/night_light.png)
+
+```python
+import funground as f
+import funground_circuits as circuits
+
+c = circuits.Circuit("Night light")
+nano = circuits.Nano(c)
+c.light_sensor("5V", "A0", lux=300)       # more light, less resistance, higher A0
+c.resistor("A0", "GND", 10_000)
+c.resistor("D9", "a", 220)
+c.led("a", "GND", color="yellow")
+bench = circuits.Bench(nano, scope=["A0", "a"])
+
+
+def setup():
+    f.size(960, 600)
+
+
+def draw():
+    nano.write(9, nano.analog_read("A0") < 512)   # dark? light the LED
+    bench.update()
+    bench.draw()
+
+
+f.run()
+```
+
+## What makes it different
+
+- **Every number is solved, never drawn.** The circuit is solved by Modified Nodal Analysis (the method inside SPICE,
+  the circuit simulator engineers use) every time something changes. An LED with no resistor is not "broken" by a
+  rule; the solver finds 115 mA through it, and the bench says that is more than its 20 mA rating.
+- **Pins are electrical.** A pin set HIGH is 5 V behind 25 Ω, so it sags under load; an input has a pull-up of
+  35 kΩ; `analog_read` turns a solved voltage into 0 to 1023 as the ATmega328P does.
+- **Honest about its models.** Each part says how far to trust it (`ideal`, `simplified`, `typical`) and what it
+  leaves out; nothing claims to predict real hardware exactly.
+- **Same file, computer or browser.** Pure Python with no dependencies, so it runs in funground's Play (Pyodide) with
+  nothing to download. funground is needed only for the bench.
+- **funground's board lessons run on it unchanged.** `circuits.plug_in(nano)` makes the lessons' serial cable lead
+  to the simulated board.
+- **Checked against ngspice.** The tests solve the same circuits in ngspice; they agree to 7 digits.
+
+## Install
+
+Not on PyPI yet. From this repository:
+
+```sh
+python -m pip install "funground-circuits[bench] @ git+https://github.com/funground-hq/funground-circuits"
+```
+
+(`[bench]` brings funground for the drawn bench; leave it out for the solver alone.)
+
+## Start here
+
+| You are | Read |
+|---|---|
+| learning electronics, or teaching it | [The circuits lessons](docs/learn/README.md): nine short lessons, from Ohm's law to capacitors and mistakes |
+| writing sketches | [API reference](docs/reference/API.md) · [Parts and their models](docs/reference/Parts_and_Models.md) · [The Nano and line_link](docs/reference/Nano_and_line_link.md) |
+| building on it, or reviewing it | [Architecture](docs/developer/Architecture.md) · [Backends](docs/developer/Backends.md) · [Adding a part](docs/developer/Adding_a_part.md) · [Testing](docs/developer/Testing.md) · [The circuit document](docs/reference/Circuit_Document.md) |
+
+## Examples
+
+| | Example | Shows |
+|---|---|---|
+| 1 | [`01_first_circuit.py`](examples/01_first_circuit.py) | a battery, a resistor and an LED solved and explained, in the console |
+| 2 | [`02_bench_led.py`](examples/02_bench_led.py) | an LED on pin 9, blinking from code, on the bench |
+| 3 | [`03_knob_colour.py`](examples/03_knob_colour.py) | a knob into A0 turned into a colour |
+| 4 | [`04_night_light.py`](examples/04_night_light.py) | a light sensor deciding when an LED comes on |
+| 5 | [`05_button_counter.py`](examples/05_button_counter.py) | a push button with the internal pull-up, counted |
+| 6 | [`06_capacitor_scope.py`](examples/06_capacitor_scope.py) | a capacitor charging and emptying on the scope |
+| 7 | [`07_mistakes.py`](examples/07_mistakes.py) | no resistor, an LED backwards, a loose wire: found and explained |
+| 8 | [`08_board_lesson_simulated.py`](examples/08_board_lesson_simulated.py) | funground's board lesson 4 on a simulated Nano |
+
+| | |
+|---|---|
+| ![An LED blinking on pin 9; the scope shows pin 9 and the LED's anode as square waves.](docs/images/bench_led.png) | ![A 100 microfarad capacitor charging and emptying through 10 kilohms; the scope shows the curves.](docs/images/capacitor.png) |
+| ![Three mistakes: the LED with no resistor glows red with a red border; the reversed LED and the loose wire have amber borders; the problems are listed with their numbers.](docs/images/mistakes.png) | ![A knob on A0 at 72 percent; a coloured circle drawn by the sketch grows with the reading.](docs/images/knob.png) |
+
+## What it does not do (yet)
+
+PWM, inductors, transistors, motors and op-amps; breadboard or schematic drawing (the bench shows cards); Arduino C
+programs. See [Architecture § 9](docs/developer/Architecture.md#9-what-is-deliberately-not-here-yet).
+
+## Licence and credits
+
+LGPL-2.1-only, as funground (the examples' own licence is still to be decided). funground-circuits is made by
+Samir Joshi; how AI assistants are used across the funground projects is in funground's
+[AI-USAGE.md](https://github.com/funground-hq/funground/blob/main/AI-USAGE.md) and
+[CREDITS.md](https://github.com/funground-hq/funground/blob/main/CREDITS.md). The numbers behind the models come from
+the ATmega328P datasheet, typical 5 mm LED and GL5528 light-sensor datasheets, and SPICE's diode equations; ngspice is
+used only to check them.

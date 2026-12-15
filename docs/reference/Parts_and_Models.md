@@ -1,0 +1,93 @@
+# Parts and their models
+
+What each part is to the solver, the numbers it uses, where they come from, and how far to trust it. The **fidelity**
+label is on every part (`part.fidelity`) and its **assumptions** are in `Result.assumptions()`:
+
+| Fidelity | Means |
+|---|---|
+| `ideal` | the textbook law exactly (V = I × R). Real parts differ by their tolerance (a 220 Ω resistor is 209 to 231 Ω at 5 %). |
+| `simplified` | a real effect reduced to a few numbers; right in shape and roughly in size |
+| `typical` | numbers from a datasheet's typical values for a common part |
+
+## Resistor · `ideal`
+
+I = V / R. Rated 0.25 W (a common through-hole resistor): above that, an `over_rating` problem.
+
+## Switch and button · `simplified`
+
+Closed: 0.01 Ω. Open: a 1e-12 S leak (1 TΩ). It never bounces (a real one chatters for a few milliseconds; the
+line_link firmware waits 20 ms for that). A button (`momentary=True`) is closed only while held on the bench.
+
+## Potentiometer (knob) · `ideal`
+
+Two resistors meeting at the wiper: from end a to the wiper R × (1 − turn), from the wiper to end b R × turn (never
+below a millionth of R). Rated 0.1 W.
+
+## Light sensor (LDR) · `typical`
+
+R = 10 kΩ × (lux / 10)^−0.7, kept between 100 Ω and 1 MΩ: a GL5528-like cell (8 to 20 kΩ at 10 lux, gamma about
+0.7, at least 1 MΩ in the dark).
+
+| Light | lux | Resistance |
+|---|---|---|
+| dark room | 1 | 50 kΩ |
+| dim | 10 | 10 kΩ |
+| a desk | 300 | 925 Ω |
+| daylight | 10,000 | 100 Ω (the floor) |
+
+It answers light at once; a real one takes tens of milliseconds to follow a change.
+
+## Diode · `simplified`
+
+Shockley's law, I = Is (e^(V / n·Vt) − 1), with Is = 2.52 nA and n = 1.752 (1N4148-like), Vt = kT/q at 27 °C =
+25.865 mV (as SPICE uses), plus a 1e-12 S leak. No series resistance, no reverse breakdown, no heating, no capacitance.
+Rated 200 mA, 300 mA absolute maximum.
+
+## LED · `simplified`
+
+A diode with n = 2 and Is fitted so that it drops its colour's typical forward voltage at 10 mA:
+
+| Colour | Forward voltage at 10 mA | Is |
+|---|---|---|
+| red | 2.0 V | from 0.010 / e^(V / (2 × 25.865 mV)) |
+| orange | 2.05 V | 〃 |
+| yellow | 2.1 V | 〃 |
+| green | 2.2 V | 〃 |
+| blue, white | 3.0 V | 〃 |
+
+```text
+ current
+  20 mA ┤                         ╭─  rated
+        │                        ╱
+  10 mA ┤                      ╭╯   ← 2.0 V for red
+        │                     ╱
+        │                   ╭╯
+   0 mA ┼━━━━━━━━━━━━━━━━━━━╯
+        0 V      1 V      2 V      voltage across it
+```
+
+Brightness on the bench is current / 20 mA. Rated 20 mA, 30 mA absolute maximum (a typical 5 mm LED). Not modelled:
+the light's colour shift, efficiency, heating, reverse breakdown (about 5 V on a real LED), or damage.
+
+## Capacitor · `ideal`
+
+I = C × dV/dt. In a steady state (`solve()`), an open gap with a 1e-12 S leak. Over time (`run()`), backward Euler
+steps (see [Architecture § 4.3](../developer/Architecture.md#43-time-capacitors-and-backward-euler)). No leakage, no
+series resistance, no polarity (electrolytic capacitors are polarised in life; here either way round works).
+
+## Battery (voltage source) · `ideal`
+
+V(plus) − V(minus) = volts, with `ohms` of internal resistance (0 by default: ideal). An ideal source shorted by wire
+or a closed switch is reported as a `short` and not solved: an ideal source would push an unlimited current. Give it
+some `ohms` (a 9 V battery is roughly 1 to 2 Ω) to see what a real short does.
+
+## Nano pin · `simplified`
+
+See [Nano_and_line_link.md](Nano_and_line_link.md): an output is 5 V or 0 V behind 25 Ω; an input leaks 100 MΩ; a
+pull-up is 35 kΩ; rated 20 mA, 40 mA absolute maximum, from the ATmega328P datasheet.
+
+## Checked against ngspice
+
+The tests (`tests/test_ngspice.py`) build the same circuits in ngspice with the same model numbers: a divider, a
+green LED on a pin with a knob and the L light, and an RC charge. They agree within 0.1 % (DC) and 1 % (over time);
+measured in spike FC-01: every net equal to 7 digits for the LED on a pin.

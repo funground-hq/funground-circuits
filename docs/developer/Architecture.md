@@ -1,0 +1,226 @@
+# Architecture
+
+How funground-circuits is built, and why. For people who change it, embed it, or review it. Learners start at
+[docs/learn](../learn/README.md).
+
+## 1. The one rule
+
+> **Every number a learner sees comes from solving the circuit.** An LED glows because the solver found a current
+> through it, not because a picture says "LED on". A pin reads 512 because the solver found 2.5 V there.
+
+Everything else follows from that: the circuit is a document independent of any picture; the solver is a separate
+layer behind a small interface; the board's pins are electrical parts; the bench only draws and reads the mouse.
+
+## 2. The layers
+
+```mermaid
+flowchart TB
+    subgraph learner["A learner's sketch (Python, desktop or Play)"]
+        S["setup() / draw()<br/>nano.write(9, 1) · nano.analog_read('A0')<br/>or funground's board.py lessons, unchanged"]
+    end
+    subgraph pkg["funground_circuits"]
+        B["bench.py — Bench<br/>cards, meters, glow, controls, scope<br/>(the only module that imports funground)"]
+        N["board.py — Nano, Pin, LineLink<br/>pins as parts · line_link over a fake serial port"]
+        C["circuit.py — Circuit, Result, Problem<br/>the document · run() and solve() · diagnostics · explain()"]
+        P["parts.py — Resistor, LED, Capacitor, ...<br/>terminals, parameters, ratings, fidelity, stamp()"]
+        X["solver.py — MNA + Newton + backward Euler<br/>pure Python, no dependencies"]
+        K["backends.py — native · ngspice<br/>operating_point() · transient()"]
+        SC["scope.py — Scope"]
+    end
+    NG[("ngspice<br/>desktop, tests only")]
+    S --> B
+    S --> N
+    B --> N
+    B --> SC
+    N --> C
+    C --> P
+    C --> X
+    K --> C
+    K -.-> NG
+```
+
+| Module | Knows about | Never knows about |
+|---|---|---|
+| `parts.py` | its own equations, ratings, assumptions | nets of other parts, drawing, time stepping |
+| `solver.py` | building and solving `A x = b` | what a part *is*, words, drawing |
+| `circuit.py` | parts, nets, the document, problems, explanations | funground, pins, line_link |
+| `board.py` | the Nano's pins and its text protocol | funground, drawing |
+| `scope.py` | `(time, volts)` histories | drawing |
+| `bench.py` | funground's drawing calls and the mouse | how anything is solved |
+| `backends.py`, `ngspice.py` | the document and an external engine | drawing, the board's protocol |
+
+**The import rule:** only `bench.py` imports funground, and `funground_circuits.Bench` is loaded lazily
+(`__getattr__` in `__init__.py`). So `import funground_circuits` needs nothing installed: it runs in Play's Pyodide
+with no download beyond its own source: 55 KB for the solver and the board, 75 KB with the bench and the ngspice adapter.
+
+## 3. The circuit document
+
+A **net** is a name. Every terminal given the same name is joined; `"GND"` (or `"0"`) is the reference, 0 V. There
+are no wire objects: a wire is two terminals sharing a name. This keeps the document independent of layout, so a
+breadboard view and a schematic view could both edit it without either being the "real" one.
+
+```text
+battery B1: plus → "p", minus → "GND"
+resistor R1: a → "p", b → "m"            p ──R1── m ──R2── GND
+resistor R2: a → "m", b → "GND"          │                  │
+                                         └──────B1──────────┘
+```
+
+Saved as JSON (`Circuit.to_dict()`, schema `funground-circuits/1`); the board is saved as the board plus its pin
+states, not as its internal parts. Full format: [Circuit_Document.md](../reference/Circuit_Document.md).
+
+## 4. How the solver works
+
+### 4.1 Modified Nodal Analysis (MNA), with a worked example
+
+Unknowns: the voltage at every net except GND, plus the current through every voltage source (its *branch*).
+Equations: Kirchhoff's current law at every net (the currents leaving a net add up to zero), plus one equation per
+source fixing its voltage. Each part adds its share to the matrix: this is *stamping*.
+
+For the divider above (5 V, R1 = R2 = 10 kΩ; G = 1/10 kΩ = 0.1 mS):
+
+```text
+             V_p      V_m      I_B          right side
+net p   [   +G       −G        +1    ]  [V_p]   [ 0 ]
+net m   [   −G       +2G        0    ]  [V_m] = [ 0 ]
+B1      [   +1        0         0    ]  [I_B]   [ 5 ]
+
+→ V_p = 5 V,  V_m = 2.5 V,  I_B = −0.25 mA  (the source pushes 0.25 mA out of its plus end)
+```
+
+| Part | What it stamps |
+|---|---|
+| resistor, closed switch, knob halves, light sensor | a conductance G = 1/R between its two nets |
+| open switch, every junction, a bare input pin | a 1e-12 S leak (GMIN), so no net is ever cut off from the equations |
+| voltage source (battery, the board's 5V and 3V3) | a branch row: V(plus) − V(minus) − R_internal × I = V |
+| an output pin, a pull-up | a Norton source: conductance 1/R to GND plus a current V/R pushed in (no extra unknown) |
+| diode, LED | the tangent of its curve at the last guess: a conductance plus a current source (§ 4.2) |
+| capacitor, in time | a conductance C/h plus a current that remembers its last voltage (§ 4.3) |
+
+Solving is Gaussian elimination with partial pivoting on a dense matrix (`gauss_solve`), skipping zero entries.
+Circuits here have tens of nets, where a dense matrix is simpler and fast enough; a sparse solver would be the next
+step only for hundreds.
+
+### 4.2 Curved parts: Newton's method, with SPICE's safeguards
+
+An LED follows Shockley's law, I = Is (e^(V / n·Vt) − 1): a tiny change in voltage makes a huge change in current. So:
+
+1. Start from the last answer (or zero).
+2. Replace each diode's curve by its tangent at the current guess; solve the now-straight system.
+3. Repeat until no unknown moves by more than 1 µV + 0.01 % (and no limiting happened, see below).
+
+Two safeguards from SPICE make this reliable:
+
+- **Junction limiting (`pnjlim`):** a diode's voltage may not jump by more than a few n·Vt in one step above its
+  critical voltage. Without it the exponential overflows. The answer is not accepted as settled while limiting is
+  still active (spike FC-01 found the hard way that otherwise Newton "settles" on a held-back value).
+- **Source stepping:** if Newton does not settle in 150 tries, every source is ramped from 10 % to 100 % and each
+  answer seeds the next.
+
+### 4.3 Time: capacitors and backward Euler
+
+Over a step of h seconds, a capacitor's current is C × (V_now − V_before) / h. That is a conductance C/h in parallel
+with a current source C/h × V_before: one more stamp, and the system is solved as before. After each accepted step
+the capacitor remembers its new voltage.
+
+Backward Euler is first-order but never oscillates or blows up, whatever h is. With the default h = 1 ms, an RC of
+1 s is within 0.03 % of the exact curve at one time constant (measured; the test `test_r7_*` holds it to 1 %).
+
+### 4.4 Who owns time (co-simulation)
+
+```mermaid
+sequenceDiagram
+    participant Sketch as draw() (each frame)
+    participant Bench
+    participant Nano
+    participant Circuit
+    Sketch->>Nano: write(9, 1)          — the pin becomes a 5 V source behind 25 Ω; solved now
+    Sketch->>Bench: update()
+    Bench->>Nano: advance(f.delta_time, at most 0.1 s)
+    Nano->>Circuit: run(dt, step = 1 ms)  — dt split into fixed steps
+    Circuit-->>Nano: Result (voltages, currents, problems)
+    Sketch->>Nano: analog_read("A0")    — solved again for this instant, then 0..1023
+    Nano-->>Sketch: 512
+```
+
+- **The circuit owns its clock** (`Circuit.time`). A frame moves it on by the frame's real duration, cut into fixed
+  1 ms steps, so accuracy never depends on the frame rate (tested: 60 frames a second against 13 differ by 1.6 mV).
+  A long gap (a dragged window) is capped at 0.1 s a frame.
+- **Code acts between steps.** `write`, `mode` and a turned knob take effect immediately; any read solves the circuit
+  again for that instant (capacitors keep their charge: a 1 µs step holds them), so a read never returns a stale value.
+- **line_link's clock** (`LineLink`) is the wall clock by default (`time.monotonic`), or any function passed as
+  `clock=`: tests use a hand-moved clock for exact, repeatable runs.
+
+### 4.5 Speed (measured, spike FC-01)
+
+| | Desktop CPython 3.13 | Play's Pyodide 314 (in Node 22) |
+|---|---|---|
+| LED on a pin (one nonlinear solve) | 0.047 ms | 0.088 ms |
+| One 60 fps frame, 23 nets, one capacitor, two LEDs (17 steps of 1 ms) | 2.6 ms | 4.1 to 5.6 ms |
+
+The frame cost grows with steps × nets³. The planned fix is a step chosen from the circuit's own time constants
+(a circuit with nothing faster than 0.5 s does not need 1 ms steps), with trapezoidal steps for accuracy.
+
+## 5. Diagnostics and explanations
+
+`Result.problems` holds `Problem(kind, part, message)`, kinds kept separate from words so a UI can colour or filter:
+
+| Kind | Found by | Means |
+|---|---|---|
+| `no_ground` | wiring, before solving | nothing is joined to GND |
+| `short` | wiring, before solving | an ideal source's ends are joined by wire or a closed switch |
+| `open` | wiring | a terminal touches nothing else (a loose end) |
+| `floating` | wiring: no DC path to GND | a net's voltage is not set by the circuit (a bare input pin) |
+| `reversed` | the solution | a diode or LED with more than 1 V across it backwards |
+| `over_rating` | the solution and the part's `Rating` | current or power above a limit; the message cites the computed value, the limit and its source |
+| `singular`, `no_convergence` | the solver | the equations have no single answer, or Newton did not settle |
+
+A limit that is not known is `None` and nothing is said about it: no invented limits. `Result.explain(name)` builds
+its sentence only from the solved numbers and the part's parameters; `Result.assumptions()` lists every
+simplification in play.
+
+## 6. The simulated Nano
+
+A pin is a part with one terminal whose other side is the chip (tied to GND and 5 V):
+
+| Mode | Electrically | Source of the numbers |
+|---|---|---|
+| `output`, level 1 / 0 | 5 V / 0 V behind 25 Ω | ATmega328P datasheet, typical output curves, as a straight line |
+| `input` | 100 MΩ to GND | leakage, simplified |
+| `input_pullup` | 35 kΩ to 5 V | datasheet: 20 to 50 kΩ |
+| reading digital | 1 at or above 3.0 V, 0 at or below 1.5 V, in between the last reading | V_IH = 0.6 Vcc, V_IL = 0.3 Vcc |
+| reading analogue | int(V × 1024 / 5), 0 to 1023 | the 10-bit converter, 5 V reference |
+| ratings | 20 mA recommended, 40 mA absolute maximum per pin | datasheet |
+
+The board also adds its 5V and 3V3 pins (sources behind 0.05 Ω and 0.2 Ω) and, unless `onboard_led=False`, the
+**L** light on D13 through 1 kΩ (assumed).
+
+**line_link.** funground's board lessons talk to a real Uno running a fixed firmware, `line_link`, in text lines
+over serial. `LineLink` answers the same lines from the solved circuit, and `plug_in(nano)` puts a `serial` module in
+`sys.modules` whose `Serial()` returns it, so the lessons' `board.py` and the lesson sketches run unchanged (tested in
+`tests/test_lesson_sketches.py`). Protocol table: [Nano_and_line_link.md](../reference/Nano_and_line_link.md).
+
+## 7. The bench
+
+`Bench(nano_or_circuit, scope=[nets])`. Each frame: `update()` reads the mouse (click a switch, hold a button, drag
+a knob's or a light sensor's slider), moves time on, samples the scope; `draw()` draws a card per part (symbol,
+value, V, I, P; LEDs glow in proportion to their current, capped at the rated current), the scope, the explanation of
+the part under the mouse, and every problem. Cards with a problem get a red (damage) or amber (wiring) border.
+Space pauses the circuit's time. It uses only public funground calls, so it runs wherever funground runs.
+
+## 8. Backends
+
+`backends.py` is the boundary any engine must meet: `operating_point(circuit) -> {net: volts}` and
+`transient(circuit, stop, step, nets) -> (times, {net: [volts]})`. The native solver is the one everything uses;
+ngspice is the reference that checks it in the tests. [Backends.md](Backends.md) says how a third (ngspice compiled
+to WebAssembly, or Repath) would plug in, and what was measured for each in the spike.
+
+## 9. What is deliberately not here (yet)
+
+| Not here | Why | Next step |
+|---|---|---|
+| PWM (`analogWrite`) | an LED's average current under PWM is not its current at the average voltage; a correct model needs either fast steps or two solves averaged | a story with its own design |
+| Inductors, transistors, motors, op-amps | each needs a model worth trusting and a learning project that needs it | added against a concrete lesson |
+| Breadboard and schematic drawing | the document is ready for them (§ 3); the bench shows cards | a view module |
+| Running Arduino C (`.ino`) | funground's learners write Python; firmware would need an AVR emulator (avr8js, MIT) on the `Pin` boundary | only if learners ask for it |
+| `from funground import circuits` | a public name in funground's core is a decision for its maintainer | a stub as for `funground.ml` |

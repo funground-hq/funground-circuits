@@ -1,0 +1,110 @@
+"""The ngspice backend: the same Circuit, written as a SPICE netlist and solved by ngspice, for checking the native solver.
+
+Desktop only (it runs the ``ngspice`` program in batch mode). Nothing here is imported by the rest of the package, so
+Play never needs it. Each part becomes the SPICE element with the *same* model numbers, so differences between the two
+backends are differences in the solving, not in the parts.
+"""
+from __future__ import annotations
+
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+
+from . import parts as P
+from .board import PIN_MODEL, Pin
+from .solver import GROUND_NAMES
+
+
+def available():
+    return shutil.which("ngspice") is not None
+
+
+def _net_names(circuit):
+    names = {}
+    for n in circuit.nets:
+        names[n] = "0" if n in GROUND_NAMES else "n%d" % (len(names) + 1)
+    return names
+
+
+def netlist(circuit, analysis):
+    """The SPICE text for ``circuit``. ``analysis`` is a list of control lines, such as ["op"]."""
+    net = _net_names(circuit)
+    lines, models, k = ["* " + circuit.name], {}, 0
+
+    def nm(n):
+        return net[n] if n in net else "0"
+
+    for p in circuit.parts:
+        k += 1
+        if isinstance(p, Pin):
+            if p.mode == "output":
+                v, r = (PIN_MODEL["supply_volts"] if p.level else 0.0), PIN_MODEL["output_ohms"]
+            elif p.mode == "input_pullup":
+                v, r = PIN_MODEL["supply_volts"], PIN_MODEL["pullup_ohms"]
+            else:
+                v, r = 0.0, PIN_MODEL["input_ohms"]
+            lines += ["V%d x%d 0 DC %.12g" % (k, k, v), "R%d x%d %s %.12g" % (k, k, nm(p.nodes[0]), r)]
+        elif isinstance(p, P.VoltageSource):
+            if p.ohms:
+                lines += ["V%d x%d %s DC %.12g" % (k, k, nm(p.nodes[1]), p.volts),
+                          "R%d %s x%d %.12g" % (k, nm(p.nodes[0]), k, p.ohms)]
+            else:
+                lines.append("V%d %s %s DC %.12g" % (k, nm(p.nodes[0]), nm(p.nodes[1]), p.volts))
+        elif isinstance(p, P.Resistor):
+            lines.append("R%d %s %s %.12g" % (k, nm(p.nodes[0]), nm(p.nodes[1]), p.ohms))
+        elif isinstance(p, P.Switch):
+            lines.append("R%d %s %s %.12g" % (k, nm(p.nodes[0]), nm(p.nodes[1]),
+                                               p.on_ohms if p.closed else 1 / P.GMIN))
+        elif isinstance(p, P.Potentiometer):
+            upper, lower = p._halves()
+            a, w, b = (nm(n) for n in p.nodes)
+            lines += ["R%da %s %s %.12g" % (k, a, w, upper), "R%db %s %s %.12g" % (k, w, b, lower)]
+        elif isinstance(p, P.Diode):
+            model = "dm%d" % k
+            models[model] = ".model %s D(IS=%.12g N=%.12g RS=0)" % (model, p.saturation, p.emission)
+            lines.append("D%d %s %s %s" % (k, nm(p.nodes[0]), nm(p.nodes[1]), model))
+        elif isinstance(p, P.Capacitor):
+            lines.append("C%d %s %s %.12g IC=%.12g" % (k, nm(p.nodes[0]), nm(p.nodes[1]), p.farads, p.start_volts))
+        else:
+            raise ValueError("no SPICE form for %s" % p.kind)
+    lines += list(models.values())
+    lines += [".options gmin=1e-12", ".control", *analysis, ".endc", ".end"]
+    return "\n".join(lines) + "\n", net
+
+
+def operating_point(circuit):
+    """Every net's voltage at the steady state, from ngspice. Returns {net name: volts}."""
+    text, net = netlist(circuit, ["op", "print all"])
+    out = _run(text)
+    values = {}
+    for m in re.finditer(r"^\s*(?:v\()?(\w+)\)?\s*=\s*([-+0-9.eE]+)", out, re.M):
+        values[m.group(1).lower()] = float(m.group(2))
+    return {n: (0.0 if spice == "0" else values[spice]) for n, spice in net.items()}
+
+
+def transient(circuit, stop, step, nets):
+    """Voltages over time from ngspice (``tran step stop uic``). Returns (times, {net: [volts, ...]})."""
+    with tempfile.TemporaryDirectory() as folder:
+        path = os.path.join(folder, "out.txt")
+        net = _net_names(circuit)
+        text, _ = netlist(circuit, ["set wr_singlescale", "set wr_vecnames",
+                                      "tran %.12g %.12g uic" % (step, stop),
+                                      "wrdata %s %s" % (path, " ".join("v(%s)" % net[n] for n in nets))])
+        _run(text)
+        with open(path) as f:
+            rows = [line.split() for line in f.read().splitlines()]
+    rows = [[float(v) for v in r] for r in rows[1:]]                 # the first row names the columns
+    return [r[0] for r in rows], {n: [r[i + 1] for r in rows] for i, n in enumerate(nets)}
+
+
+def _run(text):
+    with tempfile.TemporaryDirectory() as folder:
+        path = os.path.join(folder, "circuit.cir")
+        with open(path, "w") as f:
+            f.write(text)
+        done = subprocess.run(["ngspice", "-b", path], capture_output=True, text=True, timeout=60)
+    if done.returncode != 0:
+        raise RuntimeError("ngspice failed:\n" + done.stdout[-2000:] + done.stderr[-2000:])
+    return done.stdout

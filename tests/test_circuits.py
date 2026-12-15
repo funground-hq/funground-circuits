@@ -1,0 +1,178 @@
+"""The reference circuits R1 to R8 of spike FC-01 (lekhagar funground-circuits/spikes/01_backend), each against the
+number worked out by hand. The tolerances are the spike's bars, written before the solver was."""
+from __future__ import annotations
+
+import json
+import math
+
+import pytest
+
+import funground_circuits as circuits
+
+
+def close(value, expected, rel):
+    return abs(value - expected) <= rel * abs(expected)
+
+
+def led_on_pin(resistor=220, reversed_led=False, open_wire=False):
+    c = circuits.Circuit("led on a pin")
+    nano = circuits.Nano(c, onboard_led=False)
+    if resistor:
+        c.resistor("D9", "a", resistor)
+    else:
+        c.add(circuits.Resistor("wire", ohms=1e-3), "D9", "a")
+    led_anode = "b" if open_wire else "a"
+    if reversed_led:
+        c.led("GND", led_anode)
+    else:
+        c.led(led_anode, "GND")
+    nano.write(9, 1)
+    return c, nano, nano.result
+
+
+def kcl_ok(result, circuit, amps=1e-9):
+    """Kirchhoff's current law: the currents into every net add up to (almost) nothing."""
+    total = {}
+    for p in circuit.parts:
+        r = p.report(result.solution)
+        if not r:
+            continue
+        if len(p.nodes) == 2:
+            a, b = p.nodes
+            i = r["amps"]
+            if isinstance(p, circuits.VoltageSource):       # reported as leaving its plus end
+                total[a] = total.get(a, 0) + i
+                total[b] = total.get(b, 0) - i
+            else:
+                total[a] = total.get(a, 0) - i
+                total[b] = total.get(b, 0) + i
+    return all(abs(v) < amps for n, v in total.items() if n != "GND")
+
+
+def test_r1_ohms_law():
+    c = circuits.Circuit()
+    c.battery("p", "GND", 5)
+    c.resistor("p", "GND", 220)
+    r = c.solve()
+    assert r.ok and close(r.amps("R1"), 5 / 220, 0.001)        # 22.727 mA
+
+
+def test_r2_dividers_and_kcl():
+    c = circuits.Circuit()
+    c.battery("p", "GND", 5)
+    c.resistor("p", "m", 10_000)
+    c.resistor("m", "GND", 10_000)
+    r = c.solve()
+    assert close(r.v("m"), 2.5, 0.001) and kcl_ok(r, c)
+
+    c = circuits.Circuit()
+    c.battery("p", "GND", 9)
+    c.resistor("p", "m", 1000)
+    c.resistor("m", "GND", 2000)
+    c.resistor("m", "GND", 2000)
+    r = c.solve()
+    assert close(r.v("m"), 4.5, 0.001) and kcl_ok(r, c)
+
+
+def test_r3_led_on_a_pin_takes_its_current_from_the_model():
+    c, nano, r = led_on_pin()
+    first_order = (5.0 - 2.0) / (220 + 25)                     # 12.2 mA
+    assert close(r.amps("LED1"), first_order, 0.10)
+    assert 1.9 < r.part("LED1")["volts"] < 2.1
+    assert not r.problems
+    nano.write(9, 0)                                            # LOW: the drive goes, the current falls
+    assert abs(nano.result.amps("LED1")) < 1e-9
+
+
+def test_r3_a_bigger_resistor_means_less_current():
+    _, _, small = led_on_pin(220)
+    _, _, big = led_on_pin(1000)
+    assert big.amps("LED1") < small.amps("LED1") / 3
+
+
+def test_r4_reversed_led_passes_almost_nothing():
+    _, _, r = led_on_pin(reversed_led=True)
+    assert abs(r.amps("LED1")) < 1e-6
+    assert any(p.kind == "reversed" and p.part == "LED1" for p in r.problems)
+
+
+def test_r5_no_resistor_converges_and_warns_with_the_numbers():
+    _, _, r = led_on_pin(resistor=None)
+    assert r.ok
+    amps = r.amps("LED1")
+    assert amps > 0.030
+    warning = [p for p in r.problems if p.kind == "over_rating" and p.part == "LED1"]
+    assert warning and "20 mA" in str(warning[0]) and "%.3g mA" % (amps * 1000) in str(warning[0])
+    assert any(p.kind == "over_rating" and p.part == "pin D9" for p in r.problems)
+
+
+def test_r6_an_open_wire_carries_nothing_and_is_named():
+    _, _, r = led_on_pin(open_wire=True)
+    assert abs(r.amps("LED1")) < 1e-9 and abs(r.amps("R1")) < 1e-9
+    assert {p.kind for p in r.problems} >= {"open"}
+
+
+def test_r7_capacitor_charges_with_its_time_constant():
+    c = circuits.Circuit()
+    c.battery("p", "GND", 5)
+    c.resistor("p", "v", 10_000)
+    c.capacitor("v", "GND", 100e-6)                             # tau = 1 s
+    r = c.run(1.0)
+    assert close(r.v("v"), 5 * (1 - math.exp(-1)), 0.01)        # 3.161 V
+    r = c.run(4.0)
+    assert close(r.v("v"), 5 * (1 - math.exp(-5)), 0.01)
+
+
+def test_r7_the_frame_rate_does_not_change_the_answer():
+    def charge(frames):
+        c = circuits.Circuit()
+        c.battery("p", "GND", 5)
+        c.resistor("p", "v", 10_000)
+        c.capacitor("v", "GND", 100e-6)
+        for _ in range(frames):
+            r = c.run(1.0 / frames)
+        return r.v("v")
+    assert abs(charge(60) - charge(13)) < 0.005
+
+
+def test_r8_potentiometer_into_the_converter():
+    c = circuits.Circuit()
+    nano = circuits.Nano(c)
+    c.potentiometer("5V", "A0", "GND", ohms=10_000, turn=0.25)
+    assert nano.analog_read("A0") in (255, 256)
+    c["POT1"].turn = 0.75                                       # turn the knob: the next reading sees it
+    assert nano.analog_read("A0") in (767, 768)
+
+
+def test_a_short_across_an_ideal_battery_is_reported_not_solved():
+    c = circuits.Circuit()
+    c.battery("p", "GND", 9)
+    c.switch("p", "GND", closed=True)
+    r = c.solve()
+    assert not r.ok and r.problems[0].kind == "short"
+
+
+def test_no_ground_is_reported():
+    c = circuits.Circuit()
+    c.battery("p", "n", 9)
+    c.resistor("p", "n", 100)
+    r = c.solve()
+    assert not r.ok and r.problems[0].kind == "no_ground"
+
+
+def test_the_document_round_trips_and_solves_the_same():
+    c, nano, r = led_on_pin()
+    c.capacitor("a", "GND", 1e-6)
+    text = json.dumps(c.to_dict())
+    again = circuits.Circuit.from_dict(json.loads(text))
+    assert json.dumps(again.to_dict()) == text
+    assert again.board is not None and again["pin D9"].level == 1
+    assert again.solve().v("a") == pytest.approx(c.solve().v("a"), abs=1e-6)   # Newton stops within 1 µV
+
+
+def test_explanations_use_the_computed_numbers():
+    _, _, r = led_on_pin()
+    text = r.explain("R1")
+    amps = r.amps("R1")
+    assert "%.3g mA" % (amps * 1000) in text and "220 Ω" in text
+    assert any("led" in line for line in r.assumptions())

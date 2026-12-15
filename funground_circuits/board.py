@@ -1,0 +1,281 @@
+"""A simulated Arduino Nano whose pins are parts of the circuit, and that talks line_link like a real one.
+
+A pin is not a True/False variable here. It is an electrical boundary:
+
+- **output**: a 5 V or 0 V source behind about 25 ohms (the ATmega328P's output sags under load);
+- **input**: almost no current (a 100 megohm leak); read as 1 above 3.0 V, as 0 below 1.5 V, and in between it keeps
+  what it last read (hysteresis);
+- **input with pull-up**: as input, plus about 35 kilohms up to 5 V inside the chip;
+- **analogue input** (A0 to A7): the voltage, turned into a number from 0 to 1023 (10 bits, 5 V reference).
+
+The numbers come from the ATmega328P datasheet's typical values and are simplified (a straight line for the output
+sag); ``PIN_MODEL`` says so to anyone who asks.
+
+The board speaks **line_link** (funground's ``examples/lessons/board/line_link``), so a lesson sketch that uses
+``board.py`` runs unchanged: ``plug_in(nano)`` puts a ``serial`` module in place whose ``Serial`` is this board.
+"""
+from __future__ import annotations
+
+import sys
+import time as _time
+import types
+from dataclasses import dataclass, field
+
+from . import parts as P
+from .circuit import Circuit
+
+PIN_MODEL = {
+    "supply_volts": 5.0,
+    "output_ohms": 25.0,          # typical: about 4.5 V at 20 mA from 5 V (datasheet's typical-characteristics graphs)
+    "input_ohms": 1e8,
+    "pullup_ohms": 35000.0,       # datasheet: 20 to 50 kilohms
+    "high_above": 3.0,            # V_IH min = 0.6 x Vcc
+    "low_below": 1.5,             # V_IL max = 0.3 x Vcc
+    "adc_bits": 10,
+    "pin_max_amps": 0.020,        # recommended continuous current per pin
+    "pin_absolute_amps": 0.040,   # absolute maximum per pin
+    "source": "ATmega328P datasheet: typical values, simplified",
+}
+
+DIGITAL = ["D%d" % n for n in range(2, 14)]
+ANALOG = ["A%d" % n for n in range(8)]
+
+
+@dataclass
+class Pin(P.Part):
+    """One of the board's pins, as a part with one end. Its other side is the chip, tied to GND and 5 V."""
+    mode: str = "input"           # "output", "input" or "input_pullup"
+    level: int = 0                # for an output: 1 drives 5 V, 0 drives 0 V
+    kind = "pin"
+    terminals = ("pin",)
+    fidelity = "simplified"
+    assumptions = ("A Nano pin: an output is 5 V or 0 V behind 25 ohms; an input leaks 1e8 ohms to GND; a pull-up is "
+                   "35 kilohms to 5 V. Typical datasheet values, not this chip's.")
+    board_part = True
+    rating: P.Rating = field(default_factory=lambda: P.Rating(
+        max_current=PIN_MODEL["pin_max_amps"], absolute_current=PIN_MODEL["pin_absolute_amps"],
+        source="ATmega328P: 20 mA per pin recommended, 40 mA absolute maximum"))
+
+    def params(self):
+        return {"mode": self.mode, "level": self.level}
+
+    def _thevenin(self):
+        """(volts, ohms) of what the chip puts behind this pin, or None for a bare input."""
+        m = PIN_MODEL
+        if self.mode == "output":
+            return (m["supply_volts"] if self.level else 0.0), m["output_ohms"]
+        if self.mode == "input_pullup":
+            return m["supply_volts"], m["pullup_ohms"]
+        return None
+
+    def stamp(self, s, x, t):
+        (n,) = self.nodes
+        th = self._thevenin()
+        if th is None:
+            s.conductance(n, "GND", 1.0 / PIN_MODEL["input_ohms"])
+            return
+        volts, ohms = th
+        s.conductance(n, "GND", 1.0 / ohms)
+        s.current("GND", n, volts * s.source_scale / ohms)     # a Norton source: volts / ohms pushed into the pin
+
+    def dc_paths(self):
+        return [(self.nodes[0], "GND")] if self._thevenin() else []
+
+    def report(self, sol):
+        v = sol.v(self.nodes[0])
+        th = self._thevenin()
+        if th is None:
+            i = -v / PIN_MODEL["input_ohms"]
+        else:
+            i = (th[0] - v) / th[1]                             # out of the pin, into the circuit
+        return {"volts": v, "amps": i, "watts": v * i}
+
+
+class Supply(P.VoltageSource):
+    """The board's 5V or 3V3 pin: a regulator, taken as a voltage source behind a fraction of an ohm."""
+    kind = "supply"
+    board_part = True
+
+
+class Nano:
+    """A simulated Arduino Nano wired into ``circuit``. Nets named D2..D13, A0..A7, 5V, 3V3 and GND are its pins."""
+
+    def __init__(self, circuit: Circuit | None = None, onboard_led=True, step=1e-3):
+        self.circuit = circuit or Circuit("nano")
+        self.step = step
+        self._last_read = {}
+        c = self.circuit
+        c.add(Supply("5V supply", volts=5.0, ohms=0.05), "5V", "GND")
+        c.add(Supply("3V3 supply", volts=3.3, ohms=0.2), "3V3", "GND")
+        if onboard_led:                                        # the "L" light: D13, through 1 kilohm (assumed)
+            c.add(P.Resistor("L resistor", ohms=1000.0), "D13", "L")
+            c.add(P.LED("L", color="orange"), "L", "GND")
+            c["L resistor"].board_part = c["L"].board_part = True
+        self.onboard_led = onboard_led
+        c.board = self
+        self.sync()
+        self.result = c.solve()
+
+    def to_dict(self):
+        pins = {p.nodes[0]: {"mode": p.mode, "level": p.level} for p in self.circuit.parts if isinstance(p, Pin)}
+        return {"type": "nano", "onboard_led": self.onboard_led, "pins": pins}
+
+    @classmethod
+    def from_dict(cls, circuit, data):
+        nano = cls(circuit, onboard_led=data.get("onboard_led", True))
+        for net, state in data.get("pins", {}).items():
+            pin = nano.pin(net)
+            pin.mode, pin.level = state["mode"], state["level"]
+        nano._solve()
+        return nano
+
+    def sync(self):
+        """Give every pin net the circuit uses a pin part (call after wiring something to a new pin)."""
+        have = {p.nodes[0] for p in self.circuit.parts if isinstance(p, Pin)}
+        for net in self.circuit.nets:
+            if (net in DIGITAL or net in ANALOG) and net not in have:
+                self.circuit.add(Pin("pin " + net, mode="input"), net)
+
+    def pin(self, name) -> Pin:
+        name = _pin_name(name)
+        self.sync()
+        try:
+            return self.circuit["pin " + name]
+        except KeyError:
+            return self.circuit.add(Pin("pin " + name, mode="input"), name)
+
+    # --- what code does to the board ----------------------------------------------------------------------------
+    def mode(self, name, mode):
+        self.pin(name).mode = mode
+        self._solve()
+
+    def write(self, name, level):
+        """Drive a pin HIGH (1) or LOW (0). The pin becomes an output, and the circuit is solved again."""
+        p = self.pin(name)
+        p.mode, p.level = "output", 1 if level else 0
+        self._solve()
+
+    def digital_read(self, name):
+        """1 or 0 from the pin's voltage, with the chip's thresholds. In between, the last reading stays."""
+        name = _pin_name(name)
+        v = self.volts(name)
+        last = self._last_read.get(name, 0)
+        reading = 1 if v >= PIN_MODEL["high_above"] else 0 if v <= PIN_MODEL["low_below"] else last
+        self._last_read[name] = reading
+        return reading
+
+    def analog_read(self, name):
+        """The pin's voltage as a whole number from 0 to 1023, as the ATmega328P's converter gives it."""
+        v = self.volts(_pin_name(name))
+        top = 2 ** PIN_MODEL["adc_bits"]
+        return min(top - 1, max(0, int(v * top / PIN_MODEL["supply_volts"])))
+
+    def volts(self, net):
+        """The voltage at a net now: the circuit is solved again first, so a knob turned since is seen."""
+        self._solve()
+        return self.result.v(net) if self.result.ok else 0.0
+
+    def advance(self, seconds):
+        """Move the circuit's own time on (capacitors charge); the sketch's frame rate never sets the step."""
+        if seconds > 0:
+            self.result = self.circuit.run(seconds, self.step)
+
+    def _solve(self):
+        """Solve for this moment. Capacitors keep their charge: a 1 µs step holds each one at its voltage."""
+        self.sync()
+        if any(hasattr(p, "accept") for p in self.circuit.parts):
+            self.result = self.circuit.run(1e-6, 1e-6)
+        else:
+            self.result = self.circuit.solve()
+
+
+def _pin_name(name):
+    name = str(name).upper()
+    return "D" + name if name.isdigit() else name
+
+
+class LineLink:
+    """A Nano running line_link, seen through a serial cable: ``in_waiting``, ``read(n)`` and ``write(bytes)``.
+
+    Commands as the real firmware: HELLO, LED 1/0 (pin 13), READ 2..12 (with pull-up), READ A0..A5, and WIRE 1/0 sent
+    by itself when pin 2 is joined to GND or let go. Time: each call moves the circuit on to the clock's time.
+    """
+
+    def __init__(self, nano: Nano, clock=None, max_step=0.25):
+        self.nano = nano
+        self.clock = clock or _time.monotonic
+        self.max_step = max_step
+        self._then = self.clock()
+        self._incoming = b""
+        self._out = b"READY uno line_link 1\r\n"
+        nano.mode(2, "input_pullup")
+        nano.write(13, 0)
+        self._wire = nano.digital_read(2)
+        self._out += self._wire_line()
+
+    def _wire_line(self):
+        return b"WIRE 1\r\n" if self._wire == 0 else b"WIRE 0\r\n"
+
+    def _catch_up(self):
+        now = self.clock()
+        self.nano.advance(min(now - self._then, self.max_step))
+        self._then = now
+        state = self.nano.digital_read(2)
+        if state != self._wire:
+            self._wire = state
+            self._out += self._wire_line()
+
+    @property
+    def in_waiting(self):
+        self._catch_up()
+        return len(self._out)
+
+    def read(self, count=1):
+        data, self._out = self._out[:count], self._out[count:]
+        return data
+
+    def write(self, data):
+        self._catch_up()
+        self._incoming += data
+        *lines, self._incoming = self._incoming.split(b"\n")
+        for line in lines:
+            cmd = line.decode(errors="replace").strip().upper()
+            if cmd:
+                self._out += (self._answer(cmd) + "\r\n").encode()
+        return len(data)
+
+    def _answer(self, cmd):
+        n = self.nano
+        if cmd == "HELLO":
+            return "UNO line_link 1"
+        if cmd in ("LED 1", "LED 0"):
+            n.write(13, int(cmd[4]))
+            return "OK " + cmd
+        words = cmd.split()
+        if len(words) == 2 and words[0] == "READ":
+            pin = words[1]
+            if len(pin) == 2 and pin[0] == "A" and pin[1] in "012345":
+                return "%s %d" % (pin, n.analog_read(pin))
+            if pin.isdigit() and 2 <= int(pin) <= 12:
+                if int(pin) != 2:
+                    n.mode(pin, "input_pullup")
+                return "PIN %s %d" % (pin, n.digital_read(pin))
+        return "ERR " + cmd
+
+    def close(self):
+        pass
+
+
+def serial_module(nano: Nano, clock=None):
+    """A stand-in for pyserial's ``serial`` module whose every port is this simulated board."""
+    module = types.ModuleType("serial")
+    module.Serial = lambda *args, **kwargs: LineLink(nano, clock)
+    module.SerialException = OSError
+    return module
+
+
+def plug_in(nano: Nano, clock=None):
+    """Make ``import serial`` (and so funground's lesson helper ``board.py``) talk to this simulated board."""
+    sys.modules["serial"] = serial_module(nano, clock)
+    sys.modules.pop("board", None)                             # a helper imported before would keep the old serial
+    return nano

@@ -1,0 +1,296 @@
+"""The parts a circuit is made of: what each one is electrically, what it is rated for, and how sure the model is.
+
+Every part has a kind (a stable type name), a name (unique in its circuit), named ends (terminals) and parameters with
+units. A part's picture is not here: drawing is separate, so the same circuit can be shown as a schematic or a
+breadboard. A part knows how to put itself into the solver's equations (``stamp``), and nothing else about the solver.
+
+Models are simple on purpose and say so in ``fidelity``:
+
+- ``ideal``: the textbook law, exactly (a resistor is V = I x R).
+- ``simplified``: a real effect, reduced to a few numbers (an LED's curve from one forward voltage).
+- ``typical``: numbers from a datasheet's typical values.
+"""
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+
+THERMAL_VOLTAGE = 1.380649e-23 * 300.15 / 1.602176634e-19   # kT/q at 27 °C (25.865 mV), as SPICE uses
+GMIN = 1e-12                     # a tiny leak (siemens) across every junction and open gap, so no node is ever cut off
+
+# Forward voltage at 10 mA for each LED colour: typical 5 mm LEDs, rounded. Used to fit the LED's curve.
+LED_FORWARD_VOLTS = {"red": 2.0, "orange": 2.05, "yellow": 2.1, "green": 2.2, "blue": 3.0, "white": 3.0}
+
+
+@dataclass
+class Rating:
+    """What a part is rated for. A limit that is not known is None, and nothing is said about it."""
+    max_current: float | None = None      # amps, the most it should carry for long
+    absolute_current: float | None = None  # amps, beyond which damage is likely
+    max_power: float | None = None        # watts
+    source: str = ""                      # where the numbers come from
+
+
+@dataclass
+class Part:
+    """One part. Subclasses set ``kind``, ``terminals`` and their parameters."""
+    name: str
+    nodes: tuple = ()                     # the net each terminal is joined to, in the order of ``terminals``
+    kind = "part"
+    terminals = ()
+    fidelity = "ideal"
+    assumptions = ""
+    rating: Rating = field(default_factory=Rating)
+
+    # --- the document -------------------------------------------------------------------------------------------
+    def params(self) -> dict:
+        return {}
+
+    def to_dict(self) -> dict:
+        return {"kind": self.kind, "name": self.name, "nodes": dict(zip(self.terminals, self.nodes)),
+                "params": self.params()}
+
+    # --- the solver -----------------------------------------------------------------------------------------------
+    nonlinear = False
+    branches = 0                          # extra unknowns: the current through each voltage source
+
+    def stamp(self, s, x, t):
+        """Add this part's equations to the system ``s``, linearised at the unknowns ``x``, at time step ``t``."""
+        raise NotImplementedError
+
+    def dc_paths(self):
+        """Pairs of nodes that this part joins for direct current (for finding cut-off nodes)."""
+        return []
+
+    def report(self, sol) -> dict:
+        """Voltages, current and power of this part in a solution."""
+        return {}
+
+
+def _voltage(sol, a, b):
+    return sol.v(a) - sol.v(b)
+
+
+@dataclass
+class Resistor(Part):
+    ohms: float = 1000.0
+    kind = "resistor"
+    terminals = ("a", "b")
+    rating: Rating = field(default_factory=lambda: Rating(max_power=0.25, source="a common 1/4 W resistor"))
+
+    def params(self):
+        return {"ohms": self.ohms}
+
+    def stamp(self, s, x, t):
+        s.conductance(self.nodes[0], self.nodes[1], 1.0 / self.ohms)
+
+    def dc_paths(self):
+        return [self.nodes]
+
+    def report(self, sol):
+        v = _voltage(sol, *self.nodes)
+        i = v / self.ohms
+        return {"volts": v, "amps": i, "watts": v * i}
+
+
+@dataclass
+class Switch(Part):
+    """A switch: almost no resistance when closed, almost none of a path when open."""
+    closed: bool = False
+    on_ohms: float = 0.01
+    kind = "switch"
+    terminals = ("a", "b")
+    fidelity = "simplified"
+    assumptions = "Closed is 0.01 ohms, open is a 1e12 ohm leak; it never bounces."
+
+    def params(self):
+        return {"closed": self.closed}
+
+    def stamp(self, s, x, t):
+        s.conductance(self.nodes[0], self.nodes[1], 1.0 / self.on_ohms if self.closed else GMIN)
+
+    def dc_paths(self):
+        return [self.nodes] if self.closed else []
+
+    def report(self, sol):
+        v = _voltage(sol, *self.nodes)
+        i = v / self.on_ohms if self.closed else v * GMIN
+        return {"volts": v, "amps": i, "watts": v * i}
+
+
+@dataclass
+class Potentiometer(Part):
+    """A knob: a resistor with a third, sliding end. ``turn`` is 0 at end ``b`` and 1 at end ``a``."""
+    ohms: float = 10000.0
+    turn: float = 0.5
+    kind = "potentiometer"
+    terminals = ("a", "wiper", "b")
+    rating: Rating = field(default_factory=lambda: Rating(max_power=0.1, source="a small trimmer"))
+
+    def params(self):
+        return {"ohms": self.ohms, "turn": self.turn}
+
+    def _halves(self):
+        t = min(max(self.turn, 0.0), 1.0)
+        floor = self.ohms * 1e-6                       # never exactly zero ohms
+        return max(self.ohms * (1 - t), floor), max(self.ohms * t, floor)
+
+    def stamp(self, s, x, t):
+        upper, lower = self._halves()
+        a, w, b = self.nodes
+        s.conductance(a, w, 1.0 / upper)
+        s.conductance(w, b, 1.0 / lower)
+
+    def dc_paths(self):
+        a, w, b = self.nodes
+        return [(a, w), (w, b)]
+
+    def report(self, sol):
+        a, w, b = self.nodes
+        upper, lower = self._halves()
+        i = _voltage(sol, a, w) / upper
+        v = _voltage(sol, a, b)
+        return {"volts": v, "amps": i, "wiper_volts": sol.v(w),
+                "watts": _voltage(sol, a, w) ** 2 / upper + _voltage(sol, w, b) ** 2 / lower}
+
+
+@dataclass
+class VoltageSource(Part):
+    """A battery or a supply: holds ``volts`` between ``plus`` and ``minus``, behind ``ohms`` of its own."""
+    volts: float = 5.0
+    ohms: float = 0.0                                  # 0: ideal; a short across it is then reported, not solved
+    kind = "battery"
+    terminals = ("plus", "minus")
+    branches = 1
+
+    def params(self):
+        return {"volts": self.volts, "ohms": self.ohms}
+
+    def stamp(self, s, x, t):
+        p, n = self.nodes
+        k = s.branch(self)
+        s.source_branch(p, n, k, self.volts * s.source_scale, self.ohms)
+
+    def dc_paths(self):
+        return [self.nodes]
+
+    def report(self, sol):
+        i = -sol.branch_current(self)                  # the current that leaves the plus end into the circuit
+        return {"volts": _voltage(sol, *self.nodes), "amps": i, "watts": _voltage(sol, *self.nodes) * i}
+
+
+@dataclass
+class Diode(Part):
+    """A diode: Shockley's law I = Is (e^(V / n Vt) - 1), with a tiny leak. ``anode`` to ``cathode`` conducts."""
+    saturation: float = 2.52e-9                        # Is, amps (1N4148-like)
+    emission: float = 1.752                            # n
+    kind = "diode"
+    terminals = ("anode", "cathode")
+    fidelity = "simplified"
+    assumptions = "Shockley's law with no series resistance, no breakdown, no heating and no capacitance."
+    nonlinear = True
+    rating: Rating = field(default_factory=lambda: Rating(max_current=0.2, absolute_current=0.3,
+                                                         source="1N4148-like small-signal diode"))
+
+    def params(self):
+        return {"saturation": self.saturation, "emission": self.emission}
+
+    @property
+    def _nvt(self):
+        return self.emission * THERMAL_VOLTAGE
+
+    def current(self, v):
+        nvt = self._nvt
+        if v > 40 * nvt * 3:                           # beyond any real operating point: continue as a straight line
+            v0 = 120 * nvt
+            e = math.exp(v0 / nvt)
+            return self.saturation * (e - 1) + self.saturation * e / nvt * (v - v0)
+        return self.saturation * (math.exp(v / nvt) - 1)
+
+    def slope(self, v):
+        nvt = self._nvt
+        return self.saturation / nvt * math.exp(min(v, 120 * nvt) / nvt)
+
+    def stamp(self, s, x, t):
+        a, c = self.nodes
+        v = s.limited_junction(self, x)
+        g = self.slope(v) + GMIN
+        i = self.current(v) + GMIN * v
+        s.conductance(a, c, g)
+        s.current(a, c, i - g * v)
+
+    def critical_voltage(self):
+        nvt = self._nvt
+        return nvt * math.log(nvt / (math.sqrt(2) * self.saturation))
+
+    def dc_paths(self):
+        return [self.nodes]
+
+    def report(self, sol):
+        v = _voltage(sol, *self.nodes)
+        i = self.current(v) + GMIN * v
+        return {"volts": v, "amps": i, "watts": v * i}
+
+
+@dataclass
+class LED(Diode):
+    """A light-emitting diode. Its curve is fitted to the colour's forward voltage at 10 mA (``LED_FORWARD_VOLTS``)."""
+    color: str = "red"
+    forward_volts: float | None = None
+    kind = "led"
+    assumptions = ("Shockley's law with n = 2, fitted so the LED drops its colour's typical forward voltage at "
+                   "10 mA. No series resistance, no reverse breakdown, no heating. Brightness is taken as "
+                   "proportional to current.")
+    rating: Rating = field(default_factory=lambda: Rating(max_current=0.020, absolute_current=0.030,
+                                                         source="a typical 5 mm LED datasheet (20 mA continuous, "
+                                                                "30 mA absolute maximum)"))
+
+    def __post_init__(self):
+        vf = self.forward_volts or LED_FORWARD_VOLTS.get(self.color, 2.0)
+        self.forward_volts = vf
+        self.emission = 2.0
+        self.saturation = 0.010 / math.exp(vf / (self.emission * THERMAL_VOLTAGE))
+
+    def params(self):
+        return {"color": self.color, "forward_volts": self.forward_volts}
+
+    def brightness(self, sol):
+        """0 for dark, 1 at the rated current; more than 1 means it is driven past its rating."""
+        return max(0.0, self.report(sol)["amps"]) / self.rating.max_current
+
+
+@dataclass
+class Capacitor(Part):
+    """A capacitor. For a steady state it is an open gap; over time it charges (backward Euler steps)."""
+    farads: float = 1e-6
+    start_volts: float = 0.0
+    kind = "capacitor"
+    terminals = ("a", "b")
+    fidelity = "ideal"
+    assumptions = "An ideal capacitor with no leak and no series resistance; time steps by backward Euler."
+
+    def __post_init__(self):
+        self.volts = self.start_volts                  # the voltage at the end of the last accepted time step
+
+    def params(self):
+        return {"farads": self.farads, "start_volts": self.start_volts}
+
+    def stamp(self, s, x, t):
+        a, b = self.nodes
+        if s.step is None:                             # steady state: an open gap, with a leak
+            s.conductance(a, b, GMIN)
+            return
+        g = self.farads / s.step
+        s.conductance(a, b, g)
+        s.current(a, b, -g * self.volts)
+
+    def accept(self, sol):
+        self.volts = _voltage(sol, *self.nodes)
+
+    def report(self, sol):
+        v = _voltage(sol, *self.nodes)
+        i = self.farads * (v - sol.before.get(self.name, v)) / sol.step if sol.step else 0.0
+        return {"volts": v, "amps": i, "watts": v * i}
+
+
+KINDS = {cls.kind: cls for cls in (Resistor, Switch, Potentiometer, VoltageSource, Diode, LED, Capacitor)}

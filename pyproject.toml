@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "funground-circuits"
+version = "0.1.0.dev0"
+description = "Circuits you can code with: a small, honest electrical solver for learning, and a simulated Arduino Nano whose pins are part of the circuit. Runs on a computer and in the browser."
+readme = "README.md"
+license = "LGPL-2.1-only"
+requires-python = ">=3.11"
+authors = [{ name = "Samir Joshi" }]
+keywords = ["electronics", "circuit simulator", "arduino", "education", "creative coding", "funground"]
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Intended Audience :: Education",
+    "Topic :: Education",
+    "Topic :: Scientific/Engineering :: Electronic Design Automation (EDA)",
+    "Programming Language :: Python :: 3",
+]
+# No dependencies: pure Python, so it loads in Play (Pyodide) with nothing to download.
+# funground is needed only for the drawn bench (funground_circuits.bench) and the example sketches.
+dependencies = []
+
+[project.optional-dependencies]
+bench = ["funground>=0.2,<0.4"]
+dev = ["pytest>=8"]
+
+[project.urls]
+Source = "https://github.com/funground-hq/funground-circuits"
+
+[tool.setuptools]
+packages = ["funground_circuits"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

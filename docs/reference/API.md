@@ -18,7 +18,7 @@ before the values are the nets its ends join, in order.
 | Call | Ends, in order | Values |
 |---|---|---|
 | `c.resistor(a, b, ohms, name=None)` | a, b | `ohms` |
-| `c.led(anode, cathode, color="red", name=None)` | anode (+, long leg), cathode (−, flat side) | `color`: red, orange, yellow, green, blue, white |
+| `c.led(anode, cathode, color="red", forward_volts=None, name=None)` | anode (+, long leg), cathode (−, flat side) | `color`: red, orange, yellow, green, blue, white. `forward_volts`: the drop at 10 mA, if your LED's data sheet differs from the colour's usual value. Change `c["LED1"].forward_volts` later and it is fitted again. |
 | `c.diode(anode, cathode, name=None)` | anode, cathode | a 1N4148-like small-signal diode |
 | `c.battery(plus, minus, volts, ohms=0.0, name=None)` | plus, minus | `volts`; `ohms` its internal resistance (0: ideal) |
 | `c.switch(a, b, closed=False, name=None)` | a, b | `closed` |
@@ -52,6 +52,11 @@ c.resistor("m", "GND", 2000)
 |---|---|
 | `c.solve()` | a `Result` for the steady state: what the meters settle on. Capacitors are open gaps. |
 | `c.run(seconds, step=0.001)` | a `Result` after moving the circuit's time on by `seconds`, in steps of `step`. Capacitors charge. With no capacitor it is the same as `solve()`. |
+| `c.now()` | a `Result` for this instant, without moving time: capacitors keep the charge they have. This is what a board's `digital_read` and `analog_read` use. With no capacitor it is the same as `solve()`. |
+
+`c.revision` counts parts added and removed. A `Nano` compares it with the revision it last solved, so
+`nano.result` is never stale after you add a part. `Solution.v(net)` raises `KeyError` for a net it does not know
+(one added after that solve), instead of quietly reading 0.
 
 ### Saving
 

@@ -213,9 +213,7 @@ class Bench:
         f.circle(x + 10 + t * (w - 20), y + h - 10, 14)
         f.fill(*FAINT)
         f.text_size(10)
-        f.text_align("right", "baseline")
-        f.text(label, x + w - 10, y + h - 20)
-        f.text_align("left", "baseline")
+        f.text(label, x + 12, y + h - 20)              # under the symbol, clear of the readings
 
     def _symbol(self, p, cx, cy):
         """A small schematic symbol, centred on (cx, cy)."""

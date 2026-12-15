@@ -69,6 +69,7 @@ A diode with n = 2 and Is fitted so that it drops its colour's typical forward v
         0 V      1 V      2 V      voltage across it
 ```
 
+`forward_volts` overrides the colour's value; the saturation current is fitted again whenever it changes.
 Brightness on the bench is current / 20 mA. Rated 20 mA, 30 mA absolute maximum (a typical 5 mm LED). Not modelled:
 the light's colour shift, efficiency, heating, reverse breakdown (about 5 V on a real LED), or damage.
 
@@ -88,6 +89,11 @@ some `ohms` (a 9 V battery is roughly 1 to 2 Ω) to see what a real short does.
 
 See [Nano_and_line_link.md](Nano_and_line_link.md): an output is 5 V or 0 V behind 25 Ω; an input leaks 100 MΩ; a
 pull-up is 35 kΩ; rated 20 mA, 40 mA absolute maximum, from the ATmega328P datasheet.
+
+## Board supply (5V, 3V3) · `simplified`
+
+Steady voltage sources behind 0.05 Ω (5V) and 0.2 Ω (3V3). Rated 500 mA (the USB supply's fuse) and 50 mA. Past
+that you get an `over_rating` problem; the fuse never trips and the regulator never sags.
 
 ## Checked against ngspice
 

@@ -146,7 +146,9 @@ class Solution:
         if net in GROUND_NAMES:
             return 0.0
         row = self._index.get(net)
-        return self.x[row] if row is not None else 0.0
+        if row is None:
+            raise KeyError("no net %r in this solution (was it added after the circuit was solved?)" % net)
+        return self.x[row]
 
     def branch_current(self, part):
         return self.x[self._branch[part.name]]

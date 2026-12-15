@@ -161,11 +161,15 @@ Voltages are always measured from somewhere. Without a **ground**, the solver ca
 3. **Short the board.** Add `c.switch("D9", "GND", closed=True)` to a new Nano with pin 9 HIGH. The pin gives
    200 mA, five times its absolute maximum.
 
-## When the solver gives up
+## Islands
 
 If parts are joined only to each other, in a little island with no path to GND at all (two resistors between `"x"`
-and `"y"`, say), the solver cannot find one answer and says `the equations have no single answer`. Join the island to
-the rest of the circuit.
+and `"y"`, say), nothing decides the island's voltage. You get a `floating` problem for each of its nets, and the
+meters there read 0. Join the island to the rest of the circuit.
+
+(Behind the scenes the solver puts a tiny conductance, a millionth of a millionth of a siemens, from every net to GND.
+That is what lets it give an answer at all, the way SPICE does. It is far too small to change any reading you will
+see.)
 
 ## Your turn
 

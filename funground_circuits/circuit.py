@@ -22,6 +22,7 @@ class Circuit:
         self._junctions = {}
         self.last = None
         self.board = None                 # a simulated board wired in (board.Nano), if any
+        self.revision = 0                 # counts parts added and removed, so a board knows its answer is stale
 
     # --- building -----------------------------------------------------------------------------------------------
     def add(self, part, *nodes):
@@ -34,6 +35,7 @@ class Circuit:
             raise ValueError("there is already a part called %r" % part.name)
         self.parts.append(part)
         self._x = None
+        self.revision += 1
         return part
 
     def _auto(self, prefix):
@@ -46,8 +48,8 @@ class Circuit:
     def resistor(self, a, b, ohms, name=None):
         return self.add(P.Resistor(name or self._auto("R"), ohms=ohms), a, b)
 
-    def led(self, anode, cathode, color="red", name=None):
-        return self.add(P.LED(name or self._auto("LED"), color=color), anode, cathode)
+    def led(self, anode, cathode, color="red", forward_volts=None, name=None):
+        return self.add(P.LED(name or self._auto("LED"), color=color, forward_volts=forward_volts), anode, cathode)
 
     def diode(self, anode, cathode, name=None):
         return self.add(P.Diode(name or self._auto("D")), anode, cathode)
@@ -80,6 +82,7 @@ class Circuit:
     def remove(self, name):
         self.parts.remove(self[name])
         self._x = None
+        self.revision += 1
 
     @property
     def nets(self):
@@ -180,6 +183,21 @@ class Circuit:
         self.last = Result(self, sol, problems)
         return self.last
 
+    def now(self):
+        """Solve for this instant without moving time: capacitors hold their charge (a 1 ns step), nothing is kept."""
+        if not any(hasattr(p, "accept") for p in self.parts):
+            return self.solve()
+        problems = self._check_before_solving()
+        if any(p.kind in ("short", "no_ground") for p in problems):
+            return Result(self, None, problems)
+        try:
+            sol = solve(self.parts, 1e-9, self._x, self.time, self._junctions)
+        except SolveError as e:
+            return Result(self, None, problems + [Problem(e.kind, None, str(e))])
+        self._x = sol.x
+        self.last = Result(self, sol, problems)
+        return self.last
+
     def run(self, seconds, step=1e-3):
         """Move the circuit on by ``seconds`` of its own time, in steps of ``step`` seconds. Returns the last Result."""
         problems = self._check_before_solving()
@@ -222,7 +240,7 @@ class Problem:
 def _si(value, unit):
     """12.2 mA, 4.5 V, 23.2 kΩ, 5 pA: a number with the prefix that keeps it between 1 and 1000, three figures."""
     a = abs(value)
-    if a < 1e-15:
+    if a < 1e-12:                                      # below a picoamp or picovolt: rounding, not a reading
         return "0 %s" % unit
     for factor, prefix in ((1e6, "M"), (1e3, "k"), (1, ""), (1e-3, "m"), (1e-6, "µ"), (1e-9, "n"), (1e-12, "p")):
         if a >= factor * 0.9995:

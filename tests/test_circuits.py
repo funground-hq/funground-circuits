@@ -182,3 +182,52 @@ def test_the_table_lists_every_part_with_its_numbers():
     _, _, r = led_on_pin()
     text = r.table()
     assert "R1" in text and "LED1" in text and "pin D9" in text and "12.2 mA" in text
+
+
+def test_supply_warns_past_its_rating():
+    from funground_circuits.board import Nano
+    c = circuits.Circuit()
+    Nano(c)
+    c.switch("5V", "GND", closed=True)
+    kinds = [(p.kind, p.part) for p in c.solve().problems]
+    assert ("over_rating", "5V supply") in kinds
+
+
+def test_island_is_floating_not_an_error():
+    c = circuits.Circuit()
+    c.battery("a", "GND", 5)
+    c.resistor("a", "GND", 1000)
+    c.resistor("x", "y", 100)
+    r = c.solve()
+    assert "floating" in {p.kind for p in r.problems}
+    assert "singular" not in {p.kind for p in r.problems}
+    assert r.v("x") == pytest.approx(0, abs=1e-9)
+
+
+def test_led_forward_volts_is_refitted_when_changed():
+    c = circuits.Circuit()
+    c.battery("a", "GND", 5)
+    c.resistor("a", "b", 220)
+    led = c.led("b", "GND", forward_volts=2.0)
+    first = c.solve().v("b")
+    led.forward_volts = 3.0
+    assert c.solve().v("b") > first + 0.9
+
+
+def test_now_does_not_move_time():
+    c = circuits.Circuit()
+    c.battery("a", "GND", 5)
+    c.resistor("a", "b", 1000)
+    c.capacitor("b", "GND", 1e-3)
+    c.run(0.5)
+    t, vb = c.time, c.last.v("b")
+    assert c.now().v("b") == pytest.approx(vb, abs=1e-4)
+    assert c.time == t
+
+
+def test_board_result_is_fresh_after_adding_a_part():
+    from funground_circuits.board import Nano
+    c = circuits.Circuit()
+    n = Nano(c)
+    c.potentiometer("5V", "A0", "GND", turn=0.5)
+    assert n.result.v("A0") == pytest.approx(2.5, abs=0.01)

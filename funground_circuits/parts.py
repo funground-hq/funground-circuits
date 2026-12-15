@@ -293,10 +293,19 @@ class LED(Diode):
                                                          source="a typical 5 mm LED"))
 
     def __post_init__(self):
-        vf = self.forward_volts or LED_FORWARD_VOLTS.get(self.color, 2.0)
-        self.forward_volts = vf
+        self.forward_volts = self.forward_volts or LED_FORWARD_VOLTS.get(self.color, 2.0)
+        self._fit()
+
+    def _fit(self):
+        """Fit Is so that the LED drops ``forward_volts`` at 10 mA (again whenever forward_volts is changed)."""
+        self._fitted = self.forward_volts
         self.emission = 2.0
-        self.saturation = 0.010 / math.exp(vf / (self.emission * THERMAL_VOLTAGE))
+        self.saturation = 0.010 / math.exp(self.forward_volts / (self.emission * THERMAL_VOLTAGE))
+
+    def stamp(self, s, x, t):
+        if self.forward_volts != self._fitted:
+            self._fit()
+        super().stamp(s, x, t)
 
     def params(self):
         return {"color": self.color, "forward_volts": self.forward_volts}

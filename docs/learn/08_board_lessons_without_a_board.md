@@ -97,9 +97,10 @@ the outside: outputs sag under load, inputs have thresholds, pull-ups, a 10-bit 
 | Timing | the circuit's clock; no baud rate, no 2-second restart | real time, a USB cable at 115200 baud |
 | Button bounce, noise | none | yes; line_link waits 20 ms for a wire to settle |
 | Damage | warns, never breaks | a pin pushed too hard can die |
-| Current from the 5V pin | not limited, and not warned about | limited by USB and the regulator |
+| Current from the 5V pin | not limited, but warned about past 500 mA | limited by USB's 500 mA fuse and the regulator |
 
-That last row matters: a wire from the simulated board's 5V to GND gives no warning at all. Do not try it on a real
+That last row matters: a wire from the simulated board's 5V to GND gives an `over_rating` problem (83 A through
+a supply rated for 500 mA), but the simulated fuse never blows and the numbers carry on. Do not try it on a real
 board.
 
 ## When nothing happens

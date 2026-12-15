@@ -1,4 +1,5 @@
-# An LED on pin 9, with a resistor you can see the numbers of. Click the button to blink it from code.
+# An LED on pin 9, with a resistor you can see the numbers of. The code blinks it: half a second on, half off
+# (at 60 frames a second, since it counts frames).
 import funground as f
 import funground_circuits as circuits
 

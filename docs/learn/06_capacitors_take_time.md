@@ -87,8 +87,8 @@ In lesson 2 the LED blinked by **frames**. Here the pin switches by `c.time`, th
 
 Each frame, `bench.update()` moves the circuit on by the time the last frame took (`f.delta_time`), in steps of
 1 ms. So circuit time keeps pace with real time. If your computer is slow and draws fewer frames, `c.time` still
-counts true seconds (up to a tenth of a second per frame), and the curve keeps its shape. And when you press **Space**, the circuit's time stops and
-the curve freezes, while the window keeps drawing.
+counts true seconds (up to a tenth of a second per frame), and the curve keeps its shape. And when you press
+**Space**, the circuit's time stops and the curve freezes, while the window keeps drawing.
 
 `c.time // 2` is how many whole two-second blocks have passed. `% 2 == 0` is `True` in blocks 0, 2, 4… so D9 is
 HIGH for two seconds, then LOW for two.

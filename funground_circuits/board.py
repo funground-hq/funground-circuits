@@ -95,6 +95,9 @@ class Supply(P.VoltageSource):
     """The board's 5V or 3V3 pin: a regulator, taken as a voltage source behind a fraction of an ohm."""
     kind = "supply"
     board_part = True
+    fidelity = "simplified"
+    assumptions = ("The Nano's 5V pin (from USB, behind a 500 mA fuse) and 3V3 pin (about 50 mA) as steady sources "
+                   "behind a fraction of an ohm; the fuse does not trip here, it is reported.")
 
 
 class Nano:
@@ -105,8 +108,11 @@ class Nano:
         self.step = step
         self._last_read = {}
         c = self.circuit
-        c.add(Supply("5V supply", volts=5.0, ohms=0.05), "5V", "GND")
-        c.add(Supply("3V3 supply", volts=3.3, ohms=0.2), "3V3", "GND")
+        c.add(Supply("5V supply", volts=5.0, ohms=0.05,
+                     rating=P.Rating(max_current=0.5, source="the USB supply's 500 mA fuse")), "5V", "GND")
+        c.add(Supply("3V3 supply", volts=3.3, ohms=0.2,
+                     rating=P.Rating(max_current=0.05, source="a Nano's 3.3 V output, about 50 mA")), "3V3", "GND")
+        self._solved_revision = -1
         if onboard_led:                                        # the "L" light: D13, through 1 kilohm (assumed)
             c.add(P.Resistor("L resistor", ohms=1000.0), "D13", "L")
             c.add(P.LED("L", color="orange"), "L", "GND")
@@ -114,7 +120,20 @@ class Nano:
         self.onboard_led = onboard_led
         c.board = self
         self.sync()
-        self.result = c.solve()
+        self._result = None
+        self._solve()
+
+    @property
+    def result(self):
+        """The last answer; solved again first if parts were added or removed since."""
+        if self._result is None or self._solved_revision != self.circuit.revision:
+            self._solve()
+        return self._result
+
+    @result.setter
+    def result(self, value):
+        self._result = value
+        self._solved_revision = self.circuit.revision
 
     def to_dict(self):
         pins = {p.nodes[0]: {"mode": p.mode, "level": p.level} for p in self.circuit.parts if isinstance(p, Pin)}
@@ -183,10 +202,7 @@ class Nano:
     def _solve(self):
         """Solve for this moment. Capacitors keep their charge: a 1 µs step holds each one at its voltage."""
         self.sync()
-        if any(hasattr(p, "accept") for p in self.circuit.parts):
-            self.result = self.circuit.run(1e-6, 1e-6)
-        else:
-            self.result = self.circuit.solve()
+        self.result = self.circuit.now()
 
 
 def _pin_name(name):

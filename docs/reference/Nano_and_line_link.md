@@ -6,8 +6,8 @@
 |---|---|
 | `D2` … `D13` | digital pins |
 | `A0` … `A7` | analogue pins (they can be read as digital too) |
-| `5V` | the regulator's output: 5 V behind 0.05 Ω |
-| `3V3` | 3.3 V behind 0.2 Ω |
+| `5V` | the regulator's output: 5 V behind 0.05 Ω; rated 500 mA (USB's fuse), warned past that |
+| `3V3` | 3.3 V behind 0.2 Ω; rated 50 mA, warned past that |
 | `GND` | ground, 0 V |
 | `L` | inside the board: the L light's anode (D13 → 1 kΩ → L → GND) |
 

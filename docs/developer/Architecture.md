@@ -91,7 +91,7 @@ B1      [   +1        0         0    ]  [I_B]   [ 5 ]
 | Part | What it stamps |
 |---|---|
 | resistor, closed switch, knob halves, light sensor | a conductance G = 1/R between its two nets |
-| open switch, every junction, a bare input pin | a 1e-12 S leak (GMIN), so no net is ever cut off from the equations |
+| open switch, every junction, a bare input pin, and every net to GND | a 1e-12 S leak (GMIN), so no net is ever cut off from the equations |
 | voltage source (battery, the board's 5V and 3V3) | a branch row: V(plus) − V(minus) − R_internal × I = V |
 | an output pin, a pull-up | a Norton source: conductance 1/R to GND plus a current V/R pushed in (no extra unknown) |
 | diode, LED | the tangent of its curve at the last guess: a conductance plus a current source (§ 4.2) |
@@ -155,8 +155,12 @@ sequenceDiagram
 
 | | Desktop CPython 3.13 | Play's Pyodide 314 (in Node 22) |
 |---|---|---|
-| LED on a pin (one nonlinear solve) | 0.047 ms | 0.088 ms |
-| One 60 fps frame, 23 nets, one capacitor, two LEDs (17 steps of 1 ms) | 2.6 ms | 4.1 to 5.6 ms |
+| LED on a pin (one nonlinear solve) | 0.047 ms (spike) · 0.052 ms (now) | 0.088 ms (spike) · 0.075–0.095 ms (now) |
+| One 60 fps frame, 23 nets, one capacitor, two LEDs (17 steps of 1 ms) | 2.6 ms (spike) · 3.2 ms (now) | 4.1 to 5.6 ms (spike) · 4.1 to 5.5 ms (now) |
+
+"Now" is after two robustness fixes made once 500 random circuits were thrown at it: a 1e-12 S leak from every net to
+GND (so a part joined to nothing still solves, and is reported as floating) and a per-row test for a zero pivot. They
+cost about 20 % on the desktop. Measured on a 4-core 2.1 GHz Xeon; Pyodide 314.0.8 in Node 22.
 
 The frame cost grows with steps × nets³. The planned fix is a step chosen from the circuit's own time constants
 (a circuit with nothing faster than 0.5 s does not need 1 ms steps), with trapezoidal steps for accuracy.

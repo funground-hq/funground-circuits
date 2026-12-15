@@ -103,17 +103,18 @@ def gauss_solve(A, b):
     """Solve A x = b by Gaussian elimination with partial pivoting. Raises SolveError if A is singular."""
     n = len(b)
     M = [row[:] + [b[r]] for r, row in enumerate(A)]
-    scale = max([abs(A[i][i]) for i in range(n)] + [1e-30])   # the diagonal is enough to judge "nearly zero"
+    row_size = [max(map(abs, row)) or 1.0 for row in M]      # "nearly zero" is judged against each row's own size
     for col in range(n):
         pivot, best = col, abs(M[col][col])
         for r in range(col + 1, n):
             a = abs(M[r][col])
             if a > best:
                 pivot, best = r, a
-        if best < 1e-18 * scale:
+        if best < 1e-14 * row_size[pivot]:
             raise SolveError("the equations have no single answer", kind="singular")
         if pivot != col:
             M[col], M[pivot] = M[pivot], M[col]
+            row_size[col], row_size[pivot] = row_size[pivot], row_size[col]
         pr = M[col]
         inv = 1.0 / pr[col]
         nonzero = [c for c in range(col, n + 1) if pr[c]]    # circuit matrices are mostly zeros: skip them
@@ -188,6 +189,8 @@ def solve(parts, step=None, x0=None, time=0.0, junctions=None, max_iterations=15
         s = System(index, branch_index, step, scale, junctions)
         for p in fixed:
             p.stamp(s, None, time)
+        for row in index.values():                    # a 1e-12 S leak from every net to GND, as SPICE does: a part
+            s.A[row][row] += 1e-12                     # joined to nothing else still has an answer (and is "floating")
         if cache is not None:
             cache.update(key=key, A=s.A, b=s.b)
         return s.A, s.b

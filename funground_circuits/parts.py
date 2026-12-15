@@ -230,7 +230,8 @@ class Diode(Part):
     kind = "diode"
     terminals = ("anode", "cathode")
     fidelity = "simplified"
-    assumptions = "Shockley's law with no series resistance, no breakdown, no heating and no capacitance."
+    assumptions = ("Shockley's law, straight beyond 1 A; no series resistance below that, no breakdown, no heating "
+                   "and no capacitance.")
     nonlinear = True
     rating: Rating = field(default_factory=lambda: Rating(max_current=0.2, absolute_current=0.3,
                                                          source="1N4148-like small-signal diode"))
@@ -242,17 +243,21 @@ class Diode(Part):
     def _nvt(self):
         return self.emission * THERMAL_VOLTAGE
 
+    @property
+    def _knee(self):
+        """Above the voltage where the curve reaches 1 A, it carries on as a straight line (a real diode's own
+        resistance would flatten it there), so a diode straight across a battery gives a large, finite answer."""
+        return self._nvt * math.log(1.0 / self.saturation + 1.0)
+
     def current(self, v):
-        nvt = self._nvt
-        if v > 40 * nvt * 3:                           # beyond any real operating point: continue as a straight line
-            v0 = 120 * nvt
-            e = math.exp(v0 / nvt)
-            return self.saturation * (e - 1) + self.saturation * e / nvt * (v - v0)
+        nvt, v0 = self._nvt, self._knee
+        if v > v0:
+            return self.saturation * (math.exp(v0 / nvt) - 1) + self.saturation / nvt * math.exp(v0 / nvt) * (v - v0)
         return self.saturation * (math.exp(v / nvt) - 1)
 
     def slope(self, v):
         nvt = self._nvt
-        return self.saturation / nvt * math.exp(min(v, 120 * nvt) / nvt)
+        return self.saturation / nvt * math.exp(min(v, self._knee) / nvt)
 
     def stamp(self, s, x, t):
         a, c = self.nodes

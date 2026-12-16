@@ -54,7 +54,7 @@ def flow(part, solution):
         ends = (BOARD, part.nodes[0])
     elif isinstance(part, P.VoltageSource):
         ends = (part.nodes[1], part.nodes[0])          # inside a battery the current goes from minus to plus
-    elif isinstance(part, P.NPN):
+    elif isinstance(part, (P.NPN, P.Darlington)):
         ends = (part.nodes[0], part.nodes[2])          # collector to emitter: the current the base switches
     elif isinstance(part, P.NMOS):
         ends = (part.nodes[0], part.nodes[2])          # drain to source

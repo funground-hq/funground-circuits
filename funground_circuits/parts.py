@@ -345,6 +345,24 @@ class Diode(Part):
         return {"volts": v, "amps": i, "watts": v * i}
 
 
+
+@dataclass
+class Rectifier(Diode):
+    """A 1N4007 rectifier diode: the one put across a relay's or a motor's coil, and in power supplies. It carries 1 A
+    where a 1N4148 carries 0.2 A, and holds off 1000 V backwards. CIR-21 (FC-S-039)."""
+    saturation: float = 7.02767e-9                     # Is, amps
+    emission: float = 1.80803                          # n
+    kind = "1n4007"
+    rating: Rating = field(default_factory=lambda: Rating(max_current=1.0, absolute_current=30.0,
+                                                         source="1N4007 datasheet: 1 A average, 30 A for one 8.3 ms "
+                                                                "surge, 1000 V backwards", label="datasheet"))
+    sources = {"saturation": ("typical", "the 1N4007's published SPICE model"),
+               "emission": ("typical", "the 1N4007's published SPICE model")}
+    unknowns = ("The voltage at which it breaks down backwards is not modelled (its rating gives it): nothing here "
+                "warns about it.",
+                "How slowly it stops conducting when the voltage turns round (its reverse recovery, microseconds) is "
+                "not modelled: it switches off at once.")
+
 @dataclass
 class LED(Diode):
     """A light-emitting diode. Its curve is fitted to the colour's forward voltage at 10 mA (``LED_FORWARD_VOLTS``)."""
@@ -517,6 +535,83 @@ class NPN(_RepathOnly):
         return {"volts": vce, "amps": ic, "base_amps": ib, "base_volts": vbe, "watts": vce * ic + vbe * ib}
 
 
+
+@dataclass
+class NPN2N2222(NPN):
+    """A 2N2222 NPN transistor: the 2N3904's bigger brother, for loads up to 600 mA (a small motor, a relay, a strip of
+    LEDs). The same model, with the 2N2222's own numbers. CIR-21 (FC-S-039)."""
+    saturation: float = 14.34e-15
+    beta: float = 255.9
+    beta_reverse: float = 6.092
+    early_volts: float = 74.03
+    kind = "2n2222"
+    assumptions = ("The Ebers-Moll model with the Early effect, from the 2N2222's published SPICE numbers: the "
+                   "collector current is set by the base-emitter voltage, about beta times the base current while "
+                   "the transistor is not saturated. No junction capacitance, no series resistances, no heating.")
+    rating: Rating = field(default_factory=lambda: Rating(max_current=0.6, max_power=0.625,
+                                                         source="P2N2222A datasheet: 600 mA, 625 mW",
+                                                         label="datasheet"))
+    sources = {k: ("typical", "the 2N2222's published SPICE model") for k in ("saturation", "beta", "beta_reverse",
+                                                                              "early_volts")}
+    unknowns = NPN.unknowns + ("Its gain does not fall at large currents as a real one's does (the model has no "
+                               "knee current), so near its rating it switches on more easily than a real one.",)
+
+
+DARLINGTON = {"r_base": 8000.0,       # ohms: TIP120's own resistor from base to the inner node (datasheet, typical)
+              "r_inner": 120.0}       # ohms: and from the inner node to emitter
+
+
+@dataclass
+class Darlington(_RepathOnly):
+    """A TIP120 Darlington: two NPN transistors in one package, the first driving the second's base, so a few
+    milliamps from a pin switch amps. Its two resistors and its diode from emitter to collector are inside it, as on
+    the datasheet. CIR-21 (FC-S-039)."""
+    beta: float = 50.0                 # forward current gain of each of its two transistors (BF)
+    saturation: float = 1e-12          # Is of the first transistor, amps; the second's is ten times larger
+    kind = "tip120"
+    terminals = ("collector", "base", "emitter")
+    fidelity = "simplified"
+    assumptions = ("Two Ebers-Moll transistors, the first's emitter on the second's base, each with a gain of 50 and "
+                   "no Early effect: together about 2500, above the datasheet's least of 1000. Its own 8 kilohm and "
+                   "120 ohm resistors and its diode from emitter to collector, as the datasheet draws them. Fully on, "
+                   "about 0.7 V stays across it (the second's base-emitter drop plus the first's saturation), where "
+                   "a single transistor leaves 0.1 V; the datasheet allows up to 2 V at 3 A. No capacitance, no "
+                   "heating.")
+    rating: Rating = field(default_factory=lambda: Rating(max_current=5.0, absolute_current=8.0, max_power=2.0,
+                                                         source="TIP120 datasheet: 5 A, 8 A peak, 2 W in free air "
+                                                                "(65 W only on a heatsink)", label="datasheet"))
+    units = {"beta": ("", "each transistor's forward current gain BF"),
+             "saturation": ("A", "saturation current Is (first transistor)")}
+    sources = {"beta": ("typical", "chosen to give the datasheet's gain of 1000 or more"),
+               "saturation": ("typical", "a generic small power transistor (assumed)")}
+    model_values = (("each_gain", 50, "", 50.0), ("r_base", 8, "kΩ", DARLINGTON["r_base"]), ("r_inner", 120, "Ω", DARLINGTON["r_inner"]),
+                    ("together", 2500, "", 50.0 * 50.0), ("least_gain", 1000, "", 1000.0),
+                    ("on_volts", 0.7, "V", 0.7), ("single_on_volts", 0.1, "V", 0.1),
+                    ("datasheet_on_volts", 2, "V", 2.0), ("datasheet_on_amps", 3, "A", 3.0))
+    unknowns = ("This transistor's own gain is not known: the datasheet gives only the least it may be.",
+                "It does not warm up, and nothing here says how hot it gets: beyond its free-air rating it needs a "
+                "heatsink.",
+                "How fast it switches is not known: the model has no capacitance.")
+
+    def params(self):
+        return {"beta": self.beta, "saturation": self.saturation}
+
+    def repath_models(self):
+        """The two transistors' models: the first (driver) and the second (output, a larger die)."""
+        first = {"polarity": "npn", "is": self.saturation, "bf": self.beta, "br": 1.0}
+        return first, dict(first, **{"is": self.saturation * 10})
+
+    def dc_paths(self):
+        c, b, e = self.nodes
+        return [(c, e), (b, e)]
+
+    def report(self, sol):
+        """``volts``: collector to emitter; ``amps``: into the collector; ``base_amps``: into the base."""
+        c, b, e = self.nodes
+        vce, vbe = _voltage(sol, c, e), _voltage(sol, b, e)
+        ic, ib = self._measured(sol), self._measured(sol, ":b")
+        return {"volts": vce, "amps": ic, "base_amps": ib, "base_volts": vbe, "watts": vce * ic + vbe * ib}
+
 @dataclass
 class NMOS(_RepathOnly):
     """An N-channel MOSFET (2N7000-like): a voltage on the gate, above its threshold, lets current flow from drain to
@@ -597,5 +692,9 @@ class Regulator(_RepathOnly):
         return {"volts": vout, "amps": iout, "in_volts": vin, "in_amps": iin, "watts": vin * iin - vout * iout}
 
 
-KINDS = {cls.kind: cls for cls in (Resistor, Switch, Potentiometer, LightSensor, VoltageSource, Diode, LED,
-                                   Capacitor, NPN, NMOS, Regulator)}
+KINDS = {cls.kind: cls for cls in (Resistor, Switch, Potentiometer, LightSensor, VoltageSource, Diode, Rectifier, LED,
+                                   Capacitor, NPN, NPN2N2222, Darlington, NMOS, Regulator)}
+
+
+NPN_MODELS = {"2N3904": NPN, "2N2222": NPN2N2222, "TIP120": Darlington}   # c.npn(..., model=...)
+DIODE_MODELS = {"1N4148": Diode, "1N4007": Rectifier}                     # c.diode(..., model=...)

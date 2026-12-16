@@ -57,9 +57,12 @@ A knob on A0 of a Nano, as saved:
 | `light_sensor` | `a`, `b` | `lux`, `ohms_at_10_lux`, `gamma`, `dark_ohms` |
 | `battery` | `plus`, `minus` | `volts`, `ohms` (internal) |
 | `diode` | `anode`, `cathode` | `saturation` (A), `emission` |
+| `1n4007` | `anode`, `cathode` | as `diode` |
 | `led` | `anode`, `cathode` | `color`, `forward_volts` (at 10 mA) |
 | `capacitor` | `a`, `b` | `farads`, `start_volts` |
 | `npn` | `collector`, `base`, `emitter` | `saturation` (A), `beta`, `beta_reverse`, `early_volts` (V) |
+| `2n2222` | `collector`, `base`, `emitter` | as `npn` |
+| `tip120` | `collector`, `base`, `emitter` | `beta` (each of its two transistors), `saturation` (A, the first's) |
 | `nmos` | `drain`, `gate`, `source` | `threshold` (V), `gain` (A/V²) |
 | `regulator` | `in`, `gnd`, `out` | `volts`, `dropout` (V), `quiescent` (A) |
 

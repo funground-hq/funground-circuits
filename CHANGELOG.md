@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Bigger loads** (FC-S-039, CIR-21 slice 2): `c.npn(..., model="2N2222")` (600 mA) and `model="TIP120"`, a
+  Darlington (5 A, 2 W in free air) built from two of Repath's transistors with its own resistors and diode;
+  `c.diode(..., model="1N4007")` (1 A). Each has a record naming its datasheet and what is not modelled. A plain diode
+  across another part (a flyback diode) is no longer reported as `reversed`, and `explain()` says why it is there.
+  Lesson 17 gains "Bigger loads"; `examples/22_big_loads.py`.
 - **An Uno** (FC-S-021, CIR-22): `circuits.Uno(circuit)`, the same chip as the Nano on the bigger board. A0 to A5
   only, the same PWM pins, 5 V and 3.3 V, and the L light driven through a buffer that follows pin 13, as on the R3.
   Its headers are listed in order as printed on the board, and `uno_picture.wiring_svg` draws them with a lead from

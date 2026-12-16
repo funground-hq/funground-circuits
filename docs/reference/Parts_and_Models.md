@@ -110,6 +110,15 @@ V(plus) − V(minus) = volts, with `ohms` of internal resistance (0 by default: 
 or a closed switch is reported as a `short` and not solved: an ideal source would push an unlimited current. Give it
 some `ohms` (a 9 V battery is roughly 1 to 2 Ω) to see what a real short does.
 
+## 1N4007 rectifier diode · `simplified`
+
+`c.diode(anode, cathode, model="1N4007")`. The same model as the diode above, with the 1N4007's published SPICE
+numbers: Is = 7.03 nA, n = 1.808, so about 0.9 V at 1 A (its datasheet: at most 1.1 V). Rated 1 A, 30 A for one
+8.3 ms surge, 1000 V backwards (`datasheet`). Put across a motor's or a relay's coil, stripe to the + side, it is a
+**flyback diode**: a plain diode whose two ends are the same as another part's is not reported as `reversed`, and
+`explain()` says why it is there. Not modelled: breaking down backwards, and its reverse recovery (it switches off at
+once, where a real one takes microseconds).
+
 ## NPN transistor · `typical` · Repath only
 
 `c.npn(collector, base, emitter)`. A small current into the base lets a current up to about β (beta) times larger
@@ -123,6 +132,24 @@ capacitance (how fast it switches), series resistances, heating, and the spread 
 `explain()` says which of three states it is in: **off** (no base current), **fully on** (*saturated*: less than
 0.3 V from collector to emitter, so the load sets the current) or **part-way on** (the current is β times the base
 current and the transistor drops the rest of the voltage, as heat).
+
+### 2N2222 · `typical` · Repath only
+
+`c.npn(collector, base, emitter, model="2N2222")`: the same model with the 2N2222's published SPICE numbers (Is =
+14.34 fA, BF = 255.9, BR = 6.092, VAF = 74.03 V), rated 600 mA and 625 mW (P2N2222A datasheet). Also not modelled:
+its gain falling at large currents (SPICE's IKF, which Repath's `bjt` does not have), so near its rating it switches
+on more easily than a real one.
+
+### TIP120 Darlington · `simplified` · Repath only
+
+`c.npn(collector, base, emitter, model="TIP120")`: two of Repath's `bjt`s, the first's emitter on the second's base,
+each with BF = 50 and no Early effect (together about 2500; the datasheet's least is 1000), the first with Is = 1 pA
+and the second ten times that (assumed, a generic small power transistor). Inside, as its datasheet draws them: 8 kΩ
+from base to the inner node, 120 Ω from there to emitter, and a diode from emitter to collector. Fully on it keeps
+about 0.7 V across it (the datasheet allows 2 V at 3 A), so `explain()` calls it fully on once its collector is below
+its base, and says how much heat it makes. Rated 5 A, 8 A peak, and **2 W in free air** (65 W only on a heatsink):
+the 2 W is the limit warned about, since nothing here models a heatsink. Not modelled: heating, capacitance, and its
+own gain. Checked against ngspice with the same numbers (`tests/test_power_parts.py`).
 
 ## N-channel MOSFET · `simplified` · Repath only
 

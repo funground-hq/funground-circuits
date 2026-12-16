@@ -19,14 +19,14 @@ before the values are the nets its ends join, in order.
 |---|---|---|
 | `c.resistor(a, b, ohms, name=None)` | a, b | `ohms` |
 | `c.led(anode, cathode, color="red", forward_volts=None, name=None)` | anode (+, long leg), cathode (−, flat side) | `color`: red, orange, yellow, green, blue, white. `forward_volts`: the drop at 10 mA, if your LED's data sheet differs from the colour's usual value. Change `c["LED1"].forward_volts` later and it is fitted again. |
-| `c.diode(anode, cathode, name=None)` | anode, cathode | a 1N4148-like small-signal diode |
+| `c.diode(anode, cathode, model="1N4148", name=None)` | anode, cathode | a small-signal diode; `model="1N4007"`: a 1 A rectifier, the flyback diode across a coil |
 | `c.battery(plus, minus, volts, ohms=0.0, name=None)` | plus, minus | `volts`; `ohms` its internal resistance (0: ideal) |
 | `c.switch(a, b, closed=False, name=None)` | a, b | `closed` |
 | `c.button(a, b, name=None)` | a, b | a switch that is closed only while held on the bench |
 | `c.potentiometer(a, wiper, b, ohms=10000, turn=0.5, name=None)` | end a, wiper, end b | `turn`: 0 puts the wiper at b, 1 at a |
 | `c.light_sensor(a, b, lux=300.0, name=None)` | a, b | `lux`: the light on it |
 | `c.capacitor(a, b, farads, start_volts=0.0, name=None)` | a, b | `farads`; `start_volts` its charge at the start |
-| `c.npn(collector, base, emitter, name=None)` | collector, base, emitter | a 2N3904-like NPN transistor (`Q1`, ...); Repath only |
+| `c.npn(collector, base, emitter, model="2N3904", name=None)` | collector, base, emitter | an NPN transistor (`Q1`, ...): `"2N3904"` (200 mA), `"2N2222"` (600 mA) or `"TIP120"`, a Darlington (5 A); Repath only |
 | `c.nmos(drain, gate, source, threshold=2.1, name=None)` | drain, gate, source | a 2N7000-like N-channel MOSFET (`M1`, ...); Repath only |
 | `c.regulator(inp, gnd, out, volts=5.0, name=None)` | in, gnd, out | a 7805-like linear regulator (`U1`, ...); Repath only |
 | `c.add(part, *nets)` *(developer)* | | any `Part` object |

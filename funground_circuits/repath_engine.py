@@ -217,6 +217,24 @@ def netlist(circuit, capacitors_held, pins_switch):
             out.append(_resistor(p.name, *p.nodes, p.on_ohms if p.closed else 1.0 / P.GMIN))
         elif isinstance(p, (P.Resistor, P.LightSensor)):
             out.append(_resistor(p.name, *p.nodes, p.ohms))
+        elif isinstance(p, P.Darlington):              # two transistors, two resistors and a diode, as its datasheet
+            c, b, e = (_net(n) for n in p.nodes)
+            inner = _inner(p, "inner")
+            first, second = p.repath_models()
+            q1, q2, r1, r2, d = (_inner(p, k) for k in ("q1", "q2", "r1", "r2", "d"))
+            out += [{"type": "bjt", "name": q1, "collector": c, "base": b, "emitter": inner,
+                     "model": dict(first, temp=TEMPERATURE)},
+                    {"type": "bjt", "name": q2, "collector": c, "base": inner, "emitter": e,
+                     "model": dict(second, temp=TEMPERATURE)},
+                    _resistor(r1, b, inner, P.DARLINGTON["r_base"]),
+                    _resistor(r2, inner, e, P.DARLINGTON["r_inner"]),
+                    {"type": "diode", "name": d, "anode": e, "cathode": c,
+                     "model": {"is": 1e-12, "n": 1.0, "rs": P.THERMAL_VOLTAGE, "cj0": 0.0, "tt": 0.0,
+                               "temp": TEMPERATURE}}]
+            # Into the collector: both collectors, less what the diode returns to it; into the base: the first
+            # transistor's base and the resistor from the base (a resistor's current is from its a to its b).
+            carriers[p.name] = ("sum", ((1.0, q1), (1.0, q2), (-1.0, d)))
+            carriers[p.name + ":b"] = ("sum", ((1.0, q1 + ":b"), (1.0, r1)))
         elif isinstance(p, P.NPN):                     # Repath names its terminal currents Q1 (collector), Q1:b, Q1:e
             c, b, e = p.nodes
             out.append({"type": "bjt", "name": p.name, "collector": _net(c), "base": _net(b), "emitter": _net(e),

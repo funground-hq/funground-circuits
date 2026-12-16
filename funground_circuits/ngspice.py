@@ -81,6 +81,18 @@ def netlist(circuit, analysis):
             models[model] = (".model %s NPN(IS=%.12g BF=%.12g BR=%.12g VAF=%.12g)"
                              % (model, p.saturation, p.beta, p.beta_reverse, p.early_volts))
             lines.append("Q%d %s %s %s %s" % (k, *(nm(n) for n in p.nodes), model))
+        elif isinstance(p, P.Darlington):              # its two transistors, two resistors and diode
+            first, second = p.repath_models()
+            c, b, e = (nm(n) for n in p.nodes)
+            for tag, m in (("a", first), ("b", second)):
+                models["qm%d%s" % (k, tag)] = ".model qm%d%s NPN(IS=%.12g BF=%.12g BR=%.12g)" % (k, tag, m["is"],
+                                                                                              m["bf"], m["br"])
+            models["dm%dd" % k] = ".model dm%dd D(IS=1e-12 N=1 RS=0)" % k
+            inner = "x%d_inner" % k
+            lines += ["Q%da %s %s %s qm%da" % (k, c, b, inner, k), "Q%db %s %s %s qm%db" % (k, c, inner, e, k),
+                      "R%da %s %s %.12g" % (k, b, inner, P.DARLINGTON["r_base"]),
+                      "R%db %s %s %.12g" % (k, inner, e, P.DARLINGTON["r_inner"]),
+                      "D%dd %s %s dm%dd" % (k, e, c, k)]
         elif isinstance(p, P.NMOS):
             model = "mm%d" % k
             models[model] = ".model %s NMOS(LEVEL=1 VTO=%.12g KP=%.12g LAMBDA=0)" % (model, p.threshold, p.gain)

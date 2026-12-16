@@ -63,8 +63,9 @@ class Circuit:
     def led(self, anode, cathode, color="red", forward_volts=None, name=None):
         return self.add(P.LED(name or self._auto("LED"), color=color, forward_volts=forward_volts), anode, cathode)
 
-    def diode(self, anode, cathode, name=None):
-        return self.add(P.Diode(name or self._auto("D")), anode, cathode)
+    def diode(self, anode, cathode, model="1N4148", name=None):
+        """A diode: a 1N4148 for small signals, or a 1N4007 (1 A) across a motor's or a relay's coil."""
+        return self.add(_model(P.DIODE_MODELS, model, "diode")(name or self._auto("D")), anode, cathode)
 
     def battery(self, plus, minus, volts, ohms=0.0, name=None):
         return self.add(P.VoltageSource(name or self._auto("B"), volts=volts, ohms=ohms), plus, minus)
@@ -85,9 +86,10 @@ class Circuit:
     def capacitor(self, a, b, farads, start_volts=0.0, name=None):
         return self.add(P.Capacitor(name or self._auto("C"), farads=farads, start_volts=start_volts), a, b)
 
-    def npn(self, collector, base, emitter, name=None):
-        """An NPN transistor (2N3904-like): a small base current switches a larger one from collector to emitter."""
-        return self.add(P.NPN(name or self._auto("Q")), collector, base, emitter)
+    def npn(self, collector, base, emitter, model="2N3904", name=None):
+        """An NPN transistor: a small base current switches a larger one from collector to emitter. ``model``: a
+        2N3904 (200 mA), a 2N2222 (600 mA) or a TIP120 Darlington (5 A)."""
+        return self.add(_model(P.NPN_MODELS, model, "NPN transistor")(name or self._auto("Q")), collector, base, emitter)
 
     def nmos(self, drain, gate, source, threshold=2.1, name=None):
         """An N-channel MOSFET (2N7000-like): a gate voltage above ``threshold`` switches drain to source."""
@@ -431,6 +433,22 @@ class Circuit:
 DROPOUT_SAG = 0.05     # volts: a regulator whose output is this far below its own is said to have dropped out
 
 
+def _across_a_load(diode, circuit):
+    """Whether a plain diode sits across another part, cathode to the supply side: a flyback diode across a motor's or
+    a relay's coil, reverse biased on purpose until the coil is switched off. An LED is never one."""
+    if isinstance(diode, P.LED):
+        return False
+    ends = set(diode.nodes)
+    return any(q is not diode and set(q.nodes) == ends for q in circuit.parts)
+
+
+def _model(table, model, what):
+    try:
+        return table[str(model).upper()]
+    except KeyError:
+        raise ValueError("there is no %s %r here: choose one of %s" % (what, model, ", ".join(table))) from None
+
+
 class Problem:
     """Something worth telling the learner, with the kind kept separate from the words."""
 
@@ -458,11 +476,16 @@ def _si(value, unit):
 def _explain_switch(p, r):
     """A transistor or a MOSFET in words: off, fully on (a closed switch), or in between."""
     on = abs(r["amps"]) >= 1e-6
-    if isinstance(p, P.NPN):
+    if isinstance(p, (P.NPN, P.Darlington)):
         held = "%s into its base (%s across base and emitter)" % (_si(r["base_amps"], "A"), _si(r["base_volts"], "V"))
         if not on:
             return "%s is off: with %s, nothing flows from collector to emitter." % (p.name, held)
-        if r["volts"] < 0.3:
+        if isinstance(p, P.Darlington) and r["volts"] < r["base_volts"]:   # its first transistor saturated
+            return ("%s is switched fully on by %s: %s flows from collector to emitter, and the load, not the "
+                    "transistor, sets the current. A Darlington keeps about a base-emitter drop across it even fully "
+                    "on (here %s), so it turns %s into heat." % (p.name, held, _si(r["amps"], "A"),
+                                                                 _si(r["volts"], "V"), _si(r["watts"], "W")))
+        if not isinstance(p, P.Darlington) and r["volts"] < 0.3:
             return ("%s is switched fully on (saturated) by %s: %s flows from collector to emitter with only %s "
                     "across it, so the load, not the transistor, sets the current." % (p.name, held,
                                                                                        _si(r["amps"], "A"),
@@ -552,7 +575,8 @@ class Result:
             if rt.max_power and watts > rt.max_power:
                 found.append(Problem("over_rating", p.name, "%s turns %s into heat, more than its %s rating (%s)."
                                      % (p.name, _si(watts, "W"), _si(rt.max_power, "W"), rt.source)))
-            if isinstance(p, P.Diode) and r["volts"] < -1.0 and not (set(p.nodes) & floating):
+            if (isinstance(p, P.Diode) and r["volts"] < -1.0 and not (set(p.nodes) & floating)
+                    and not _across_a_load(p, self.circuit)):
                 found.append(Problem("reversed", p.name, "%s is reverse biased: its cathode is %s above its anode, "
                                      "so only %s flows. %s conducts only from anode (+) to cathode (-)."
                                      % (p.name, _si(-r["volts"], "V"), _si(abs(r["amps"]), "A"),
@@ -584,7 +608,13 @@ class Result:
                                                                             _si(r["wiper_volts"], "V")))
         elif isinstance(p, P.Switch):
             text = "%s is %s: %s flows through it." % (name, "closed" if p.closed else "open", _si(r["amps"], "A"))
-        elif isinstance(p, (P.NPN, P.NMOS)):
+        elif isinstance(p, P.Diode) and _across_a_load(p, self.circuit) and r["volts"] < 0:
+            load = next(q for q in self.circuit.parts if q is not p and set(q.nodes) == set(p.nodes))
+            text = ("%s is across %s, backwards on purpose: with %s across it, it carries almost nothing (%s). If "
+                    "%s were a coil (a motor or a relay), its current would carry on for a moment when switched off; "
+                    "%s gives it a way round, instead of a spike of many volts across the switch."
+                    % (name, load.name, _si(-r["volts"], "V"), _si(abs(r["amps"]), "A"), load.name, name))
+        elif isinstance(p, (P.NPN, P.Darlington, P.NMOS)):
             text = _explain_switch(p, r)
         elif isinstance(p, P.Regulator):
             text = ("%s takes %s at %s and gives %s at %s; the difference, %s, becomes heat in it."

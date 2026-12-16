@@ -406,12 +406,12 @@ class Bench:
             f.line(cx - 4, cy - 16, cx - 4, cy + 16)
             f.stroke_width(5)
             f.line(cx + 4, cy - 8, cx + 4, cy + 8)
-        elif isinstance(p, (P.NPN, P.NMOS)):
+        elif isinstance(p, (P.NPN, P.Darlington, P.NMOS)):
             f.circle(cx, cy, 36)                       # base or gate in from the left; collector up, emitter down
             f.line(cx - 22, cy, cx - 6, cy)
             f.line(cx + 10, cy - 22, cx + 10, cy - 10)
             f.line(cx + 10, cy + 10, cx + 10, cy + 22)
-            if isinstance(p, P.NPN):
+            if isinstance(p, (P.NPN, P.Darlington)):
                 f.stroke_width(3)
                 f.line(cx - 6, cy - 10, cx - 6, cy + 10)
                 f.stroke_width(2)
@@ -589,7 +589,8 @@ def _kind_label(p, board="Nano"):
         return "on the board"
     if isinstance(p, P.Switch) and p.momentary:
         return "push button"
-    return {"led": "LED", "light_sensor": "light sensor (LDR)", "npn": "NPN transistor",
+    return {"led": "LED", "light_sensor": "light sensor (LDR)", "npn": "NPN transistor", "2n2222": "NPN transistor",
+            "tip120": "Darlington transistor", "1n4007": "rectifier diode",
             "nmos": "N-channel MOSFET"}.get(p.kind, p.kind.replace("_", " "))
 
 
@@ -607,7 +608,11 @@ def _value_label(p):
     if isinstance(p, P.Switch):
         return "closed" if p.closed else "open"
     if isinstance(p, P.NPN):
-        return "NPN 2N3904"
+        return "NPN 2N2222" if isinstance(p, P.NPN2N2222) else "NPN 2N3904"
+    if isinstance(p, P.Darlington):
+        return "TIP120 Darlington"
+    if isinstance(p, P.Rectifier):
+        return "1N4007"
     if isinstance(p, P.NMOS):
         return "MOSFET 2N7000"
     if isinstance(p, P.Regulator):

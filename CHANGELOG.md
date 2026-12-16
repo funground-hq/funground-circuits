@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A test plan and harness for checking the simulated Uno against a real one (FC-S-027):
+  `docs/developer/Real_Uno_Timing.md` and `tools/arduino/real_uno.py`. The real-board run is pending.
 - An Arduino Uno sketch compiled with ArduinoCore-avr runs on the simulated chip with a circuit attached, and its
   `analogRead`, `delay` and `analogWrite` timings are checked against the datasheet and the core (FC-S-026). The build
   script, `tools/arduino/build_sketch.sh`, needs no Arduino IDE. No `funground_circuits` name changes.

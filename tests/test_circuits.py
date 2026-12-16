@@ -306,3 +306,50 @@ def test_a_far_too_fast_rc_does_not_hang():
     for _ in range(3):
         c.run(1e-9)
     assert c["C1"].volts == pytest.approx(5, abs=0.01)
+
+
+# --- S-457's independent review: four things the suite did not catch, under either engine --------------------------
+def _battery_rc(ohms, farads):
+    c = circuits.Circuit()
+    c.battery("p", "GND", 9, name="B")
+    c.resistor("p", "a", ohms, name="R")
+    c.capacitor("a", "GND", farads, name="C")
+    return c
+
+
+def test_a_short_first_run_follows_the_curve():
+    # A run's first step is short, whatever the run's length: one 0.1 ms backward Euler step was 4.5 % low.
+    c = _battery_rc(1000, 1e-6)
+    assert close(c.run(1e-4).v("a"), 9 * (1 - math.exp(-0.1)), 0.002)
+
+
+def test_a_capacitor_carries_what_its_resistor_does():
+    # In series, the same current at every moment (Kirchhoff): a step's mean current for C was 9 % off R's.
+    c = _battery_rc(10e3, 10e-6)
+    for _ in range(4):
+        r = c.run(1 / 60)
+        assert close(r.amps("C"), r.amps("R"), 1e-6)
+        assert close(c["C"].amps, r.amps("R"), 1e-6)
+
+
+def test_reading_between_frames_changes_nothing():
+    # A board reads (now()) every frame; that must not restart, or perturb, the circuit's run.
+    plain, read = _battery_rc(10e3, 10e-6), _battery_rc(10e3, 10e-6)
+    for _ in range(5):
+        a = plain.run(1 / 60).v("a")
+        b = read.run(1 / 60).v("a")
+        read.now()
+        assert b == pytest.approx(a, abs=1e-9)
+
+
+def test_a_settled_capacitor_carries_nothing():
+    r = _battery_rc(1000, 1e-6).solve()
+    assert r.amps("C") == 0.0
+
+
+def test_a_negative_resistance_is_an_answer_not_an_exception():
+    c = circuits.Circuit()
+    c.battery("p", "GND", 5)
+    c.resistor("p", "a", -100)
+    c.resistor("a", "GND", 100)
+    c.solve()                                             # a Result, with problems, whichever engine solves it

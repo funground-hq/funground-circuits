@@ -19,6 +19,7 @@ from .solver import GROUND_NAMES, AveragedSolution, SolveError, Solution
 
 TEMPERATURE = 300.15          # kelvin: the temperature parts.THERMAL_VOLTAGE is taken at
 LIVE_MAX_STEP = 1.0 / 60      # seconds: Repath's longest step in a run with no step given (one frame)
+LIVE_START = 1e-7             # seconds: the ceiling a live run begins with (its first step: 2 ns), raised at once
 INSTANT = 1e-9                # seconds: now() is a step this short, as in the native engine
 SAMPLES_PER_PERIOD = 50      # a switching pin's period over Repath's longest step: the run's average is taken from
                               # the samples, by trapezoids, so they must follow the curve within each on and off part
@@ -65,6 +66,9 @@ class _Sim:
 
     def begin_live(self, max_step):
         return json.loads(self.sim.beginLive(max_step) if self.js else self.sim.begin_live(max_step))
+
+    def set_live_max_step(self, step):
+        return self.sim.setLiveMaxStep(step) if self.js else self.sim.set_live_max_step(step)
 
     def advance(self, until):
         return json.loads(self.sim.advance(until))
@@ -163,9 +167,10 @@ def netlist(circuit, capacitors_held, pins_switch):
             if capacitors_held:
                 out.append({"type": "capacitor", "name": p.name, "a": _net(a), "b": _net(b), "capacitance": p.farads,
                             "initial_voltage": p.volts})
-            else:                                      # a steady state: an open gap with the native engine's leak
-                out.append(_resistor(p.name, a, b, 1.0 / P.GMIN))
-            carriers[p.name] = ("element", p.name)
+                carriers[p.name] = ("capacitor", p.name)    # its plan is made once every part is in (_kcl_plans)
+            else:                                      # a steady state: an open gap with the native engine's leak,
+                out.append(_resistor(p.name, a, b, 1.0 / P.GMIN))   # carrying nothing, as the native engine reports
+                carriers[p.name] = ("zero", None)
         elif isinstance(p, P.VoltageSource):           # a battery, or the board's 5V and 3V3 supplies
             plus, minus = p.nodes
             out += _behind(p, plus, minus, _dc(p.volts), p.ohms, plus)
@@ -187,7 +192,38 @@ def netlist(circuit, capacitors_held, pins_switch):
             out.append(_resistor(p.name, *p.nodes, p.ohms))
         else:
             raise ValueError("the repath engine cannot represent %s %r yet" % (p.kind, p.name))
+    for part, (how, name) in list(carriers.items()):
+        if how == "capacitor":
+            carriers[part] = _kcl_plan(name, out)
     return {"components": out, "temperature": TEMPERATURE}, carriers
+
+
+def _kcl_plan(cap, components):
+    """How to read a held capacitor's current at a sample: by Kirchhoff's current law at one of its ends, from the
+    other parts there. Repath's own number for a capacitor is the mean over the step just taken (``i_mean``), which is
+    not the current at the sample: 9 % off a resistor in series with it, a frame into an RC (S-457 review). Falls back
+    to it when both ends have another capacitor (or ground) on them."""
+    me = next(c for c in components if c["name"] == cap)
+    for end, sign in ((me["a"], -1.0), (me["b"], 1.0)):   # a to b is minus what leaves a, plus what leaves b
+        if end == GROUND:
+            continue
+        terms = []
+        for c in components:
+            if c is me:
+                continue
+            kind = c["type"]
+            if kind == "resistor" and end in (c["a"], c["b"]) and c["a"] != c["b"]:
+                other = c["b"] if c["a"] == end else c["a"]
+                terms.append(("r", end, other, 1.0 / c["resistance"]))
+            elif kind == "voltage_source" and end in (c["plus"], c["minus"]):
+                terms.append(("src", c["name"], 1.0 if c["plus"] == end else -1.0))
+            elif kind == "diode" and end in (c["anode"], c["cathode"]):
+                terms.append(("el", c["name"], 1.0 if c["anode"] == end else -1.0))
+            elif kind == "capacitor" and end in (c["a"], c["b"]):
+                break
+        else:
+            return ("kcl", (cap, sign, terms))
+    return ("element", cap)
 
 
 def _error(doing, e):
@@ -215,14 +251,29 @@ class RepathSolution(Solution):
         return self.measured.get(name)
 
 
-def _measured(carriers, values, branch_row, element_amps):
+def _measured(carriers, values, index, branch_row, element_amps):
     """Each carrying part's current, the way its own report means it."""
+    def v(net):
+        return 0.0 if net == GROUND else values[index[net]]
     out = {}
     for part, (how, name) in carriers.items():
         if how == "source":                            # a pin: the current out of the pin into the circuit
             out[part] = -values[branch_row[name]]
-        elif how == "element":                         # a capacitor or a diode: from its first end to its second
+        elif how == "element":                         # a diode (or a capacitor): from its first end to its second
             out[part] = element_amps[name]
+        elif how == "kcl":                             # a capacitor: from its first end to its second, at the sample
+            _, sign, terms = name
+            leaving = 0.0
+            for t in terms:
+                if t[0] == "r":
+                    leaving += (v(t[1]) - v(t[2])) * t[3]
+                elif t[0] == "src":                    # SPICE's sign: a source's current enters it at plus
+                    leaving += t[2] * values[branch_row[t[1]]]
+                else:
+                    leaving += t[2] * element_amps[t[1]]
+            out[part] = sign * leaving
+        elif how == "zero":                            # a capacitor in a steady state
+            out[part] = 0.0
         elif how == "resistor_from_pin":               # an input pin: the current into the chip's leak, as out of it
             out[part] = -element_amps[name]
     return out
@@ -258,6 +309,9 @@ class RepathEngine:
         Without a switching pin the run that took it is kept, so the next ``run`` carries it on instead of starting
         another (a pin written and then a frame: one netlist, not two). It is 1 ns ahead of the circuit's clock."""
         switching = circuit._switching()
+        if not switching and self._continues(circuit, self._live):
+            return self._live["last"]                  # the live run is at this moment already (a board reads every
+                                                       # frame: rebuilding here restarted the run each frame)
         for p in switching:
             p.forced = p.high_at(circuit.time)
         try:
@@ -267,20 +321,44 @@ class RepathEngine:
             for p in switching:
                 p.forced = None
         live["last"] = last
-        self._live = None if switching else live
+        if not switching:                              # a PWM run stays as it was: this one was off its clock
+            self._live = live
         return last
+
+    @staticmethod
+    def _continues(circuit, live):
+        """True when the live run is this circuit as it is now: nothing changed, its clock where the circuit's is (to
+        2 ns ahead: now() steps 1 ns), and every capacitor still at the volts the run left it at (a sketch may set
+        them)."""
+        if live is None or live["signature"] != circuit._signature():
+            return False
+        last = live["last"]
+        slack = 1e-12 + 4e-16 * abs(circuit.time)     # float rounding on a clock far from zero
+        if not -slack <= last.time - circuit.time <= 2 * INSTANT + slack:
+            return False
+        return all(abs(c.volts - P._voltage(last, *c.nodes)) <= 1e-9 * (1 + abs(c.volts)) for c in live["caps"])
 
     # --- time -------------------------------------------------------------------------------------------------------
     def _begin(self, circuit, max_step, pins_switch=True, held=True):
         nl, carriers = netlist(circuit, capacitors_held=held, pins_switch=pins_switch)
-        sim = binding().simulation(json.dumps(nl))
+        reach = binding()                              # its own ValueError says what to install
         try:
-            meta = sim.begin_live(max_step)
+            sim = reach.simulation(json.dumps(nl, allow_nan=False))
+        except Exception as e:                         # a number Repath cannot take (negative, infinite): a Problem
+            raise _error("take the circuit", e) from None
+        try:
+            # Repath starts a run with a tenth of a fifth of the ceiling, by backward Euler for 8 steps: from a 1/60 s
+            # ceiling that is a 0.33 ms step, 3 to 5 % off for a 1 ms RC (S-457 review). Starting from a short
+            # ceiling and raising it gives the native engine's start: tiny damped steps, then the error control.
+            meta = sim.begin_live(min(max_step, LIVE_START))
+            if max_step > LIVE_START:
+                sim.set_live_max_step(max_step)
         except Exception as e:
             raise _error("start the circuit", e) from None
         names = meta["unknown_names"]
         elements = meta["element_names"]
-        wanted = {name for how, name in carriers.values() if how != "source"}
+        wanted = {name for how, name in carriers.values() if how in ("element", "resistor_from_pin")}
+        wanted |= {t[1] for how, plan in carriers.values() if how == "kcl" for t in plan[2] if t[0] == "el"}
         live = {"sim": sim, "count": len(names), "carriers": carriers,
                 "index": _rows(names, "v"), "branch": _rows(names, "i"),
                 "element_rows": [(i, n) for i, n in enumerate(elements) if n in wanted],
@@ -301,7 +379,7 @@ class RepathEngine:
         out = []
         for k in ([len(times) - 1] if last_only else range(len(times))):
             values = [col[k] for col in columns]
-            measured = _measured(live["carriers"], values, live["branch"], {n: a[k] for n, a in amps})
+            measured = _measured(live["carriers"], values, live["index"], live["branch"], {n: a[k] for n, a in amps})
             out.append(RepathSolution(live["index"], live["branch"], values, live["start"] + times[k], measured))
         return out
 
@@ -319,9 +397,11 @@ class RepathEngine:
         if switching:                                  # enough samples in each on and off part for a true average
             max_step = min(max_step, min(p.period for p in switching) / SAMPLES_PER_PERIOD)
         live = self._live
-        if (live is None or live["signature"] != circuit._signature() or live["max_step"] != max_step
-                or not -1e-12 <= live["last"].time - circuit.time <= 2 * INSTANT):
+        if not self._continues(circuit, live):
             live = self._live = self._begin(circuit, max_step)
+        elif live["max_step"] != max_step:             # a new ceiling from here on: no new run needed
+            live["sim"].set_live_max_step(max_step)
+            live["max_step"] = max_step
         end = circuit.time + seconds
         samples = self._advance(live, end - live["start"], last_only=not switching)
         last = samples[-1]

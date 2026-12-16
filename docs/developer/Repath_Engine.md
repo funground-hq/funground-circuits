@@ -67,25 +67,30 @@ Every part keeps its own model numbers. Repath is given exactly them, as the spi
 | Potentiometer | two `resistor`s, a→wiper and wiper→b | the same 1 µΩ-per-ohm floor |
 | Switch, button | `resistor`, 0.01 Ω closed, 1e12 Ω open | the open leak is our GMIN |
 | Battery, the board's supplies | `voltage_source`, plus a series `resistor` when it has ohms | an ideal one with a short across is stopped by our check first |
-| Diode, LED | `diode` with `is`, `n`, `rs = 0`, `cj0 = 0`, `tt = 0`, 300.15 K | our model has a straight line past about 1 A; Repath's is exponential all the way (see Limits) |
-| Capacitor | `capacitor`, `initial_voltage` = its voltage now | Repath holds it there at the start of a live run |
+| Diode, LED | `diode` with `is`, `n`, `rs = n·Vt`, `cj0 = 0`, `tt = 0`, 300.15 K | our model has a straight line past about 1 A; Repath's is exponential all the way (see Limits) |
+| Capacitor | `capacitor`, `initial_voltage` = its voltage now; in a steady state, 1e12 Ω | Repath holds it there at the start of a live run |
 | Pin, output | `voltage_source` 5 V or 0 V, and 25 Ω | |
-| Pin, PWM | a `pulse` source 0 to 5 V, `width` = duty × period, `delay` = −(time now mod period) | the negative delay keeps the edges where the native pin has them: at whole periods of the circuit's own time |
+| Pin, PWM | a `pulse` source 0 to 5 V, 1 ns edges, `width` = duty × period − 1 ns, `delay` = −(time now mod period) | the negative delay keeps the edges where the native pin has them: at whole periods of the circuit's own time |
 | Pin, input | 100 MΩ to GND | |
 | Pin, input with pull-up | 5 V behind 35 kΩ | |
 
 Nets keep their names. GND, `0` and `gnd` are Repath's ground too. A part this table does not list raises
-`ValueError` rather than being guessed.
+`ValueError` rather than being guessed. A number Repath refuses (a negative or infinite resistance) is a `SolveError`,
+so the learner sees a Problem, not a traceback; the native engine solves those, so the two differ there.
 
 ## The live run
 
 `RepathEngine` keeps one live simulation per circuit. It holds the `Circuit` signature it was built from: the same
 one S-451 uses to notice a change (every part's name, nets and parameters).
 
-- **Nothing changed:** `run(seconds)` is one `advance` to the new time.
+- **Nothing changed:** `run(seconds)` is one `advance` to the new time, and `now()` answers with the run's last
+  sample (a board reads every frame; rebuilding there restarted the run every frame: S-457 review). A capacitor whose
+  voltage a sketch has set counts as a change. A new `step` only raises or lowers the run's ceiling.
 - **Anything changed** (a pin written, a knob turned, a part added): a new netlist, with each capacitor at its
   present voltage, and a new live run from the present. Repath starts it at its operating point with the capacitors
-  held, which is what the native solver's first small step does.
+  held, which is what the native solver's first small step does. The run begins with a 0.1 µs ceiling, raised at
+  once: Repath's first step is a fiftieth of the ceiling, by backward Euler, and from a 1/60 s ceiling that was 4.5 %
+  low on a 1 ms RC (S-457 review). From 2 ns it grows by its error control, and costs no measurable time.
 - **`run(seconds, step)`:** `step` becomes Repath's largest step, so a given step still limits how coarse the answer
   can be.
 - **The answer returned:** the last sample becomes a `Solution`. Each capacitor's voltage and current are copied back
@@ -102,12 +107,16 @@ are walked as now, and each one is a Repath operating point.
 ## Currents
 
 `parts.report` works out most currents from the voltages and the part's own model, for both engines: V/R for a
-resistor, the diode law for an LED, (V − v)/R for a pin. Two cannot be had that way, so they come from Repath's
-measurements:
+resistor, (V − v)/R for a pin. The rest come from Repath, through `Solution.part_amps(name)` (`None` from the native
+engine, which works them out as before):
 
-- **A voltage source's current:** Repath's branch unknown, `i(name)`.
-- **A capacitor's current:** Repath's element current. `Solution.part_amps(name)` gives it; it is `None` from the
-  native engine, which works it out from its companion model as before.
+- **A voltage source's current** (a pin, a battery): Repath's branch unknown, `i(name)`, with SPICE's sign turned round.
+- **A diode's current:** Repath's element current. Our diode formula on Repath's voltages breaks Kirchhoff's current
+  law by the difference between the two models.
+- **A capacitor's current:** by Kirchhoff's current law at one of its ends, from the other parts there. Repath's own
+  element current for a capacitor is the mean over the step just taken, not the current at the sample: 9 % off the
+  resistor in series with it (S-457 review). Only when both ends also have another capacitor (or ground) on them is
+  Repath's mean used. In a steady state a capacitor carries nothing, as in the native engine.
 
 ## Where Repath runs
 
@@ -137,7 +146,8 @@ the wheel is installed, or when Play provides the WebAssembly.
   exponential. The circuits learners build (a pin, a resistor, an LED) stay far below this. The no-resistor case
   (R5) reaches about 115 mA and agrees.
 - **Time steps** are Repath's: its error control, not the native one's (FC-D-009). Answers agree within the tests'
-  tolerances; step counts do not, so the two step-count tests are native-only.
+  tolerances; step counts do not, so the two step-count tests are native-only. Its tolerances are fixed (reltol
+  1e-3): one 1/60 s frame into a 10 ms RC is 11.8 mV off the exact curve at 5 V, the native engine's 5.1 mV.
 - **A change rebuilds the live run.** Writing a pin costs a netlist compile and an operating point, not a cheap
   `retune`. This is measured in G-4; `retune` is the optimisation if it is needed.
 - **A diode gets a series resistance** of n·Vt, a few hundredths of an ohm. Without it, a diode straight across an

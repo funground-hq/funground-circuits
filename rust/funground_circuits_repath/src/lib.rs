@@ -8,6 +8,7 @@
 //! | `new Simulation(j)` | `Simulation(j)`       |
 //! | `operatingPoint()`  | `operating_point()`   |
 //! | `beginLive(step)`   | `begin_live(step)`    |
+//! | `setLiveMaxStep(s)` | `set_live_max_step(s)` |
 //! | `advance(until)`    | `advance(until)`      |
 //! | `time()`, `signal(i)`, `current(i)` | the same |
 //! | `liveTime()`        | `live_time()`         |
@@ -129,6 +130,17 @@ impl Simulation {
         let meta = meta_of(&chunk, false);
         self.result = Some(chunk);
         serde_json::to_string(&meta).map_err(value_error)
+    }
+
+    /// Change the live run's step ceiling from here on, in seconds. False when no live run has begun.
+    fn set_live_max_step(&mut self, step: f64) -> bool {
+        match self.running.as_mut() {
+            Some(run) => {
+                run.set_max_step(step);
+                true
+            }
+            None => false,
+        }
     }
 
     /// How far the live run has got, in seconds from its start.

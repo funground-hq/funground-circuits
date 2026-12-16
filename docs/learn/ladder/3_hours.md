@@ -86,4 +86,4 @@ each difference out loud from its "why":
   5 lux or 20 lux.
 - Real 5 V from USB is 4.75 to 5.25 V. Every number above moves with it.
 
-**Next:** 3 days: a night light in a case sized from its circuit (coming: FC-S-020).
+**Next:** [3 days: a night light that fades, in a case sized from its circuit](3_days.md).

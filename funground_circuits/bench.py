@@ -192,16 +192,20 @@ class Bench:
     def _readings(self, p):
         if not self.result or not self.result.ok:
             return [_value_label(p), "not solved"]
-        r = p.report(self.result.solution)
+        r = P.report(p, self.result.solution)
         lines = [_value_label(p), "V  " + _si(r["volts"], "V"), "I  " + _si(r["amps"], "A")]
         if isinstance(p, Pin):
             if p.nodes[0].startswith("A"):
                 lines[0] = "%s · reads %d" % (p.mode.replace("_", " "), self.nano.analog_read(p.nodes[0]))
+            elif p.mode == "output" and p.duty is not None:
+                lines[0] = "output · PWM %d %%" % round(100 * p.duty)
             else:
                 lines[0] = "%s · %s" % (p.mode.replace("_", " "), ("HIGH" if p.level else "LOW") if p.mode ==
                                         "output" else "reads %d" % self.nano._last_read.get(p.nodes[0], 0))
         else:
             lines.append("P  " + _si(r["watts"], "W"))
+        if hasattr(self.result.solution, "pieces"):   # a pin is doing PWM: every meter shows the average, as a real one
+            lines[1:] = [line + " avg" for line in lines[1:]]
         return lines
 
     def _slider(self, x, y, w, h, t, label):

@@ -139,10 +139,11 @@ def gauss_solve(A, b):
 class Solution:
     """The answer for one moment: every net's voltage and every source's current."""
 
-    def __init__(self, index, branch_index, x, time, step, iterations, before=None, method="be"):
+    def __init__(self, index, branch_index, x, time, step, iterations, before=None, method="be", parts=None):
         self._index, self._branch, self.x = index, branch_index, x
         self.time, self.step, self.iterations, self.method = time, step, iterations, method
         self.before = before or {}            # each capacitor's (volts, amps) at the start of the step
+        self.switched = {p.name: p.forced for p in parts if getattr(p, "duty", None) is not None} if parts else {}
 
     def v(self, net):
         if net in GROUND_NAMES:
@@ -158,6 +159,22 @@ class Solution:
     @property
     def voltages(self):
         return {net: self.x[row] for net, row in self._index.items()}
+
+
+class AveragedSolution(Solution):
+    """The time average of several answers (``pieces``: (weight, Solution), weights adding up to 1).
+
+    For a circuit with a switching pin (PWM): voltages are averaged here; a part's volts, amps and watts are averaged
+    piece by piece by ``parts.report``, because an LED's average current is not its current at the average voltage.
+    """
+
+    def __init__(self, pieces):
+        last = pieces[-1][1]
+        x = [sum(w * s.x[i] for w, s in pieces) for i in range(len(last.x))]
+        super().__init__(last._index, last._branch, x, last.time, last.step, sum(s.iterations for _, s in pieces),
+                         last.before, last.method)
+        self.switched = last.switched
+        self.pieces = pieces
 
 
 def solve(parts, step=None, x0=None, time=0.0, junctions=None, max_iterations=150, cache=None, method="be"):
@@ -184,8 +201,11 @@ def solve(parts, step=None, x0=None, time=0.0, junctions=None, max_iterations=15
     junctions = {} if junctions is None else junctions
     before = {p.name: (p.volts, p.amps) for p in parts if hasattr(p, "accept")}
 
-    changing = [p for p in parts if p.nonlinear or hasattr(p, "accept")]
-    fixed = [p for p in parts if not (p.nonlinear or hasattr(p, "accept"))]
+    def varies(p):                                     # stamped afresh each time: curves, memories, switching pins
+        return p.nonlinear or hasattr(p, "accept") or getattr(p, "duty", None) is not None
+
+    changing = [p for p in parts if varies(p)]
+    fixed = [p for p in parts if not varies(p)]
 
     def base(scale):
         key = scale                                    # fixed parts do not depend on the step or the method
@@ -229,4 +249,4 @@ def solve(parts, step=None, x0=None, time=0.0, junctions=None, max_iterations=15
             x, iterations = newton(x, k / 10, max_iterations)
             total += iterations
         iterations = total
-    return Solution(index, branch_index, x, time, step, iterations, before, method)
+    return Solution(index, branch_index, x, time, step, iterations, before, method, parts)

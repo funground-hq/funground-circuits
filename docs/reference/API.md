@@ -96,6 +96,7 @@ with `onboard_led`, the L light on D13.
 | | |
 |---|---|
 | `nano.write(pin, level)` | make a pin an output, HIGH (1) or LOW (0); solves at once. `pin` is `9`, `"9"` or `"D9"` |
+| `nano.analog_write(pin, value)` | PWM, as Arduino's `analogWrite`: HIGH for value/255 of each period, 0 to 255, on pins 3, 5, 6, 9, 10, 11 (any other is a `ValueError`). 0 is LOW and 255 HIGH; `write` stops it. Every `Result` is then an average over the switching ([PWM.md](../developer/PWM.md)) |
 | `nano.mode(pin, mode)` | `"input"`, `"input_pullup"` or `"output"` |
 | `nano.digital_read(pin)` | 1 or 0 from the pin's voltage (thresholds 3.0 V and 1.5 V; in between, the last reading) |
 | `nano.analog_read(pin)` | 0 to 1023 from the pin's voltage (10 bits, 5 V reference) |

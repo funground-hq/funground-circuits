@@ -71,6 +71,24 @@ def _voltage(sol, a, b):
     return sol.v(a) - sol.v(b)
 
 
+def report(part, sol):
+    """``part.report(sol)``; for an averaged answer (a switching pin), the time-weighted average of each piece's."""
+    pieces = getattr(sol, "pieces", None)
+    if not pieces:
+        return part.report(sol)
+    total = {}
+    for weight, piece in pieces:
+        for key, value in part.report(piece).items():
+            total[key] = total.get(key, 0.0) + weight * value
+    return total
+
+
+def peak_amps(part, sol):
+    """The largest current through ``part`` at any moment of ``sol`` (for an averaged answer, of any piece)."""
+    pieces = getattr(sol, "pieces", None) or [(1.0, sol)]
+    return max((abs(part.report(piece).get("amps", 0.0)) for _, piece in pieces), default=0.0)
+
+
 @dataclass
 class Resistor(Part):
     ohms: float = 1000.0
@@ -312,7 +330,7 @@ class LED(Diode):
 
     def brightness(self, sol):
         """0 for dark, 1 at the rated current; more than 1 means it is driven past its rating."""
-        return max(0.0, self.report(sol)["amps"]) / self.rating.max_current
+        return max(0.0, report(self, sol)["amps"]) / self.rating.max_current
 
 
 @dataclass

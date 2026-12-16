@@ -198,6 +198,10 @@ A pin is a part with one terminal whose other side is the chip (tied to GND and 
 | reading analogue | int(V × 1024 / 5), 0 to 1023 | the 10-bit converter, 5 V reference |
 | ratings | 20 mA recommended, 40 mA absolute maximum per pin | datasheet |
 
+**PWM.** `nano.analog_write` makes a pin switch by itself (HIGH for value/255 of each 2 ms or 1 ms period). With no
+capacitor the answer is the exact average of one solve per on-off combination; with capacitors `run()` steps through
+every edge. Readings are averages, peaks are checked against ratings. Design note: [PWM.md](PWM.md) (S-449).
+
 The board also adds its 5V and 3V3 pins (sources behind 0.05 Ω and 0.2 Ω) and, unless `onboard_led=False`, the
 **L** light on D13 through 1 kΩ (assumed).
 
@@ -225,7 +229,6 @@ to WebAssembly, or Repath) would plug in, and what was measured for each in the 
 
 | Not here | Why | Next step |
 |---|---|---|
-| PWM (`analogWrite`) | an LED's average current under PWM is not its current at the average voltage; a correct model needs either fast steps or two solves averaged | a story with its own design |
 | Inductors, transistors, motors, op-amps | each needs a model worth trusting and a learning project that needs it | added against a concrete lesson |
 | Breadboard and schematic drawing | the document is ready for them (§ 3); the bench shows cards | a view module |
 | Running Arduino C (`.ino`) | funground's learners write Python; firmware would need an AVR emulator (avr8js, MIT) on the `Pin` boundary | only if learners ask for it |

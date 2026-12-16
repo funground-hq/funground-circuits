@@ -49,3 +49,43 @@ def test_rc_charging_agrees_with_ngspice():
         k = min(range(len(times)), key=lambda i: abs(times[i] - second))
         assert abs(native - spice["v"][k]) <= 0.01 * spice["v"][k]
         assert abs(native - 5 * (1 - math.exp(-second))) <= 0.01 * spice["v"][k]
+
+
+# S-449 (PWM) --------------------------------------------------------------------------------------------------------
+
+def _spice_average(times, values, start, stop):
+    """The time average of a sampled signal between two times (trapezoids between samples)."""
+    total = 0.0
+    for (t0, v0), (t1, v1) in zip(zip(times, values), zip(times[1:], values[1:])):
+        a, b = max(t0, start), min(t1, stop)
+        if b > a:
+            f0 = v0 + (v1 - v0) * (a - t0) / (t1 - t0)
+            f1 = v0 + (v1 - v0) * (b - t0) / (t1 - t0)
+            total += (f0 + f1) / 2 * (b - a)
+    return total / (stop - start)
+
+
+def test_pwm_led_average_current_agrees_with_ngspice():
+    c = circuits.Circuit()
+    nano = circuits.Nano(c, onboard_led=False)
+    c.resistor("D9", "a", 220)
+    c.led("a", "GND")
+    nano.analog_write(9, 64)                               # 25 % duty at 490 Hz
+    native = c.solve().amps("R1")
+    period = 64 * 510 / 16e6
+    times, v = ngspice.transient(c, 10 * period, period / 2000, ["D9", "a"])
+    spice = _spice_average(times, [(d - a) / 220 for d, a in zip(v["D9"], v["a"])], 2 * period, 10 * period)
+    assert native == pytest.approx(spice, rel=0.01)
+
+
+def test_pwm_through_an_rc_filter_agrees_with_ngspice():
+    c = circuits.Circuit()
+    nano = circuits.Nano(c, onboard_led=False)
+    c.resistor("D9", "f", 10_000)
+    c.capacitor("f", "GND", 10e-6)                         # tau = 0.1 s: smooths 490 Hz into about 1.25 V
+    nano.analog_write(9, 64)
+    times, spice = ngspice.transient(c, 0.5, 1e-5, ["f"])
+    for when in (0.1, 0.25, 0.5):
+        c.run(when - c.time)
+        k = min(range(len(times)), key=lambda i: abs(times[i] - when))
+        assert c["C1"].volts == pytest.approx(spice["f"][k], abs=0.01 * 5 * 64 / 255)

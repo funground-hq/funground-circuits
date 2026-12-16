@@ -109,6 +109,6 @@ A later story can start that solve from the last answer with the LED already on.
 ## Limits
 
 - The error estimate watches capacitor voltages only. With no capacitor, `run()` is one steady-state solve.
-- Fast switching inside one run (PWM, S-449) needs the run to stop at each edge: a part that changes by itself will
-  give the run its next change time (a breakpoint) in that story.
+- A part that switches by itself (a PWM pin, S-449) gives the run its next edge; a step never crosses one, and each
+  edge is a change like any other ([PWM.md](PWM.md)).
 - Steps never go below 1 ns (`MIN_STEP`) or above 1 s (`MAX_STEP`).

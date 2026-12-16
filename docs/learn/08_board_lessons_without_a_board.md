@@ -93,7 +93,7 @@ the outside: outputs sag under load, inputs have thresholds, pull-ups, a 10-bit 
 | Runs any other Arduino program | no | yes |
 | Analogue pins | A0 to A7 in Python; A0 to A5 through line_link | Uno A0 to A5; Nano A0 to A7 |
 | Pin outputs | 5 V or 0 V behind 25 Ω | close to that, but curved, and varies by chip |
-| PWM (`analogWrite`, dimming) | not yet | yes |
+| PWM (`analogWrite`, dimming) | `nano.analog_write` in Python (lesson 10); not through line_link | yes |
 | Timing | the circuit's clock; no baud rate, no 2-second restart | real time, a USB cable at 115200 baud |
 | Button bounce, noise | none | yes; line_link waits 20 ms for a wire to settle |
 | Damage | warns, never breaks | a pin pushed too hard can die |

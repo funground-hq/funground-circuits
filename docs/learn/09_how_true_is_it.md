@@ -75,8 +75,6 @@ The pin's numbers are all in one place, `circuits.PIN_MODEL`:
 - **Damage.** A part past its absolute maximum gets a warning. It keeps working in the model. A real one might not.
 - **Light.** An LED's brightness is a guess from its current. How much light really comes out, and what colour
   exactly, is not worked out.
-- **PWM, yet.** Real boards dim LEDs by switching a pin on and off very fast (`analogWrite`). The simulated Nano
-  cannot do that yet.
 - **Motors, transistors, speakers,** and many other parts. They are not in the package.
 - **Noise.** No stray electricity, no wobble in readings. A floating pin reads 0, not random numbers.
 - **Your own Arduino programs.** The simulated board answers line_link's commands. It does not run C++ code.

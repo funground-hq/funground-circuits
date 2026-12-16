@@ -33,6 +33,10 @@ GROUND = "gnd"
 # at once (FC-S-040). With no capacitance in the model, an instant change would leave a coil's current nowhere to go
 # for even a moment, and the run could not start. The inductor's record says so.
 COIL_EDGE = P.COIL_EDGE
+# And for the first 2 µs of such a run, Repath's steps are at most 10 ns, so a switch-off's spike is followed, not
+# stepped over: its peak is then the same however the run is cut into frames (FC-S-041).
+COIL_WINDOW = 2e-6            # seconds
+COIL_STEP = COIL_EDGE / 25    # seconds
 # A regulator (parts.Regulator) inside: the pass transistor's base-emitter drop and its base resistor take about this
 # much of the dropout; the error amplifier's output stops the rest short of the input.
 REGULATOR_VBE = 0.8           # volts
@@ -165,6 +169,33 @@ def _regulator(p):
             {"type": "supply_current", "name": _inner(p, "iq"), "plus": i, "minus": g, "current": p.quiescent}]
 
 
+def _motor(p, held):
+    """A DC motor as Repath's parts: its winding (``~l``, ``~r``), a 0 V source ``~sense`` to read its current, and its
+    back-EMF ``~emf``, k times the speed. Its mechanics as their electrical twin, on the net ``~w`` whose voltage is its
+    speed: a capacitor of its inertia (``~j``), a resistor of one over its friction (``~b``), its torque, k times its
+    current, pushed in by ``~t``, and a load torque drawn out by ``~load``. Stalled: ``~w`` held at 0 V."""
+    plus, minus = (_net(n) for n in p.nodes)
+    x1, x2, x3, w = _inner(p, "x1"), _inner(p, "x2"), _inner(p, "x3"), p.speed_net()
+    coil = {"type": "inductor", "name": _inner(p, "l"), "a": plus, "b": x1, "inductance": p.henries}
+    if held:
+        coil["initial_current"] = p.amps
+    out = [coil, _resistor(_inner(p, "r"), x1, x2, p.ohms), _source(_inner(p, "sense"), x2, x3, _dc(0.0)),
+           {"type": "vcvs", "name": _inner(p, "emf"), "plus": x3, "minus": minus, "control_plus": w,
+            "control_minus": GROUND, "gain": p.k},
+           {"type": "cccs", "name": _inner(p, "t"), "plus": GROUND, "minus": w, "control": _inner(p, "sense"),
+            "gain": p.k},
+           _resistor(_inner(p, "b"), w, GROUND, 1.0 / p.friction)]
+    if p.stalled:
+        out.append(_source(_inner(p, "hold"), w, GROUND, _dc(0.0)))
+    elif held:
+        out.append({"type": "capacitor", "name": _inner(p, "j"), "a": w, "b": GROUND, "capacitance": p.inertia,
+                    "initial_voltage": p.speed})
+    if p.load_torque:
+        out.append({"type": "current_source", "name": _inner(p, "load"), "plus": w, "minus": GROUND,
+                    "waveform": _dc(p.load_torque)})
+    return out
+
+
 def netlist(circuit, capacitors_held, pins_switch):
     """The circuit as Repath's netlist (a dict), and the names of the Repath parts that carry each part's current.
 
@@ -175,7 +206,7 @@ def netlist(circuit, capacitors_held, pins_switch):
     """
     from .board import PIN_MODEL, Pin                  # here: board imports circuit, which imports this lazily
     out, carriers = [], {}
-    coils = any(isinstance(p, P.Inductor) for p in circuit.parts)
+    coils = any(isinstance(p, P.COILS) for p in circuit.parts)
     for p in circuit.parts:
         if isinstance(p, Pin):
             (n,) = p.nodes
@@ -215,6 +246,9 @@ def netlist(circuit, capacitors_held, pins_switch):
                 coil["initial_current"] = p.amps
             out.append(coil)
             carriers[p.name] = ("element", p.name)
+        elif isinstance(p, P.Motor):
+            out += _motor(p, capacitors_held)
+            carriers[p.name] = ("element", _inner(p, "l"))
         elif isinstance(p, P.VoltageSource):           # a battery, or the board's 5V and 3V3 supplies
             plus, minus = p.nodes
             out += _behind(p, plus, minus, _dc(p.volts), p.ohms, plus)
@@ -439,7 +473,9 @@ class RepathEngine:
         if not -slack <= last.time - circuit.time <= 2 * INSTANT + slack:
             return False
         return (all(abs(c.volts - P._voltage(last, *c.nodes)) <= 1e-9 * (1 + abs(c.volts)) for c in live["caps"])
-                and all(abs(c.amps - last.part_amps(c.name)) <= 1e-9 * (1 + abs(c.amps)) for c in live["coils"]))
+                and all(abs(c.amps - last.part_amps(c.name)) <= 1e-9 * (1 + abs(c.amps)) for c in live["coils"])
+                and all(abs(m.speed - last.v(m.speed_net())) <= 1e-9 * (1 + abs(m.speed)) for m in live["coils"]
+                        if isinstance(m, P.Motor) and not m.stalled))
 
     # --- time -------------------------------------------------------------------------------------------------------
     def _begin(self, circuit, max_step, pins_switch=True, held=True):
@@ -468,7 +504,7 @@ class RepathEngine:
                 "element_rows": [(i, n) for i, n in enumerate(elements) if n in wanted],
                 "start": circuit.time, "max_step": max_step, "signature": circuit._signature(),
                 "caps": [p for p in circuit.parts if isinstance(p, P.Capacitor)],
-                "coils": [p for p in circuit.parts if isinstance(p, P.Inductor)],
+                "coils": [p for p in circuit.parts if isinstance(p, P.COILS)],
                 # With a coil, a switch can see a spike between samples a frame apart: each part with a voltage rating
                 # keeps the highest it saw in this run (FC-S-040), for the over_voltage check.
                 "rated": [p for p in circuit.parts if p.rating.max_volts and not getattr(p, "board_part", False)]}
@@ -513,6 +549,12 @@ class RepathEngine:
             live["sim"].set_live_max_step(max_step)
             live["max_step"] = max_step
         end = circuit.time + seconds
+        if live["coils"] and live["last"].time - live["start"] < COIL_WINDOW:
+            live["sim"].set_live_max_step(COIL_STEP)  # the run's first 2 µs, finely: see COIL_WINDOW
+            edge = self._advance(live, min(COIL_WINDOW, end - live["start"]))
+            _keep_peaks(live["rated"], edge)
+            live["last"] = edge[-1]
+            live["sim"].set_live_max_step(live["max_step"])
         samples = self._advance(live, end - live["start"], last_only=not (switching or live["coils"]))
         if live["coils"]:
             _keep_peaks(live["rated"], samples)
@@ -524,6 +566,8 @@ class RepathEngine:
             c.amps = last.part_amps(c.name)
         for c in live["coils"]:
             c.amps = last.part_amps(c.name)
+            if isinstance(c, P.Motor):
+                c.speed = 0.0 if c.stalled else last.v(c.speed_net())
         if not switching or len(samples) < 2:
             return last
         # The average over the run: trapezoids between samples, so each sample weighs half of the steps either side.

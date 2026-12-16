@@ -176,6 +176,15 @@ the wheel is installed, or when Play provides the WebAssembly.
   nowhere to go and the start does not converge. So the pin's source is a ramp from its old volts to its new over
   250 ns (about a 2N2222's storage and fall time), and the switch-off happens inside the run. The engine also keeps
   every sample of such a run (not just the last), so each voltage-rated part's peak is seen (`peak_volts`).
+- **With a coil, a run's first 2 µs are stepped at 10 ns at most** (`COIL_WINDOW`, `COIL_STEP`, FC-S-041). A
+  switch-off's spike lasts well under a microsecond; with Repath's own step choice one `advance()` found 362 V where a
+  10 ns capture of the same moment found 853 V. Inside the window the step is held to a twenty-fifth of the pin's
+  250 ns edge, then goes back to the run's usual step. Now the two agree within a few per cent (874 V and 853 V; the
+  capture's samples fall either side of the top).
+- **A motor is built from Repath's parts** (`_motor`): an inductor, a resistor, a 0 V source to sense its current,
+  a vcvs for the back-EMF from its speed net, a cccs for its torque into that net, a capacitor for its inertia and a
+  resistor for its friction. A load torque is a plain `current_source` (Repath's `supply_current` follows tanh(v /
+  0.5 V), a chip's draw, and is no good as a constant torque).
 - **PWM edges take 1 ns.** Repath skips the edges of a pulse whose rise or fall is zero, so the engine gives each edge
   1 ns and shortens the width by 1 ns, keeping the duty exact.
 - **While pins switch, a step is at most a fiftieth of the period**, so the average has 50 samples a period at least.

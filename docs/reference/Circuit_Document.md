@@ -61,6 +61,7 @@ A knob on A0 of a Nano, as saved:
 | `led` | `anode`, `cathode` | `color`, `forward_volts` (at 10 mA) |
 | `capacitor` | `a`, `b` | `farads`, `start_volts` |
 | `inductor` | `a`, `b` | `henries`, `start_amps` |
+| `dc_motor` | `plus`, `minus` | `ohms`, `henries`, `k`, `inertia`, `friction`, `load_torque`, `stalled` |
 | `npn` | `collector`, `base`, `emitter` | `saturation` (A), `beta`, `beta_reverse`, `early_volts` (V) |
 | `2n2222` | `collector`, `base`, `emitter` | as `npn` |
 | `tip120` | `collector`, `base`, `emitter` | `beta` (each of its two transistors), `saturation` (A, the first's) |

@@ -32,6 +32,7 @@ def everything():
     c.npn("V+", "q", "GND", model="TIP120")
     c.diode("w", "GND", model="1N4007")
     c.inductor("V+", "q", 10e-3)
+    c.motor("V+", "q")
     c.nmos("V+", "g", "GND")
     c.regulator("V+", "GND", "out")
     uno, nano = Uno(), Nano()

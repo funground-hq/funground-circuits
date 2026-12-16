@@ -74,6 +74,18 @@ def netlist(circuit, analysis):
             model = "dm%d" % k
             models[model] = ".model %s D(IS=%.12g N=%.12g RS=0)" % (model, p.saturation, p.emission)
             lines.append("D%d %s %s %s" % (k, nm(p.nodes[0]), nm(p.nodes[1]), model))
+        elif isinstance(p, P.Motor):                   # as the Repath engine builds it (repath_engine._motor)
+            a, b = (nm(n) for n in p.nodes)
+            x1, x2, x3, w = ("m%d_%s" % (k, t) for t in ("x1", "x2", "x3", "w"))
+            lines += ["L%d %s %s %.12g IC=%.12g" % (k, a, x1, p.henries, p.amps),
+                      "R%dw %s %s %.12g" % (k, x1, x2, p.ohms), "V%ds %s %s 0" % (k, x2, x3),
+                      "E%d %s %s %s 0 %.12g" % (k, x3, b, w, p.k), "F%d 0 %s V%ds %.12g" % (k, w, k, p.k),
+                      "R%db %s 0 %.12g" % (k, w, 1.0 / p.friction),
+                      "C%d %s 0 %.12g IC=%.12g" % (k, w, p.inertia, p.speed)]
+            if p.stalled:
+                lines.append("V%dh %s 0 0" % (k, w))
+            if p.load_torque:
+                lines.append("I%dl %s 0 %.12g" % (k, w, p.load_torque))
         elif isinstance(p, P.Inductor):
             lines.append("L%d %s %s %.12g IC=%.12g" % (k, nm(p.nodes[0]), nm(p.nodes[1]), p.henries, p.amps))
         elif isinstance(p, P.Capacitor):

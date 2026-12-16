@@ -292,6 +292,8 @@ class Bench:
             else:
                 lines[0] = "%s · %s" % (p.mode.replace("_", " "), ("HIGH" if p.level else "LOW") if p.mode ==
                                         "output" else "reads %d" % self.nano._last_read.get(p.nodes[0], 0))
+        elif isinstance(p, P.Motor):
+            lines.append("%d rpm" % round(r["rpm"]))
         else:
             lines.append("P  " + _si(r["watts"], "W"))
         if hasattr(self.result.solution, "pieces"):   # a pin is doing PWM: every meter shows the average, as a real one
@@ -391,6 +393,16 @@ class Bench:
             f.line(cx + 4, cy + 10, cx, cy + 6)
         elif isinstance(p, P.Resistor):
             _zigzag(cx, cy)
+        elif isinstance(p, P.Motor):                   # a circle with M in it, its leads either side
+            f.circle(cx, cy, 30)
+            f.line(cx - 24, cy, cx - 15, cy)
+            f.line(cx + 15, cy, cx + 24, cy)
+            f.no_stroke()
+            f.fill(*INK)
+            f.text_size(13)
+            f.text("M", cx - 5, cy + 5)
+            f.no_fill()
+            f.stroke(*INK)
         elif isinstance(p, P.Inductor):                # a coil: four loops on a line
             f.line(cx - 24, cy, cx - 16, cy)
             f.line(cx + 16, cy, cx + 24, cy)
@@ -595,7 +607,7 @@ def _kind_label(p, board="Nano"):
     if isinstance(p, P.Switch) and p.momentary:
         return "push button"
     return {"led": "LED", "light_sensor": "light sensor (LDR)", "npn": "NPN transistor", "2n2222": "NPN transistor",
-            "tip120": "Darlington transistor", "1n4007": "rectifier diode", "inductor": "inductor (coil)",
+            "tip120": "Darlington transistor", "1n4007": "rectifier diode", "inductor": "inductor (coil)", "dc_motor": "DC motor",
             "nmos": "N-channel MOSFET"}.get(p.kind, p.kind.replace("_", " "))
 
 
@@ -608,6 +620,8 @@ def _value_label(p):
         return _si(p.ohms, "Ω")
     if isinstance(p, P.Inductor):
         return _si(p.henries, "H")
+    if isinstance(p, P.Motor):
+        return "130 motor" + (" · stalled" if p.stalled else "")
     if isinstance(p, P.Capacitor):
         return _si(p.farads, "F")
     if isinstance(p, P.VoltageSource):

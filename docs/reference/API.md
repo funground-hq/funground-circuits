@@ -27,6 +27,7 @@ before the values are the nets its ends join, in order.
 | `c.light_sensor(a, b, lux=300.0, name=None)` | a, b | `lux`: the light on it |
 | `c.capacitor(a, b, farads, start_volts=0.0, name=None)` | a, b | `farads`; `start_volts` its charge at the start |
 | `c.inductor(a, b, henries, start_amps=0.0, name=None)` | a, b | a coil (`L1`, ...): a wire when steady; over time its current (`part.amps`) is carried from run to run; Repath only |
+| `c.motor(plus, minus, load_torque=0.0, stalled=False, name=None)` | plus, minus | a 130 DC motor (`M1`, ...), simplified: its speed (`part.speed`, rad/s) and current (`part.amps`) carried from run to run; `load_torque` in N·m; `stalled=True` holds the shaft; reads `rpm` and `back_emf`; Repath only |
 | `c.npn(collector, base, emitter, model="2N3904", name=None)` | collector, base, emitter | an NPN transistor (`Q1`, ...): `"2N3904"` (200 mA), `"2N2222"` (600 mA) or `"TIP120"`, a Darlington (5 A); Repath only |
 | `c.nmos(drain, gate, source, threshold=2.1, name=None)` | drain, gate, source | a 2N7000-like N-channel MOSFET (`M1`, ...); Repath only |
 | `c.regulator(inp, gnd, out, volts=5.0, name=None)` | in, gnd, out | a 7805-like linear regulator (`U1`, ...); Repath only |
@@ -179,11 +180,13 @@ shared clock steps (ADR-P2). `domain.advance_to(t)` moves the circuit to the clo
 
 ## Instruments
 
-`from funground_circuits.instruments import Voltmeter, flow`: the instruments without a bench (the bench uses these).
+`from funground_circuits.instruments import Voltmeter, flow, capture`: the instruments without a bench (the bench uses
+these).
 
 | | |
 |---|---|
 | `Voltmeter(plus, minus="GND")` | `.read(result)`: plus minus minus in volts, or None when a lead is on a floating net; `.floating(result)`: those leads; `.move(lead, nets)`: the `"plus"` or `"minus"` lead to the next of `nets` |
+| `capture(circuit, seconds, nets, every)` | move the circuit on by `seconds` in steps of `every` and return `(times, {net: volts})`: a trace finer than the scope's one sample a frame, for a spike that lasts microseconds. 100 steps take about a tenth of a second |
 | `flow(part, solution)` | what `r.flow(name)` gives, for a part and a raw solution |
 | `rating_known(part)`, `unknown_rating_note(part)` | whether any limit of a part is known; the sentence said when none is |
 

@@ -543,6 +543,78 @@ class Inductor(_RepathOnly):
 
 
 
+MOTOR = {"ohms": 2.5,                 # ohms: its winding (typical of a small 130-size hobby motor; assumed)
+         "henries": 1e-3,             # henries: its winding's inductance (assumed)
+         "k": 0.005,                  # volt-seconds per radian, = newton-metres per amp: its motor constant (assumed)
+         "inertia": 1e-6,             # kg m²: its rotor's, and whatever turns with it (assumed)
+         "friction": 6.25e-7}         # newton-metre-seconds per radian: what slows it, as a drag that grows with speed
+
+
+@dataclass
+class Motor(_RepathOnly):
+    """A small DC motor (a 130-size hobby motor, the kind in toy cars and fans). Electrically, its winding (a resistance
+    and an inductance) and its back-EMF, a voltage it makes against its supply that grows with its speed. Mechanically,
+    its speed rises with the torque its current makes and falls with friction and any load. Repath solves both, the
+    mechanics as their electrical twin: speed as a voltage on a capacitor the size of its inertia. FC-S-041 (CIR-26)."""
+    ohms: float = MOTOR["ohms"]
+    henries: float = MOTOR["henries"]
+    k: float = MOTOR["k"]
+    inertia: float = MOTOR["inertia"]
+    friction: float = MOTOR["friction"]
+    load_torque: float = 0.0                           # newton-metres held against it (0: running free)
+    stalled: bool = False                              # held so it cannot turn at all
+    kind = "dc_motor"
+    model_name = "130-size motor"
+    terminals = ("plus", "minus")
+    fidelity = "simplified"
+    assumptions = ("Simplified: a DC motor as a resistance, an inductance and a back-EMF of k times its speed, with "
+                   "its torque k times its current turning an inertia against friction that grows with speed. "
+                   "Numbers typical of a small 130-size hobby motor (assumed, not one maker's): at 6 V about "
+                   "10800 rpm and 0.14 A running free, 2.4 A held still (stalled). Its brushes, the ripple they make, "
+                   "its magnets weakening when hot, and friction that does not grow with speed are not modelled.")
+    rating: Rating = field(default_factory=Rating)
+    units = {"ohms": ("Ω", "winding resistance"), "henries": ("H", "winding inductance"),
+             "k": ("V·s/rad", "motor constant (back-EMF per speed, torque per amp)"),
+             "inertia": ("kg·m²", "inertia of what turns"), "friction": ("N·m·s/rad", "friction per speed"),
+             "load_torque": ("N·m", "load held against it"), "stalled": ("", "held still")}
+    sources = {"ohms": ("typical", "a small 130-size hobby motor (assumed)"),
+               "henries": ("typical", "a small 130-size hobby motor (assumed)"),
+               "k": ("typical", "a small 130-size hobby motor (assumed)"),
+               "inertia": ("typical", "a small 130-size hobby motor with nothing on its shaft (assumed)"),
+               "friction": ("typical", "chosen to give its usual current running free (assumed)"),
+               "load_torque": ("ideal", "funground's default: running free"),
+               "stalled": ("ideal", "funground's default: free to turn")}
+    model_values = (("free_rpm", 10800, "rpm", 6.0 / MOTOR["k"] * 60 / (2 * math.pi)),
+                    ("free_amps", 0.14, "A", 0.14), ("stall_amps", 2.4, "A", 6.0 / MOTOR["ohms"]),
+                    ("supply", 6, "V", 6.0), ("size", 130, "", 130.0))
+    unknowns = ("This motor's own numbers are not known: small motors of one size differ a good deal. Measuring one "
+                "is on the maintainer's hardware list.",
+                "Its voltage rating is not known, so nothing here warns if it is run too high.")
+
+    def __post_init__(self):
+        self.amps = 0.0                                # the current through it (plus to minus) at the last step
+        self.speed = 0.0                               # radians a second at the last step
+
+    def params(self):
+        return {"ohms": self.ohms, "henries": self.henries, "k": self.k, "inertia": self.inertia,
+                "friction": self.friction, "load_torque": self.load_torque, "stalled": self.stalled}
+
+    def dc_paths(self):
+        return [tuple(self.nodes)]
+
+    def speed_net(self):
+        """The net inside it whose voltage is its speed in radians a second (the electrical twin of its mechanics)."""
+        return "%s~w" % self.name
+
+    def report(self, sol):
+        """``volts``, ``amps`` (plus to minus), ``rpm``, ``back_emf`` (volts it makes against its supply)."""
+        plus, minus = self.nodes
+        v = _voltage(sol, plus, minus)
+        i = self._measured(sol)
+        speed = 0.0 if self.stalled else sol.v(self.speed_net())
+        return {"volts": v, "amps": i, "watts": v * i, "rpm": speed * 60 / (2 * math.pi), "back_emf": self.k * speed}
+
+
 @dataclass
 class NPN(_RepathOnly):
     """An NPN transistor (2N3904-like): a small current into the base lets a current up to ``beta`` times larger flow
@@ -752,8 +824,10 @@ class Regulator(_RepathOnly):
         return {"volts": vout, "amps": iout, "in_volts": vin, "in_amps": iin, "watts": vin * iin - vout * iout}
 
 
+COILS = (Inductor, Motor)       # parts that carry a current from one moment to the next (FC-S-040, FC-S-041)
+
 KINDS = {cls.kind: cls for cls in (Resistor, Switch, Potentiometer, LightSensor, VoltageSource, Diode, Rectifier, LED,
-                                   Capacitor, Inductor, NPN, NPN2N2222, Darlington, NMOS, Regulator)}
+                                   Capacitor, Inductor, Motor, NPN, NPN2N2222, Darlington, NMOS, Regulator)}
 
 
 NPN_MODELS = {"2N3904": NPN, "2N2222": NPN2N2222, "TIP120": Darlington}   # c.npn(..., model=...)

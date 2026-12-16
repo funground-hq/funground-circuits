@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **A DC motor** (FC-S-041, CIR-26): `c.motor(plus, minus)`, a simplified 130 motor (winding, back-EMF, inertia and
+  friction), Repath only, its speed and current carried from run to run; `load_torque=` and `stalled=`. `explain()`
+  gives its speed, back-EMF and stall current. In a circuit with a coil, a run's first 2 µs are stepped finely so a
+  switch-off spike's height does not depend on how the run is cut. `instruments.capture()` records a fine trace.
+  Lesson 20, "A motor kicks back", draws the switch-off with and without a flyback diode; `examples/23_motor.py`.
 - **Coils over time** (FC-S-040, CIR-12 slice): `c.inductor(a, b, henries)`, Repath only, its current carried from
   run to run. Switched off without a diode, the spike is reported as an `over_voltage` problem with the simplified
   model's number and the voltage a real switch breaks down at (each transistor and diode now has its datasheet

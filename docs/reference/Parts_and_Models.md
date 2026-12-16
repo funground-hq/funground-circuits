@@ -120,6 +120,19 @@ with a voltage rating keeps the highest voltage it saw since the circuit last ch
 `over_voltage` problem gives both numbers: what the simplified model computes, and the voltage a real part breaks
 down at, which it never gets past.
 
+## DC motor · `simplified` · Repath only
+
+`c.motor(plus, minus)`: a small "130" hobby motor as the electrical twin of its mechanics, all inside Repath. Its
+winding is a resistance R (2.5 Ω) and an inductance L (1 mH) in series with a back-EMF k·ω (k = 0.005 V·s/rad, ω its
+speed in rad/s). Its speed is the voltage of an inner net (`M1~w`): its torque k·i is a current pushed into that net,
+its spinning weight (inertia J = 1e-6 kg·m²) a capacitor on it, its friction (B = 6.25e-7 N·m·s) a resistor of 1/B,
+and `load_torque` a current drawn out of it. So the motor turns free at V·k / (k² + R·B), about 10800 rpm and 0.14 A
+at 6 V; stalled it takes V / R, 2.4 A; its speed rises with a time constant J·R / (k² + R·B), about 0.1 s. These
+numbers are typical for a 130 motor, not one maker's (its record lists them as `typical`). `stalled=True` holds the
+inner net at 0 V. Steady (`solve()`) gives the speed it ends at; over time, its current and speed are carried from
+run to run (`part.amps`, `part.speed`). Not modelled: brushes and their sparks, cogging, a changing load, heating,
+and saturation. Switched off, it is a coil like any other (above).
+
 **Voltage ratings** (`Rating.max_volts`, from each datasheet): 2N3904 and 2N2222 40 V, TIP120 and 2N7000 60 V,
 1N4148 100 V, 1N4007 1000 V. A part past its rating steadily (a diode backwards on too high a supply) is an
 `over_voltage` problem too.

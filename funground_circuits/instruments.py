@@ -119,3 +119,20 @@ def ground_first(nets):
     """``nets`` with GND (or the first ground name found) first, so a voltmeter's minus lead starts at ground."""
     grounds = [n for n in nets if n in GROUND_NAMES]
     return grounds[:1] + [n for n in nets if n not in GROUND_NAMES]
+
+
+def capture(circuit, seconds, nets, every):
+    """Move ``circuit`` on by ``seconds`` in steps of ``every``, and keep each net's voltage after each: a trace far
+    finer than the scope's one sample a frame, for a spike that lasts microseconds (FC-S-041). Returns ``(times,
+    {net: volts})``, the times on the circuit's own clock. A long capture at a fine step is slow: 100 steps take about
+    a tenth of a second."""
+    times, volts = [], {n: [] for n in nets}
+    steps = max(1, round(seconds / every))
+    for _ in range(steps):
+        result = circuit.run(every)
+        if not result.ok:
+            raise ValueError("the circuit could not be solved: %s" % "; ".join(str(q) for q in result.problems))
+        times.append(circuit.time)
+        for n in nets:
+            volts[n].append(result.v(n))
+    return times, volts

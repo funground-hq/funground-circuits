@@ -8,6 +8,8 @@ from pathlib import Path
 
 import pytest
 
+from funground_circuits.engines import chosen
+
 EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
 BENCH = sorted(p for p in EXAMPLES.glob("0*.py") if p.name not in ("01_first_circuit.py",
                                                                   "08_board_lesson_simulated.py"))
@@ -37,6 +39,16 @@ def test_big_loads_example_switches_a_lamp_and_explains_the_diode(capsys):
     out = capsys.readouterr().out
     assert "941 mA flows" in out and "backwards on purpose" in out and "Pin D9 gives 3.6 mA" in out
     assert "more than its 2 W rating" in out and "more than the 600 mA" in out
+
+
+def test_the_motor_example_starts_stalls_and_kicks(capsys):
+    if chosen() == "native":
+        return                                         # the motor is solved by the repath engine only
+    runpy.run_path(str(EXAMPLES / "23_motor.py"))
+    out = capsys.readouterr().out
+    assert "after  1000 ms:  9652 rpm, 0.13 A" in out and "the current it draws at every start" in out
+    assert "A real TIP120 never gets there: at about 60 V" in out
+    assert "Q1's collector reached 6.8 V." in out
 
 
 @pytest.mark.parametrize("path", BENCH, ids=lambda p: p.name)

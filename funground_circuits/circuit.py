@@ -63,6 +63,10 @@ class Circuit:
     def led(self, anode, cathode, color="red", forward_volts=None, name=None):
         return self.add(P.LED(name or self._auto("LED"), color=color, forward_volts=forward_volts), anode, cathode)
 
+    def motor(self, plus, minus, load_torque=0.0, stalled=False, name=None):
+        """A small DC motor (130-size): its winding, its back-EMF and its speed over time. Repath only."""
+        return self.add(P.Motor(name or self._auto("M"), load_torque=load_torque, stalled=stalled), plus, minus)
+
     def inductor(self, a, b, henries, start_amps=0.0, name=None):
         """A coil: steady it is a wire; switched off, its current carries on and forces a spike. Repath only."""
         return self.add(P.Inductor(name or self._auto("L"), henries=henries, start_amps=start_amps), a, b)
@@ -439,7 +443,7 @@ DROPOUT_SAG = 0.05     # volts: a regulator whose output is this far below its o
 
 def _remembers(p):
     """Whether a part carries something from one moment to the next: a capacitor its charge, a coil its current."""
-    return hasattr(p, "accept") or isinstance(p, P.Inductor)
+    return hasattr(p, "accept") or isinstance(p, P.COILS)
 
 
 def _over_voltage(p, r, circuit):
@@ -448,7 +452,7 @@ def _over_voltage(p, r, circuit):
     rt = p.rating
     steady, peak = abs(r["volts"]), p.peak_volts or 0.0
     if peak > rt.max_volts and peak > steady * 1.01:
-        coils = [q.name for q in circuit.parts if isinstance(q, P.Inductor)]
+        coils = [q.name for q in circuit.parts if isinstance(q, P.COILS)]
         return [Problem("over_voltage", p.name, "%s saw %s across it when the current in %s was cut off. That is what "
                         "this simplified model computes, with nothing in the circuit to stop it: a coil's current "
                         "carries on and forces the voltage up as far as its stored energy takes it. A real %s never "
@@ -640,6 +644,18 @@ class Result:
                                                                             _si(r["wiper_volts"], "V")))
         elif isinstance(p, P.Switch):
             text = "%s is %s: %s flows through it." % (name, "closed" if p.closed else "open", _si(r["amps"], "A"))
+        elif isinstance(p, P.Motor):
+            stall = abs(r["volts"]) / p.ohms
+            if p.stalled or abs(r["rpm"]) < 1.0:
+                text = ("%s is not turning%s: with no back-EMF, only its %s winding limits the current, so %s flows "
+                        "(%s across it). That is what any driver must survive every time it starts."
+                        % (name, " (held still)" if p.stalled else "", _si(p.ohms, "Ω"), _si(r["amps"], "A"),
+                           _si(r["volts"], "V")))
+            else:
+                text = ("%s turns at %d rpm. Turning, it makes %s of back-EMF against the %s across it, so only %s "
+                        "flows. Held still it would take %s (%s / %s), the current it draws at every start."
+                        % (name, round(r["rpm"]), _si(r["back_emf"], "V"), _si(r["volts"], "V"),
+                           _si(r["amps"], "A"), _si(stall, "A"), _si(abs(r["volts"]), "V"), _si(p.ohms, "Ω")))
         elif (isinstance(p, P.Diode) and _across_a_load(p, self.circuit) and p.rating.max_current
               and r["amps"] > p.rating.max_current):        # a flyback diode turned round: it shorts its load
             load = next(q for q in self.circuit.parts if q is not p and set(q.nodes) == set(p.nodes))
@@ -648,10 +664,13 @@ class Result:
                     % (name, load.name, load.name, _si(r["amps"], "A"), load.name))
         elif isinstance(p, P.Diode) and _across_a_load(p, self.circuit) and r["volts"] < 0:
             load = next(q for q in self.circuit.parts if q is not p and set(q.nodes) == set(p.nodes))
-            text = ("%s is across %s, backwards on purpose: with %s across it, it carries almost nothing (%s). If "
-                    "%s were a coil (a motor or a relay), its current would carry on for a moment when switched off; "
-                    "%s gives it a way round, instead of a spike of many volts across the switch."
-                    % (name, load.name, _si(-r["volts"], "V"), _si(abs(r["amps"]), "A"), load.name, name))
+            coil = ("%s is a coil, so its current carries on for a moment when it is switched off; " % load.name
+                    if isinstance(load, P.COILS) else
+                    "If %s were a coil (a motor or a relay), its current would carry on for a moment when switched "
+                    "off; " % load.name)
+            text = ("%s is across %s, backwards on purpose: with %s across it, it carries almost nothing (%s). %s%s "
+                    "gives it a way round, instead of a spike of many volts across the switch."
+                    % (name, load.name, _si(-r["volts"], "V"), _si(abs(r["amps"]), "A"), coil, name))
         elif isinstance(p, (P.NPN, P.Darlington, P.NMOS)):
             text = _explain_switch(p, r)
         elif isinstance(p, P.Regulator):

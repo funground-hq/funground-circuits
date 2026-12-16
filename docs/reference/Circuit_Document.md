@@ -59,6 +59,9 @@ A knob on A0 of a Nano, as saved:
 | `diode` | `anode`, `cathode` | `saturation` (A), `emission` |
 | `led` | `anode`, `cathode` | `color`, `forward_volts` (at 10 mA) |
 | `capacitor` | `a`, `b` | `farads`, `start_volts` |
+| `npn` | `collector`, `base`, `emitter` | `saturation` (A), `beta`, `beta_reverse`, `early_volts` (V) |
+| `nmos` | `drain`, `gate`, `source` | `threshold` (V), `gain` (A/V²) |
+| `regulator` | `in`, `gnd`, `out` | `volts`, `dropout` (V), `quiescent` (A) |
 
 ## Rules
 

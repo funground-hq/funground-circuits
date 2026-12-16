@@ -16,6 +16,12 @@
   model's assumptions with their numbers, the rating labelled `typical` or `datasheet`, and what is not known. Made
   of funground's honest model (ADR-014): funground's own when it ships `core_contracts`, a copy otherwise. Every
   number in every line is traced. Lesson 9 shows it.
+- **A transistor, a MOSFET and a regulator** (FC-S-034, CIR-21): `c.npn(collector, base, emitter)` (2N3904's SPICE
+  numbers, `typical`), `c.nmos(drain, gate, source)` (2N7000-like, `simplified`) and `c.regulator(inp, gnd, out)`
+  (7805-like, `simplified`, made of Repath's reference, op-amp and transistor), each with a record, a datasheet
+  rating, a bench card and an explanation that says off, fully on or part-way on. A regulator below its dropout is a
+  `dropout` problem; a gate joined to nothing is reported. The transistor and the MOSFET agree with ngspice to 2 mV.
+  Repath only: the native engine refuses them by name. Lesson 17 switches five LEDs from one pin with each.
 
 ## 0.1.0 (not yet on PyPI)
 

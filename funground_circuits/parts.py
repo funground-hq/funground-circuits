@@ -448,5 +448,154 @@ class Capacitor(Part):
         return {"volts": v, "amps": i, "watts": v * i}
 
 
+
+
+# --- active parts (FC-S-034, CIR-21): solved by Repath only ------------------------------------------------------------
+@dataclass
+class _RepathOnly(Part):
+    """A part only the Repath engine solves: the spike's native solver has no model for it, and says so."""
+    repath_only = True
+    nonlinear = True
+
+    def stamp(self, s, x, t):
+        raise ValueError(native_refusal(self))
+
+    def _measured(self, sol, key=""):
+        amps = sol.part_amps(self.name + key)
+        if amps is None:                               # only a Repath answer measures it
+            raise ValueError(native_refusal(self))
+        return amps
+
+
+def native_refusal(part):
+    """What the native engine says about a part it has no model for."""
+    return ("%s %r is solved by the repath engine only: the spike's native solver has no model for it (unset "
+            "FUNGROUND_CIRCUITS_ENGINE, or set it to repath)" % (part.kind, part.name))
+
+
+@dataclass
+class NPN(_RepathOnly):
+    """An NPN transistor (2N3904-like): a small current into the base lets a current up to ``beta`` times larger flow
+    from collector to emitter. Gummel-Poon's simplest case (Ebers-Moll with the Early effect), as Repath solves it."""
+    saturation: float = 6.734e-15                      # Is, amps
+    beta: float = 416.4                                # forward current gain (BF)
+    beta_reverse: float = 0.7371                       # reverse current gain (BR)
+    early_volts: float = 74.03                         # Early voltage (VAF)
+    kind = "npn"
+    terminals = ("collector", "base", "emitter")
+    fidelity = "typical"
+    assumptions = ("The Ebers-Moll model with the Early effect, from the 2N3904's published SPICE numbers: the "
+                   "collector current is set by the base-emitter voltage, about beta times the base current while "
+                   "the transistor is not saturated. No junction capacitance, no series resistances, no heating.")
+    rating: Rating = field(default_factory=lambda: Rating(max_current=0.2, max_power=0.625,
+                                                         source="2N3904 datasheet: 200 mA, 625 mW", label="datasheet"))
+    units = {"saturation": ("A", "saturation current Is"), "beta": ("", "forward current gain BF"),
+             "beta_reverse": ("", "reverse current gain BR"), "early_volts": ("V", "Early voltage VAF")}
+    sources = {k: ("typical", "the 2N3904's published SPICE model") for k in ("saturation", "beta", "beta_reverse",
+                                                                              "early_volts")}
+    unknowns = ("This transistor's own gain is not known: the gains of one type differ several times over.",
+                "It does not warm up: its gain and its voltages stay the same however much heat it makes.",
+                "How fast it switches is not known: the model has no junction capacitance.")
+
+    def params(self):
+        return {"saturation": self.saturation, "beta": self.beta, "beta_reverse": self.beta_reverse,
+                "early_volts": self.early_volts}
+
+    def repath_model(self):
+        return {"polarity": "npn", "is": self.saturation, "bf": self.beta, "br": self.beta_reverse,
+                "vaf": self.early_volts}
+
+    def dc_paths(self):
+        c, b, e = self.nodes
+        return [(c, e), (b, e)]
+
+    def report(self, sol):
+        """``volts``: collector to emitter; ``amps``: into the collector; ``base_amps``: into the base."""
+        c, b, e = self.nodes
+        vce, vbe = _voltage(sol, c, e), _voltage(sol, b, e)
+        ic, ib = self._measured(sol), self._measured(sol, ":b")
+        return {"volts": vce, "amps": ic, "base_amps": ib, "base_volts": vbe, "watts": vce * ic + vbe * ib}
+
+
+@dataclass
+class NMOS(_RepathOnly):
+    """An N-channel MOSFET (2N7000-like): a voltage on the gate, above its threshold, lets current flow from drain to
+    source. The gate takes no current. The square-law (Shichman-Hodges) model, as Repath solves it."""
+    threshold: float = 2.1                             # Vto, volts
+    gain: float = 0.2                                  # Kp, amps per volt squared (W = L = 1)
+    kind = "nmos"
+    terminals = ("drain", "gate", "source")
+    fidelity = "simplified"
+    assumptions = ("The square-law model: no current below the threshold, then (Kp / 2)(Vgs - Vth)^2 when fully "
+                   "on, and a resistance of about 1.7 ohms with 5 V on the gate. Its gate capacitance is Repath's "
+                   "default; no body diode, no heating.")
+    rating: Rating = field(default_factory=lambda: Rating(max_current=0.2, max_power=0.4,
+                                                         source="2N7000 datasheet: 200 mA, 400 mW", label="datasheet"))
+    units = {"threshold": ("V", "gate threshold voltage Vth"), "gain": ("A/V²", "transconductance Kp")}
+    sources = {"threshold": ("typical", "a 2N7000 (datasheet: 0.8 to 3 V)"),
+               "gain": ("typical", "fitted to a 2N7000's on-resistance with 5 V on the gate")}
+    model_values = (("on_ohms", 1.7, "ohms", 1.7), ("gate_volts", 5, "V", 5.0))
+    unknowns = ("This MOSFET's own threshold is not known: it differs from one MOSFET of a type to the next by volts.",
+                "It has no body diode: current pushed backwards from source to drain is not modelled.",
+                "It does not warm up: its resistance stays the same however much heat it makes.")
+
+    def params(self):
+        return {"threshold": self.threshold, "gain": self.gain}
+
+    def repath_model(self):
+        return {"channel": "n", "vto": self.threshold, "kp": self.gain, "lambda": 0.0, "w": 1.0, "l": 1.0}
+
+    def dc_paths(self):
+        d, g, s = self.nodes
+        return [(d, s)]                                # the gate is insulated: a gate joined to nothing floats
+
+    def report(self, sol):
+        """``volts``: drain to source; ``amps``: into the drain; ``gate_volts``: gate to source."""
+        d, g, s = self.nodes
+        vds = _voltage(sol, d, s)
+        i = self._measured(sol)
+        return {"volts": vds, "amps": i, "gate_volts": _voltage(sol, g, s), "watts": vds * i}
+
+
+@dataclass
+class Regulator(_RepathOnly):
+    """A linear voltage regulator (7805-like): holds ``out`` at ``volts`` above ``gnd`` while ``in`` is at least
+    ``dropout`` higher, by burning the difference as heat. Inside: a reference, an error amplifier and a pass NPN."""
+    volts: float = 5.0
+    dropout: float = 2.0                               # volts: how far above ``volts`` the input must be
+    quiescent: float = 0.005                           # amps: what it draws for itself, from in to gnd
+    kind = "regulator"
+    terminals = ("in", "gnd", "out")
+    fidelity = "simplified"
+    assumptions = ("Made of Repath's parts: a fixed reference, an error amplifier (gain 100000) and a pass NPN (gain "
+                   "100). Below the dropout the output follows the input down; no current limit, no thermal "
+                   "shutdown and no reverse protection.")
+    rating: Rating = field(default_factory=lambda: Rating(max_current=1.0, max_power=1.5,
+                                                         source="a 7805 in TO-220 without a heatsink"))
+    units = {"volts": ("V", "output voltage"), "dropout": ("V", "dropout voltage"),
+             "quiescent": ("A", "quiescent current")}
+    sources = {"volts": ("typical", "a 7805"), "dropout": ("datasheet", "7805 datasheet: 2 V typical at 1 A"),
+               "quiescent": ("datasheet", "7805 datasheet: 5 mA typical")}
+    model_values = (("amp_gain", 100000, "", 1e5), ("pass_gain", 100, "", 100.0))
+    unknowns = ("It does not limit its current or shut down when hot, as a real one does: the warnings say when it "
+                "would.",
+                "How well it holds its output when the load jumps quickly is not known: the model has no "
+                "capacitors inside.")
+
+    def params(self):
+        return {"volts": self.volts, "dropout": self.dropout, "quiescent": self.quiescent}
+
+    def dc_paths(self):
+        i, g, o = self.nodes
+        return [(i, g), (i, o), (o, g)]
+
+    def report(self, sol):
+        """``volts``: out to gnd; ``amps``: out of ``out``; ``in_amps``: into ``in``; ``watts``: the heat it makes."""
+        i, g, o = self.nodes
+        vin, vout = _voltage(sol, i, g), _voltage(sol, o, g)
+        iout, iin = self._measured(sol, ":out"), self._measured(sol, ":in")
+        return {"volts": vout, "amps": iout, "in_volts": vin, "in_amps": iin, "watts": vin * iin - vout * iout}
+
+
 KINDS = {cls.kind: cls for cls in (Resistor, Switch, Potentiometer, LightSensor, VoltageSource, Diode, LED,
-                                   Capacitor)}
+                                   Capacitor, NPN, NMOS, Regulator)}

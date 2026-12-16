@@ -26,6 +26,9 @@ before the values are the nets its ends join, in order.
 | `c.potentiometer(a, wiper, b, ohms=10000, turn=0.5, name=None)` | end a, wiper, end b | `turn`: 0 puts the wiper at b, 1 at a |
 | `c.light_sensor(a, b, lux=300.0, name=None)` | a, b | `lux`: the light on it |
 | `c.capacitor(a, b, farads, start_volts=0.0, name=None)` | a, b | `farads`; `start_volts` its charge at the start |
+| `c.npn(collector, base, emitter, name=None)` | collector, base, emitter | a 2N3904-like NPN transistor (`Q1`, ...); Repath only |
+| `c.nmos(drain, gate, source, threshold=2.1, name=None)` | drain, gate, source | a 2N7000-like N-channel MOSFET (`M1`, ...); Repath only |
+| `c.regulator(inp, gnd, out, volts=5.0, name=None)` | in, gnd, out | a 7805-like linear regulator (`U1`, ...); Repath only |
 | `c.add(part, *nets)` *(developer)* | | any `Part` object |
 
 ```python

@@ -55,6 +55,7 @@ Short of time, or want a goal? [The learner ladder](ladder/README.md) takes one 
 | 11 | [Measuring](11_measuring.md) | Current arrows, a voltmeter, the scope's cursor; measuring τ | 20 |
 | 12 | [Nano or Uno](12_nano_or_uno.md) | The same chip on a bigger board: what changes, and a wiring picture | 10 |
 | 13 | [Is my program right?](13_is_my_program_right.md) | Checks the simulator runs: which failed, and when | 15 |
+| 17 | [A pin is too weak](17_a_pin_is_too_weak.md) | A transistor or a MOSFET switches what a pin cannot; a regulator | 25 |
 
 ## Words you will meet
 
@@ -97,6 +98,13 @@ Each word is explained again in the lesson where it first comes up.
 | **conventional current** | Current drawn from plus to minus, as the bench's arrows show it. Electrons go the other way. |
 | **line_link** | The plain-text language that funground's board lessons use to talk to a board. |
 | **model** | The simplified description of a part that the solver uses. |
+| **transistor** (NPN) | A part with three legs, **collector**, **base** and **emitter**: a small current into the base lets a larger one flow from collector to emitter. |
+| **β** ("beta", gain) | How many times the base current a transistor lets through, when it is not fully on. About 400 for a 2N3904. |
+| **saturated** | A transistor switched fully on: almost no voltage across it, so the load sets the current. |
+| **MOSFET** | A transistor worked by a voltage: a voltage on its **gate**, above its **threshold**, lets current flow from **drain** to **source**. The gate takes no current. |
+| **low-side switch** | A switch between a load and GND, so the load stays joined to the supply. |
+| **regulator** | A part that makes a steady voltage, such as 5 V, from a higher one that may change. |
+| **dropout** | How far above its output a regulator's input must be, about 2 V for a 7805, for it to hold the output. |
 
 ## How true is it?
 

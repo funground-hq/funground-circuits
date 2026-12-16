@@ -110,6 +110,43 @@ V(plus) − V(minus) = volts, with `ohms` of internal resistance (0 by default: 
 or a closed switch is reported as a `short` and not solved: an ideal source would push an unlimited current. Give it
 some `ohms` (a 9 V battery is roughly 1 to 2 Ω) to see what a real short does.
 
+## NPN transistor · `typical` · Repath only
+
+`c.npn(collector, base, emitter)`. A small current into the base lets a current up to about β (beta) times larger
+flow from collector to emitter. The model is Ebers-Moll with the Early effect, Repath's `bjt`, with the 2N3904's
+published SPICE numbers: Is = 6.734 fA, BF (β) = 416.4, BR = 0.7371, VAF = 74.03 V. Its report adds `base_amps`
+and `base_volts` (base to emitter); `volts` is collector to emitter, `amps` into the collector, and `watts` counts
+both junctions. Rated 200 mA and 625 mW (2N3904 datasheet, so labelled `datasheet`). Not modelled: junction
+capacitance (how fast it switches), series resistances, heating, and the spread of β between transistors of one type
+(several times over, in life).
+
+`explain()` says which of three states it is in: **off** (no base current), **fully on** (*saturated*: less than
+0.3 V from collector to emitter, so the load sets the current) or **part-way on** (the current is β times the base
+current and the transistor drops the rest of the voltage, as heat).
+
+## N-channel MOSFET · `simplified` · Repath only
+
+`c.nmos(drain, gate, source, threshold=2.1)`. A voltage on the gate, above its **threshold**, lets current flow from
+drain to source; the gate takes no current. The square-law model (Repath's `mosfet`, level 1), fitted to a 2N7000:
+Vth = 2.1 V, Kp = 0.2 A/V² (W = L = 1), so about 1.7 Ω from drain to source with 5 V on the gate. Its report adds
+`gate_volts`. Rated 200 mA and 400 mW (2N7000 datasheet). Not modelled: the body diode (a real MOSFET conducts
+backwards from source to drain), heating, and the spread of the threshold (0.8 to 3 V on the datasheet). A gate joined
+to nothing is reported: a real one picks up charge and turns on or off by itself.
+
+## Regulator · `simplified` · Repath only
+
+`c.regulator(inp, gnd, out, volts=5.0)`. A 7805-like linear regulator: it holds `out` at `volts` above `gnd` while
+`inp` is at least its **dropout** (2 V, the 7805 datasheet's typical figure at 1 A) higher, and turns the difference
+into heat. Made of Repath's parts: a reference source, an error amplifier (an `op_amp`, gain 100 000, powered from
+`inp`), a 100 Ω base resistor and a pass NPN (β = 100), with a 5 mA quiescent draw (a `supply_current`) from `inp`
+to `gnd`. Its report: `volts` and `amps` at `out`, `in_volts` and `in_amps` at `inp`, `watts` the heat. Below its
+dropout the output follows the input down and a `dropout` problem says so. Rated 1 A and 1.5 W (a TO-220 without a
+heatsink, so labelled `typical`). Not modelled: the current limit and the thermal shutdown a real 7805 has, reverse
+protection, and how it answers a fast change of load.
+
+These three are solved by Repath only: with `FUNGROUND_CIRCUITS_ENGINE=native` a circuit that has one raises
+`ValueError` naming the part, rather than solving it wrong.
+
 ## Nano pin · `simplified`
 
 See [Nano_and_line_link.md](Nano_and_line_link.md): an output is 5 V or 0 V behind 25 Ω; an input leaks 100 MΩ; a

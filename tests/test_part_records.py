@@ -27,6 +27,9 @@ def everything():
     c.potentiometer("V+", "w", "GND")
     c.switch("b", "GND")
     c.diode("w", "GND")
+    c.npn("V+", "q", "GND")
+    c.nmos("V+", "g", "GND")
+    c.regulator("V+", "GND", "out")
     uno, nano = Uno(), Nano()
     for board in (uno, nano):
         pwm = board.pin("D9")

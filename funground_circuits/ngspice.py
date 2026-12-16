@@ -76,7 +76,17 @@ def netlist(circuit, analysis):
             lines.append("D%d %s %s %s" % (k, nm(p.nodes[0]), nm(p.nodes[1]), model))
         elif isinstance(p, P.Capacitor):
             lines.append("C%d %s %s %.12g IC=%.12g" % (k, nm(p.nodes[0]), nm(p.nodes[1]), p.farads, p.start_volts))
-        else:
+        elif isinstance(p, P.NPN):
+            model = "qm%d" % k
+            models[model] = (".model %s NPN(IS=%.12g BF=%.12g BR=%.12g VAF=%.12g)"
+                             % (model, p.saturation, p.beta, p.beta_reverse, p.early_volts))
+            lines.append("Q%d %s %s %s %s" % (k, *(nm(n) for n in p.nodes), model))
+        elif isinstance(p, P.NMOS):
+            model = "mm%d" % k
+            models[model] = ".model %s NMOS(LEVEL=1 VTO=%.12g KP=%.12g LAMBDA=0)" % (model, p.threshold, p.gain)
+            d, g, s = (nm(n) for n in p.nodes)
+            lines.append("M%d %s %s %s %s %s W=1 L=1" % (k, d, g, s, s, model))
+        else:                                          # a regulator is made of Repath's parts, with no SPICE twin
             raise ValueError("no SPICE form for %s" % p.kind)
     lines += list(models.values())
     lines += [".options gmin=1e-12", ".control", *analysis, ".endc", ".end"]

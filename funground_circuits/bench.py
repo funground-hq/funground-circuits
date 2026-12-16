@@ -45,7 +45,8 @@ TRACE_COLORS = ["#E4572E", "#2E86AB", "#76B041", "#F2A541", "#8E44AD", "#17BEBB"
 LED_COLORS = {"red": (235, 50, 40), "orange": (255, 140, 20), "yellow": (250, 215, 30), "green": (60, 200, 70),
               "blue": (50, 110, 255), "white": (245, 245, 255)}
 PROBLEM_COLORS = {"over_rating": (210, 40, 40), "short": (210, 40, 40), "no_ground": (210, 40, 40),
-                  "open": (225, 150, 20), "floating": (225, 150, 20), "reversed": (225, 150, 20)}
+                  "open": (225, 150, 20), "floating": (225, 150, 20), "reversed": (225, 150, 20),
+                  "dropout": (225, 150, 20)}
 
 
 class Bench:
@@ -405,6 +406,32 @@ class Bench:
             f.line(cx - 4, cy - 16, cx - 4, cy + 16)
             f.stroke_width(5)
             f.line(cx + 4, cy - 8, cx + 4, cy + 8)
+        elif isinstance(p, (P.NPN, P.NMOS)):
+            f.circle(cx, cy, 36)                       # base or gate in from the left; collector up, emitter down
+            f.line(cx - 22, cy, cx - 6, cy)
+            f.line(cx + 10, cy - 22, cx + 10, cy - 10)
+            f.line(cx + 10, cy + 10, cx + 10, cy + 22)
+            if isinstance(p, P.NPN):
+                f.stroke_width(3)
+                f.line(cx - 6, cy - 10, cx - 6, cy + 10)
+                f.stroke_width(2)
+                f.line(cx - 6, cy - 4, cx + 10, cy - 10)
+                f.line(cx - 6, cy + 4, cx + 10, cy + 10)
+                f.line(cx + 10, cy + 10, cx + 3, cy + 10)   # the emitter's arrow, pointing out
+                f.line(cx + 10, cy + 10, cx + 6, cy + 4)
+            else:
+                f.line(cx - 6, cy - 10, cx - 6, cy + 10)    # the gate, apart from the channel: it takes no current
+                f.line(cx - 1, cy - 12, cx - 1, cy + 12)
+                f.line(cx - 1, cy - 10, cx + 10, cy - 10)
+                f.line(cx - 1, cy + 10, cx + 10, cy + 10)
+        elif isinstance(p, P.Regulator):
+            f.rect(cx - 20, cy - 12, 40, 24, 3)
+            f.no_stroke()
+            f.fill(*INK)
+            f.text_size(10)
+            f.text_align("center", "center")
+            f.text("%g V" % p.volts, cx, cy)
+            f.text_align("left", "baseline")
         elif isinstance(p, Pin):
             f.rect(cx - 16, cy - 16, 32, 32, 4)
             f.no_stroke()
@@ -562,7 +589,8 @@ def _kind_label(p, board="Nano"):
         return "on the board"
     if isinstance(p, P.Switch) and p.momentary:
         return "push button"
-    return {"led": "LED", "light_sensor": "light sensor (LDR)"}.get(p.kind, p.kind.replace("_", " "))
+    return {"led": "LED", "light_sensor": "light sensor (LDR)", "npn": "NPN transistor",
+            "nmos": "N-channel MOSFET"}.get(p.kind, p.kind.replace("_", " "))
 
 
 def _value_label(p):
@@ -578,4 +606,10 @@ def _value_label(p):
         return _si(p.volts, "V")
     if isinstance(p, P.Switch):
         return "closed" if p.closed else "open"
+    if isinstance(p, P.NPN):
+        return "NPN 2N3904"
+    if isinstance(p, P.NMOS):
+        return "MOSFET 2N7000"
+    if isinstance(p, P.Regulator):
+        return "%s regulator" % _si(p.volts, "V")
     return ""

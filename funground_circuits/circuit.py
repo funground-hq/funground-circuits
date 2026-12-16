@@ -85,6 +85,18 @@ class Circuit:
     def capacitor(self, a, b, farads, start_volts=0.0, name=None):
         return self.add(P.Capacitor(name or self._auto("C"), farads=farads, start_volts=start_volts), a, b)
 
+    def npn(self, collector, base, emitter, name=None):
+        """An NPN transistor (2N3904-like): a small base current switches a larger one from collector to emitter."""
+        return self.add(P.NPN(name or self._auto("Q")), collector, base, emitter)
+
+    def nmos(self, drain, gate, source, threshold=2.1, name=None):
+        """An N-channel MOSFET (2N7000-like): a gate voltage above ``threshold`` switches drain to source."""
+        return self.add(P.NMOS(name or self._auto("M"), threshold=threshold), drain, gate, source)
+
+    def regulator(self, inp, gnd, out, volts=5.0, name=None):
+        """A linear regulator (7805-like): holds ``out`` at ``volts`` above ``gnd`` while ``inp`` is high enough."""
+        return self.add(P.Regulator(name or self._auto("U"), volts=volts), inp, gnd, out)
+
     def records(self, board=False):
         """Every part's record (``Part.record``); the board's own parts too with ``board=True``."""
         return [p.record() for p in self.parts if board or not getattr(p, "board_part", False)]
@@ -416,6 +428,9 @@ class Circuit:
         return st
 
 
+DROPOUT_SAG = 0.05     # volts: a regulator whose output is this far below its own is said to have dropped out
+
+
 class Problem:
     """Something worth telling the learner, with the kind kept separate from the words."""
 
@@ -438,6 +453,28 @@ def _si(value, unit):
         if a >= factor * 0.9995:
             return "%.3g %s%s" % (value / factor, prefix, unit)
     return "%.3g f%s" % (value / 1e-15, unit)
+
+
+def _explain_switch(p, r):
+    """A transistor or a MOSFET in words: off, fully on (a closed switch), or in between."""
+    on = abs(r["amps"]) >= 1e-6
+    if isinstance(p, P.NPN):
+        held = "%s into its base (%s across base and emitter)" % (_si(r["base_amps"], "A"), _si(r["base_volts"], "V"))
+        if not on:
+            return "%s is off: with %s, nothing flows from collector to emitter." % (p.name, held)
+        if r["volts"] < 0.3:
+            return ("%s is switched fully on (saturated) by %s: %s flows from collector to emitter with only %s "
+                    "across it, so the load, not the transistor, sets the current." % (p.name, held,
+                                                                                       _si(r["amps"], "A"),
+                                                                                       _si(r["volts"], "V")))
+        return ("%s is part-way on: %s lets %s flow from collector to emitter, %d times the base current, with %s "
+                "across it." % (p.name, held, _si(r["amps"], "A"), round(r["amps"] / r["base_amps"]),
+                                _si(r["volts"], "V")))
+    gate = "%s on its gate (its threshold is %s)" % (_si(r["gate_volts"], "V"), _si(p.threshold, "V"))
+    if not on:
+        return "%s is off: with %s, nothing flows from drain to source." % (p.name, gate)
+    return ("%s is on with %s: %s flows from drain to source with %s across it, as if it were %s."
+            % (p.name, gate, _si(r["amps"], "A"), _si(r["volts"], "V"), _si(r["volts"] / r["amps"], "Ω")))
 
 
 class Result:
@@ -479,6 +516,12 @@ class Result:
         for n, touching in ends.items():
             if len(touching) == 1 and n not in GROUND_NAMES and not getattr(touching[0][0], "board_part", False):
                 p, t = touching[0]
+                if isinstance(p, P.NMOS) and t == "gate":
+                    found.append(Problem("open", p.name, "The gate of %s (net %s) is joined to nothing, so nothing "
+                                         "sets its voltage: a real MOSFET left like this turns on or off by itself, "
+                                         "from whatever charge it picks up. Join the gate to a pin, with a resistor "
+                                         "from it to GND." % (p.name, n)))
+                    continue
                 found.append(Problem("open", p.name, "The %s end of %s (net %s) is not joined to anything, so no "
                                      "current can flow through %s (an open circuit)." % (t, p.name, n, p.name)))
         floating = set(self.circuit.floating_nets())
@@ -514,6 +557,11 @@ class Result:
                                      "so only %s flows. %s conducts only from anode (+) to cathode (-)."
                                      % (p.name, _si(-r["volts"], "V"), _si(abs(r["amps"]), "A"),
                                         "An LED" if p.kind == "led" else "A diode")))
+            if isinstance(p, P.Regulator) and r["in_volts"] > 0 and p.volts - r["volts"] > DROPOUT_SAG:
+                found.append(Problem("dropout", p.name, "%s gives only %s, not %s: its input is %s, less than %s "
+                                     "above its output (its dropout), so it cannot hold the output up. Give it a "
+                                     "higher input." % (p.name, _si(r["volts"], "V"), _si(p.volts, "V"),
+                                                        _si(r["in_volts"], "V"), _si(p.dropout, "V"))))
         return found
 
     def explain(self, name):
@@ -536,6 +584,12 @@ class Result:
                                                                             _si(r["wiper_volts"], "V")))
         elif isinstance(p, P.Switch):
             text = "%s is %s: %s flows through it." % (name, "closed" if p.closed else "open", _si(r["amps"], "A"))
+        elif isinstance(p, (P.NPN, P.NMOS)):
+            text = _explain_switch(p, r)
+        elif isinstance(p, P.Regulator):
+            text = ("%s takes %s at %s and gives %s at %s; the difference, %s, becomes heat in it."
+                    % (name, _si(r["in_amps"], "A"), _si(r["in_volts"], "V"), _si(r["amps"], "A"),
+                       _si(r["volts"], "V"), _si(r["watts"], "W")))
         else:
             text = "%s: %s across, %s through." % (name, _si(r["volts"], "V"), _si(r["amps"], "A"))
         notes = [str(q) for q in self.problems if q.part == name]

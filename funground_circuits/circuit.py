@@ -219,8 +219,10 @@ class Circuit:
             return Result(self, None, problems)
         caps = [p for p in self.parts if hasattr(p, "accept")]
         if not caps:                                   # nothing remembers the past: one steady state is the answer
-            self.time += seconds
+            self.time += max(0.0, seconds)
             return self.solve()
+        if seconds <= 0:                               # no time passes: the answer for now, and nothing remembered
+            return self.now()
         st = self._start_or_continue(caps)
         end = self.time + seconds
         cache = {}                                     # nothing is rewired during one run: reuse the fixed equations
@@ -239,7 +241,7 @@ class Circuit:
                 sol = solve(self.parts, h, self._x, self.time + h, self._junctions, cache=cache, method=method)
                 volts = [_cap_volts(sol, c) for c in caps]
                 ratio = _error_ratio(st["history"], self.time + h, volts) if method == "trap" and not fixed else None
-                if ratio is not None and ratio > 1.0 and h > MIN_STEP:
+                if ratio is not None and ratio > 1.0 and h > MIN_STEP * 1.001:   # at the floor, accept what it gives
                     st["h"] = max(MIN_STEP, h * max(SHRINK, 0.9 * ratio ** (-1 / 3)))   # too big: try again smaller
                     continue
                 self.time += h

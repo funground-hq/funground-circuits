@@ -278,3 +278,23 @@ def test_a_given_step_is_kept():
     c = _rc(1000, 1e-6)
     c.run(1e-3, step=1e-4)
     assert c._stepping["steps"] == 10
+
+
+def test_a_run_of_no_time_changes_nothing():
+    c = _rc(1000, 1e-6)
+    c.run(1e-3)
+    v = c["C1"].volts
+    assert c.run(0, step=1e-4).v("v") == pytest.approx(v, abs=1e-5)   # now(): a 1 ns step moves it by µV
+    assert c.run(-1.0).v("v") == pytest.approx(v, abs=1e-5)
+    c.run(1e-3)                                           # and the next run still works
+    assert c["C1"].volts > v
+
+
+def test_a_far_too_fast_rc_does_not_hang():
+    c = circuits.Circuit()                                # tau = 0.1 ps: every step is far longer than it
+    c.battery("a", "GND", 5)
+    c.resistor("a", "v", 1)
+    c.capacitor("v", "GND", 0.1e-12)
+    for _ in range(3):
+        c.run(1e-9)
+    assert c["C1"].volts == pytest.approx(5, abs=0.01)

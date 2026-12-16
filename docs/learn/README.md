@@ -37,6 +37,9 @@ a card to read what that part is doing and why. Press **Space** to pause the cir
 
 Take them in order. Each one adds one idea.
 
+Short of time, or want a goal? [The learner ladder](ladder/README.md) takes one night light through 30 minutes,
+3 hours and 3 days, each ending with something you can show.
+
 | # | Lesson | The new idea | Minutes |
 |---|---|---|---|
 | 1 | [Your first circuit](01_your_first_circuit.md) | Voltage, current, resistance and Ohm's law | 15 |

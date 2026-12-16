@@ -57,7 +57,8 @@ class Pin(P.Part):
     terminals = ("pin",)
     fidelity = "simplified"
     assumptions = ("A Nano pin: an output is 5 V or 0 V behind 25 ohms; an input leaks 1e8 ohms to GND; a pull-up is "
-                   "35 kilohms to 5 V. Typical datasheet values, not this chip's.")
+                   "35 kilohms to 5 V; an analogue input reads volts x 1024 / 5, rounded down, as a perfect converter "
+                   "with no noise. Typical datasheet values, not this chip's.")
     board_part = True
     rating: P.Rating = field(default_factory=lambda: P.Rating(
         max_current=PIN_MODEL["pin_max_amps"], absolute_current=PIN_MODEL["pin_absolute_amps"],
@@ -252,6 +253,11 @@ class Nano:
         """Move the circuit's own time on (capacitors charge); the sketch's frame rate never sets the step."""
         if seconds > 0:
             self.result = self.circuit.run(seconds, self.step)
+
+    def now(self):
+        """Solve for this moment, without moving time, and return the Result (also kept as ``nano.result``)."""
+        self._solve()
+        return self.result
 
     def _solve(self):
         """Solve for this moment. Capacitors keep their charge: a 1 ns step holds each one at its voltage."""

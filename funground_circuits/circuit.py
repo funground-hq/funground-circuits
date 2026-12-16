@@ -5,6 +5,8 @@ be saved as a plain dictionary (JSON) and loaded again, and solved by any backen
 """
 from __future__ import annotations
 
+import math
+
 from . import engines
 from . import parts as P
 from .instruments import flow, rating_known, unknown_rating_note
@@ -85,6 +87,43 @@ class Circuit:
     def capacitor(self, a, b, farads, start_volts=0.0, name=None):
         return self.add(P.Capacitor(name or self._auto("C"), farads=farads, start_volts=start_volts), a, b)
 
+    def npn(self, collector, base, emitter, name=None):
+        """An NPN transistor (2N3904-like): a small base current switches a larger one from collector to emitter."""
+        return self.add(P.NPN(name or self._auto("Q")), collector, base, emitter)
+
+    def nmos(self, drain, gate, source, threshold=2.1, name=None):
+        """An N-channel MOSFET (2N7000-like): a gate voltage above ``threshold`` switches drain to source."""
+        return self.add(P.NMOS(name or self._auto("M"), threshold=threshold), drain, gate, source)
+
+    def regulator(self, inp, gnd, out, volts=5.0, name=None):
+        """A linear regulator (7805-like): holds ``out`` at ``volts`` above ``gnd`` while ``inp`` is high enough."""
+        return self.add(P.Regulator(name or self._auto("U"), volts=volts), inp, gnd, out)
+
+    def piezo(self, a, b, farads=20e-9, name=None):
+        """A passive piezo buzzer (a 27 mm disc): play it with ``board.tone(pin, hertz)``."""
+        return self.add(P.Piezo(name or self._auto("PZ"), farads=farads), a, b)
+
+    def servo(self, plus, gnd, signal, load="moving", name=None):
+        """A hobby servo (SG90-like) as a load: ``load`` is "idle", "moving" or "stalled". Turn it with
+        ``board.servo_write(pin, degrees)``."""
+        return self.add(P.Servo(name or self._auto("SERVO"), load=load), plus, gnd, signal)
+
+    def tmp36(self, vs, out, gnd, celsius=25.0, name=None):
+        """A TMP36 temperature sensor: ``out`` is 0.5 V plus 10 mV per degree Celsius."""
+        return self.add(P.TMP36(name or self._auto("TEMP"), celsius=celsius), vs, out, gnd)
+
+    def ultrasonic(self, vcc, trig, echo, gnd, distance_cm=100.0, name=None):
+        """An HC-SR04 ultrasonic distance sensor; time its echo with ``board.pulse_in(echo)``."""
+        return self.add(P.Ultrasonic(name or self._auto("US"), distance_cm=distance_cm), vcc, trig, echo, gnd)
+
+    def records(self, board=False):
+        """Every part's record (``Part.record``); the board's own parts too with ``board=True``."""
+        return [p.record() for p in self.parts if board or not getattr(p, "board_part", False)]
+
+    def card(self, board=False):
+        """The parts' records as text, for printing: each value, where it came from, and what is not known."""
+        return "\n\n".join(str(r) for r in self.records(board))
+
     def __getitem__(self, name):
         for p in self.parts:
             if p.name == name:
@@ -123,10 +162,12 @@ class Circuit:
             part = kind(d["name"], **d.get("params", {}))
             c.add(part, *(d["nodes"][t] for t in kind.terminals))
         if "board" in data:
-            from .board import Nano                    # here, not at the top: board imports this module
-            if data["board"].get("type") != "nano":
-                raise ValueError("unknown board %r" % data["board"].get("type"))
-            Nano.from_dict(c, data["board"])
+            from .board import BOARDS                  # here, not at the top: board imports this module
+            board = BOARDS.get(data["board"].get("type"))
+            if board is None:
+                raise ValueError("unknown board %r: known boards are %s" % (data["board"].get("type"),
+                                                                            ", ".join(sorted(BOARDS))))
+            board.from_dict(c, data["board"])
         return c
 
     # --- solving --------------------------------------------------------------------------------------------------
@@ -393,7 +434,8 @@ class Circuit:
 
     def _signature(self):
         """Everything a learner or a sketch can change: when it differs from the last run's, a step starts afresh."""
-        return (self.revision, tuple((p.name, p.nodes, repr(sorted(p.params().items()))) for p in self.parts))
+        return (self.revision, tuple((p.name, p.nodes, repr(sorted(p.params().items())), p.state())
+                                     for p in self.parts))
 
     def _start_or_continue(self, caps):
         """The stepping state, kept between runs while nothing changes; started afresh when anything has changed."""
@@ -404,6 +446,9 @@ class Circuit:
             for c in caps:
                 c.amps = 0.0                           # the old current is not the new one: backward Euler first
         return st
+
+
+DROPOUT_SAG = 0.05     # volts: a regulator whose output is this far below its own is said to have dropped out
 
 
 class Problem:
@@ -428,6 +473,64 @@ def _si(value, unit):
         if a >= factor * 0.9995:
             return "%.3g %s%s" % (value / factor, prefix, unit)
     return "%.3g f%s" % (value / 1e-15, unit)
+
+
+def _driver(circuit, net):
+    """The board's pin on ``net``, or None."""
+    return next((q for q in circuit.parts if q.kind == "pin" and q.nodes[0] == net), None)
+
+
+NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
+
+
+def note_name(hertz):
+    """The nearest note to ``hertz`` (A4 is 440 Hz), as "A4"."""
+    midi = round(69 + 12 * math.log2(hertz / 440.0))
+    return "%s%d" % (NOTE_NAMES[midi % 12], midi // 12 - 1)
+
+
+def _explain_piezo(p, circuit, peak):
+    nets = set(p.nodes)                        # its own nets, and those one resistor away (a series resistor)
+    nets |= {n for q in circuit.parts if isinstance(q, P.Resistor) and nets & set(q.nodes) for n in q.nodes}
+    pins = [q for q in (_driver(circuit, n) for n in sorted(nets)) if q is not None and q.duty is not None]
+    if not pins:
+        return ("%s is still: nothing switches it, so it is silent. Play it with tone(pin, hertz) on the pin it is "
+                "joined to." % p.name)
+    q = pins[0]
+    return ("%s is driven by %s at %s, so it sounds near %s; each edge charges or empties its %s, a spike of up "
+            "to %s." % (p.name, q.name, _si(q.hertz, "Hz"), note_name(q.hertz), _si(p.farads, "F"),
+                        _si(peak, "A")))
+
+
+def _explain_servo(p, r, circuit):
+    q = _driver(circuit, p.nodes[2])
+    angle = P.servo_angle(q)
+    told = ("%s's pulses tell it to turn to %d degrees" % (q.name, round(angle)) if angle is not None else
+            "nothing sends it servo pulses, so it holds where it is")
+    return ("%s is %s: %s. It draws %s from its %s supply." % (p.name, p.load, told, _si(r["amps"], "A"),
+                                                              _si(r["volts"], "V")))
+
+
+def _explain_switch(p, r):
+    """A transistor or a MOSFET in words: off, fully on (a closed switch), or in between."""
+    on = abs(r["amps"]) >= 1e-6
+    if isinstance(p, P.NPN):
+        held = "%s into its base (%s across base and emitter)" % (_si(r["base_amps"], "A"), _si(r["base_volts"], "V"))
+        if not on:
+            return "%s is off: with %s, nothing flows from collector to emitter." % (p.name, held)
+        if r["volts"] < 0.3:
+            return ("%s is switched fully on (saturated) by %s: %s flows from collector to emitter with only %s "
+                    "across it, so the load, not the transistor, sets the current." % (p.name, held,
+                                                                                       _si(r["amps"], "A"),
+                                                                                       _si(r["volts"], "V")))
+        return ("%s is part-way on: %s lets %s flow from collector to emitter, %d times the base current, with %s "
+                "across it." % (p.name, held, _si(r["amps"], "A"), round(r["amps"] / r["base_amps"]),
+                                _si(r["volts"], "V")))
+    gate = "%s on its gate (its threshold is %s)" % (_si(r["gate_volts"], "V"), _si(p.threshold, "V"))
+    if not on:
+        return "%s is off: with %s, nothing flows from drain to source." % (p.name, gate)
+    return ("%s is on with %s: %s flows from drain to source with %s across it, as if it were %s."
+            % (p.name, gate, _si(r["amps"], "A"), _si(r["volts"], "V"), _si(r["volts"] / r["amps"], "Ω")))
 
 
 class Result:
@@ -469,6 +572,12 @@ class Result:
         for n, touching in ends.items():
             if len(touching) == 1 and n not in GROUND_NAMES and not getattr(touching[0][0], "board_part", False):
                 p, t = touching[0]
+                if isinstance(p, P.NMOS) and t == "gate":
+                    found.append(Problem("open", p.name, "The gate of %s (net %s) is joined to nothing, so nothing "
+                                         "sets its voltage: a real MOSFET left like this turns on or off by itself, "
+                                         "from whatever charge it picks up. Join the gate to a pin, with a resistor "
+                                         "from it to GND." % (p.name, n)))
+                    continue
                 found.append(Problem("open", p.name, "The %s end of %s (net %s) is not joined to anything, so no "
                                      "current can flow through %s (an open circuit)." % (t, p.name, n, p.name)))
         floating = set(self.circuit.floating_nets())
@@ -504,6 +613,19 @@ class Result:
                                      "so only %s flows. %s conducts only from anode (+) to cathode (-)."
                                      % (p.name, _si(-r["volts"], "V"), _si(abs(r["amps"]), "A"),
                                         "An LED" if p.kind == "led" else "A diode")))
+            if isinstance(p, P.TMP36) and not P.TMP36_RANGE[0] <= r["supply_volts"] <= P.TMP36_RANGE[1]:
+                low = r["supply_volts"] < P.TMP36_RANGE[0]
+                found.append(Problem("unpowered" if low else "over_rating", p.name, "%s has %s on its supply; it "
+                                     "works from %s to %s (its datasheet). %s" % (
+                                         p.name, _si(r["supply_volts"], "V"), _si(P.TMP36_RANGE[0], "V"),
+                                         _si(P.TMP36_RANGE[1], "V"),
+                                         "A real one would give no useful reading: this model's reading is not "
+                                         "what it would give." if low else "A real one would likely be damaged.")))
+            if isinstance(p, P.Regulator) and r["in_volts"] > 0 and p.volts - r["volts"] > DROPOUT_SAG:
+                found.append(Problem("dropout", p.name, "%s gives only %s, not %s: its input is %s, less than %s "
+                                     "above its output (its dropout), so it cannot hold the output up. Give it a "
+                                     "higher input." % (p.name, _si(r["volts"], "V"), _si(p.volts, "V"),
+                                                        _si(r["in_volts"], "V"), _si(p.dropout, "V"))))
         return found
 
     def explain(self, name):
@@ -526,6 +648,26 @@ class Result:
                                                                             _si(r["wiper_volts"], "V")))
         elif isinstance(p, P.Switch):
             text = "%s is %s: %s flows through it." % (name, "closed" if p.closed else "open", _si(r["amps"], "A"))
+        elif isinstance(p, (P.NPN, P.NMOS)):
+            text = _explain_switch(p, r)
+        elif isinstance(p, P.Piezo):
+            text = _explain_piezo(p, self.circuit, P.peak_amps(p, self.solution))
+        elif isinstance(p, P.Servo):
+            text = _explain_servo(p, r, self.circuit)
+        elif isinstance(p, P.TMP36):
+            text = ("%s is at %g °C, so its output is %s (0.5 V and 10 mV a degree); it draws %s from its %s supply."
+                    % (name, p.celsius, _si(r["volts"], "V"), _si(r["amps"], "A"), _si(r["supply_volts"], "V")))
+        elif isinstance(p, P.Ultrasonic):
+            seen = ("sees something %g cm away" % p.distance_cm if p.distance_cm is not None and
+                    P.ULTRASONIC["range_cm"][0] <= p.distance_cm <= P.ULTRASONIC["range_cm"][1] else
+                    "sees nothing in its range of 2 to 400 cm")
+            text = ("%s %s, so after a trig pulse its echo stays HIGH for %s (58 µs a centimetre: there and back at "
+                    "343 m/s). It draws %s from its %s supply." % (name, seen, _si(p.echo_seconds(), "s"),
+                                                                   _si(r["amps"], "A"), _si(r["volts"], "V")))
+        elif isinstance(p, P.Regulator):
+            text = ("%s takes %s at %s and gives %s at %s; the difference, %s, becomes heat in it."
+                    % (name, _si(r["in_amps"], "A"), _si(r["in_volts"], "V"), _si(r["amps"], "A"),
+                       _si(r["volts"], "V"), _si(r["watts"], "W")))
         else:
             text = "%s: %s across, %s through." % (name, _si(r["volts"], "V"), _si(r["amps"], "A"))
         notes = [str(q) for q in self.problems if q.part == name]

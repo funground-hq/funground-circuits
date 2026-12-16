@@ -20,6 +20,32 @@ def test_first_circuit_prints_explanations(capsys):
     assert "14.4 mA" in out and "rated" in out
 
 
+def test_transistor_switches_print_what_each_does_to_the_pin(capsys):
+    if os.environ.get("FUNGROUND_CIRCUITS_ENGINE") == "native":
+        pytest.skip("transistors are solved by the repath engine only")
+    runpy.run_path(str(EXAMPLES / "18_transistor_switches.py"))
+    out = capsys.readouterr().out
+    assert "pin D9 gives 54.45 mA" in out and "more than the 20 mA" in out
+    assert "pin D9 gives 4.11 mA" in out and "fully on (saturated)" in out
+    assert "pin D9 gives 0.50 mA" in out and "part-way on" in out and "becomes heat" in out
+
+
+def test_project_parts_example_reads_points_and_warns(capsys):
+    if os.environ.get("FUNGROUND_CIRCUITS_ENGINE") == "native":
+        pytest.skip("the servo and the TMP36 are solved by the repath engine only")
+    runpy.run_path(str(EXAMPLES / "19_project_parts.py"))
+    out = capsys.readouterr().out
+    assert "A0 reads 153" in out and "near A5" in out and "500 mA" in out
+
+
+def test_distance_example_measures_and_shows_the_mistakes(capsys):
+    if os.environ.get("FUNGROUND_CIRCUITS_ENGINE") == "native":
+        pytest.skip("the HC-SR04 is solved by the repath engine only")
+    runpy.run_path(str(EXAMPLES / "20_distance.py"))
+    out = capsys.readouterr().out
+    assert "the sketch says 42.2 cm" in out and "lasts 38000 µs" in out and "pulse_in gives 0" in out
+
+
 @pytest.mark.parametrize("path", BENCH, ids=lambda p: p.name)
 def test_bench_examples_draw(path):
     funground = pytest.importorskip("funground")

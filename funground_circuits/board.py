@@ -1,4 +1,8 @@
-"""A simulated Arduino Nano whose pins are parts of the circuit, and that talks line_link like a real one.
+"""A simulated Arduino Nano or Uno whose pins are parts of the circuit, and that talks line_link like a real one.
+
+Both boards carry the same chip, the ATmega328P, so their pins behave alike. What differs is the board around it:
+the Uno (``Uno``) has A0 to A5 only, R3 headers laid out as in ``UNO_HEADERS``, and an L light driven through a
+buffer rather than straight from pin 13 (FC-S-021).
 
 A pin is not a True/False variable here. It is an electrical boundary:
 
@@ -44,6 +48,7 @@ PWM_HERTZ = {3: 16e6 / 64 / 510, 5: 16e6 / 64 / 256, 6: 16e6 / 64 / 256, 9: 16e6
 
 DIGITAL = ["D%d" % n for n in range(2, 14)]
 ANALOG = ["A%d" % n for n in range(8)]
+UNO_ANALOG = ["A%d" % n for n in range(6)]
 
 
 @dataclass
@@ -56,13 +61,23 @@ class Pin(P.Part):
     kind = "pin"
     terminals = ("pin",)
     fidelity = "simplified"
-    assumptions = ("A Nano pin: an output is 5 V or 0 V behind 25 ohms; an input leaks 1e8 ohms to GND; a pull-up is "
+    assumptions = ("An ATmega328P pin (Nano or Uno): an output is 5 V or 0 V behind 25 ohms; an input leaks 1e8 ohms to GND; a pull-up is "
                    "35 kilohms to 5 V; an analogue input reads volts x 1024 / 5, rounded down, as a perfect converter "
                    "with no noise. Typical datasheet values, not this chip's.")
     board_part = True
     rating: P.Rating = field(default_factory=lambda: P.Rating(
         max_current=PIN_MODEL["pin_max_amps"], absolute_current=PIN_MODEL["pin_absolute_amps"],
-        source="the ATmega328P datasheet"))
+        source="the ATmega328P datasheet", label="datasheet"))
+    units = {"mode": ("", "mode"), "level": ("", "level, HIGH or LOW"), "duty": ("", "share of each period HIGH"),
+             "hertz": ("Hz", "PWM frequency")}
+    sources = {"hertz": ("datasheet", "Arduino's PWM on pins 3, 9, 10 and 11: 16 MHz / 64 / 510")}
+    model_values = (("supply_volts", 5, "V", PIN_MODEL["supply_volts"]), ("low_volts", 0, "V", 0.0),
+                    ("output_ohms", 25, "Ω", PIN_MODEL["output_ohms"]),
+                    ("pullup_ohms", 35, "kΩ", PIN_MODEL["pullup_ohms"]),
+                    ("adc_steps", 1024, "", 2 ** PIN_MODEL["adc_bits"]),
+                    ("adc_reference", 5, "V", PIN_MODEL["supply_volts"]))
+    unknowns = ("This chip's own values are not known: the model uses the datasheet's typical ones.",
+                "Noise on an analogue reading is not modelled, so a reading never wobbles.")
 
     def __post_init__(self):
         self.forced = None        # while switching: whether it is HIGH for the solve at hand (set by the Circuit)
@@ -134,30 +149,64 @@ class Supply(P.VoltageSource):
     fidelity = "simplified"
     assumptions = ("The Nano's 5V pin (from USB, behind a 500 mA fuse) and 3V3 pin (about 50 mA) as steady sources "
                    "behind a fraction of an ohm; the fuse does not trip here, it is reported.")
+    model_values = (("fuse_amps", 500, "mA", 0.5), ("regulator_amps", 50, "mA", 0.05))
+    unknowns = ("How much current the computer's USB port itself can give is not known.",)
+
+
+class Buffer(Pin):
+    """The Uno's L-light driver: one half of an LMV358 op-amp that follows pin 13's voltage (a voltage follower).
+
+    It is a source behind a few ohms, on its own net; it draws nothing from pin 13, so whatever pin 13 does, the L
+    light does not load it. The board sets ``drive_volts`` from pin 13 before each solve, and copies pin 13's PWM."""
+    kind = "buffer"
+    drive_volts: float = 0.0
+    assumptions = ("The Uno R3's L light is driven by an LMV358 op-amp wired as a voltage follower of pin 13, through "
+                   "1 kilohm: it follows pin 13's voltage, behind 25 ohms (assumed), and draws nothing from the pin.")
+    units = dict(Pin.units, drive_volts=("V", "voltage it follows"))
+    model_values = (("follows_pin", 13, "", 13), ("series_ohms", 1, "kΩ", 1000.0),
+                    ("output_ohms", 25, "Ω", PIN_MODEL["output_ohms"]))
+    unknowns = ("The op-amp's own output resistance is assumed, not known.",)
+
+    def _thevenin(self, forced=None):
+        if self.duty is not None:
+            return super()._thevenin(forced)
+        return self.drive_volts, PIN_MODEL["output_ohms"]
 
 
 class Nano:
     """A simulated Arduino Nano wired into ``circuit``. Nets named D2..D13, A0..A7, 5V, 3V3 and GND are its pins."""
 
+    TYPE = "nano"
+    TITLE = "Nano"
+    ANALOG_PINS = ANALOG
+
     def __init__(self, circuit: Circuit | None = None, onboard_led=True, step=None):
-        self.circuit = circuit or Circuit("nano")
+        self.circuit = circuit or Circuit(self.TYPE)
         self.step = step
         self._last_read = {}
+        self._rose, self._pulses = {}, {}              # HIGH pulses written on each net: when it rose, how long it was
         c = self.circuit
         c.add(Supply("5V supply", volts=5.0, ohms=0.05,
                      rating=P.Rating(max_current=0.5, source="the USB supply's 500 mA fuse")), "5V", "GND")
         c.add(Supply("3V3 supply", volts=3.3, ohms=0.2,
                      rating=P.Rating(max_current=0.05, source="a Nano's 3.3 V output, about 50 mA")), "3V3", "GND")
         self._solved_revision = -1
-        if onboard_led:                                        # the "L" light: D13, through 1 kilohm (assumed)
-            c.add(P.Resistor("L resistor", ohms=1000.0), "D13", "L")
-            c.add(P.LED("L", color="orange"), "L", "GND")
-            c["L resistor"].board_part = c["L"].board_part = True
+        if onboard_led:
+            self._add_onboard_led(c)
         self.onboard_led = onboard_led
         c.board = self
         self.sync()
         self._result = None
         self._solve()
+
+    def _add_onboard_led(self, c):
+        """The "L" light: on a Nano, straight from D13 through 1 kilohm (assumed)."""
+        c.add(P.Resistor("L resistor", ohms=1000.0), "D13", "L")
+        c.add(P.LED("L", color="orange"), "L", "GND")
+        c["L resistor"].board_part = c["L"].board_part = True
+
+    def _pins(self):
+        return [p for p in self.circuit.parts if isinstance(p, Pin) and p.kind == "pin"]
 
     @property
     def result(self):
@@ -172,8 +221,8 @@ class Nano:
         self._solved_revision = self.circuit.revision
 
     def to_dict(self):
-        pins = {p.nodes[0]: p.params() for p in self.circuit.parts if isinstance(p, Pin)}
-        return {"type": "nano", "onboard_led": self.onboard_led, "pins": pins}
+        pins = {p.nodes[0]: p.params() for p in self._pins()}
+        return {"type": self.TYPE, "onboard_led": self.onboard_led, "pins": pins}
 
     @classmethod
     def from_dict(cls, circuit, data):
@@ -187,13 +236,13 @@ class Nano:
 
     def sync(self):
         """Give every pin net the circuit uses a pin part (call after wiring something to a new pin)."""
-        have = {p.nodes[0] for p in self.circuit.parts if isinstance(p, Pin)}
+        have = {p.nodes[0] for p in self._pins()}
         for net in self.circuit.nets:
-            if (net in DIGITAL or net in ANALOG) and net not in have:
+            if (net in DIGITAL or net in self.ANALOG_PINS) and net not in have:
                 self.circuit.add(Pin("pin " + net, mode="input"), net)
 
     def pin(self, name) -> Pin:
-        name = _pin_name(name)
+        name = self._check(name)
         self.sync()
         try:
             return self.circuit["pin " + name]
@@ -211,6 +260,11 @@ class Nano:
     def write(self, name, level):
         """Drive a pin HIGH (1) or LOW (0). The pin becomes an output, and the circuit is solved again."""
         p = self.pin(name)
+        was_high = p.mode == "output" and p.duty is None and p.level
+        if level and not was_high:                     # remember each HIGH pulse, in the circuit's time (pulse_in)
+            self._rose[p.nodes[0]] = self.circuit.time
+        elif not level and was_high and p.nodes[0] in self._rose:
+            self._pulses[p.nodes[0]] = self.circuit.time - self._rose.pop(p.nodes[0])
         p.mode, p.level, p.duty = "output", 1 if level else 0, None    # as on an Arduino, a write stops PWM
         self._solve()
 
@@ -220,7 +274,8 @@ class Nano:
         net = _pin_name(name)
         number = int(net[1:]) if net[0] == "D" else None
         if number not in PWM_HERTZ:
-            raise ValueError("%s cannot do PWM on a Nano: use pin 3, 5, 6, 9, 10 or 11" % net)
+            raise ValueError("%s cannot do PWM on a%s %s: use pin 3, 5, 6, 9, 10 or 11 (marked ~ on the board)"
+                             % (net, "n" if self.TITLE[0] in "AEIOU" else "", self.TITLE))
         value = min(255, max(0, int(value)))
         if value in (0, 255):
             self.write(net, value == 255)
@@ -229,9 +284,63 @@ class Nano:
         p.mode, p.level, p.duty, p.hertz = "output", 0, value / 255.0, PWM_HERTZ[number]
         self._solve()
 
+    def tone(self, name, hertz):
+        """A square wave of ``hertz`` on a pin, HIGH for half of each period, as Arduino's ``tone``: any digital pin,
+        31 Hz and up. For a piezo buzzer or a small speaker. ``no_tone`` stops it."""
+        if hertz < 31:
+            raise ValueError("tone needs 31 Hz or more (the chip's timer cannot go slower), not %g" % hertz)
+        p = self.pin(name)
+        p.mode, p.level, p.duty, p.hertz = "output", 0, 0.5, float(hertz)
+        self._solve()
+
+    def no_tone(self, name):
+        """Stop a tone: the pin stays an output, LOW, as Arduino's ``noTone`` leaves it."""
+        self.write(name, 0)
+
+    def servo_write(self, name, degrees):
+        """Tell a servo on a pin to turn to ``degrees`` (0 to 180), as Arduino's ``Servo.write``: a pulse every 20 ms
+        (50 Hz), 544 µs long for 0 degrees and 2400 µs for 180."""
+        low, high = P.SERVO_PULSE
+        degrees = min(180.0, max(0.0, float(degrees)))
+        p = self.pin(name)
+        p.mode, p.level, p.duty, p.hertz = "output", 0, (low + (high - low) * degrees / 180.0) * 50.0, 50.0
+        self._solve()
+
+    def pulse_in(self, name, level=1, timeout=1.0):
+        """How long, in microseconds, the pin stays HIGH, as Arduino's ``pulseIn(pin, HIGH)``: for an HC-SR04's echo.
+
+        The sensor whose echo is on this pin answers a trig pulse of 10 µs or more written since the last pulse_in
+        (``write(trig, 1)``, ``advance(10e-6)``, ``write(trig, 0)``), if its supply is 4.5 V or more. Its echo is
+        then solved HIGH, and must read HIGH here. The circuit's time moves on by the echo, or by ``timeout`` when
+        nothing answers, and 0 is returned then, as on an Arduino.
+        """
+        if level != 1:
+            raise ValueError("pulse_in times HIGH pulses here (an HC-SR04's echo): use level=1")
+        net = self.pin(name).nodes[0]
+        for s in (p for p in self.circuit.parts if isinstance(p, P.Ultrasonic) and p.nodes[2] == net):
+            width = self._pulses.pop(s.nodes[1], 0.0)
+            powered = P._voltage(self.result.solution, s.nodes[0], s.nodes[3]) >= P.ULTRASONIC["min_supply"] \
+                if self.result.ok else False
+            if width < P.ULTRASONIC["trigger_seconds"] - 1e-12 or not powered:
+                continue
+            s.echoing = True
+            try:
+                self._solve()
+                high = self.digital_read(net) == 1
+            finally:
+                s.echoing = False
+            seconds = s.echo_seconds()
+            if high and seconds <= timeout:
+                self.advance(seconds)
+                self._solve()
+                return round(seconds * 1e6)
+        self.advance(timeout)
+        self._solve()
+        return 0
+
     def digital_read(self, name):
         """1 or 0 from the pin's voltage, with the chip's thresholds. In between, the last reading stays."""
-        name = _pin_name(name)
+        name = self.pin(name).nodes[0]                     # an unwired pin becomes an input, read as it floats to 0
         v = self.volts(name)
         last = self._last_read.get(name, 0)
         reading = 1 if v >= PIN_MODEL["high_above"] else 0 if v <= PIN_MODEL["low_below"] else last
@@ -240,7 +349,13 @@ class Nano:
 
     def analog_read(self, name):
         """The pin's voltage as a whole number from 0 to 1023, as the ATmega328P's converter gives it."""
-        v = self.volts(_pin_name(name))
+        name = self._check(name)
+        if name not in self.ANALOG_PINS:
+            raise ValueError("%s is not an analogue input: on a%s %s they are %s to %s"
+                             % (name, "n" if self.TITLE[0] in "AEIOU" else "", self.TITLE, self.ANALOG_PINS[0],
+                                self.ANALOG_PINS[-1]))
+        self.pin(name)                                     # an unwired pin becomes an input, read as it floats to 0
+        v = self.volts(name)
         top = 2 ** PIN_MODEL["adc_bits"]
         return min(top - 1, max(0, int(v * top / PIN_MODEL["supply_volts"])))
 
@@ -259,10 +374,99 @@ class Nano:
         self._solve()
         return self.result
 
+    def _check(self, name):
+        """A pin's net name (9 -> D9), refused if this board has no such pin."""
+        name = _pin_name(name)
+        if name[0] == "A" and name not in self.ANALOG_PINS:
+            raise ValueError("a%s %s has no %s: its analogue pins are %s to %s"
+                             % ("n" if self.TITLE[0] in "AEIOU" else "", self.TITLE, name, self.ANALOG_PINS[0],
+                                self.ANALOG_PINS[-1]))
+        return name
+
     def _solve(self):
         """Solve for this moment. Capacitors keep their charge: a 1 ns step holds each one at its voltage."""
         self.sync()
         self.result = self.circuit.now()
+
+
+class Uno(Nano):
+    """A simulated Arduino Uno (R3) wired into ``circuit``. Nets named D2..D13, A0..A5, 5V, 3V3 and GND are its
+    pins. The same chip as the Nano, so the same pins; the board differs:
+
+    - A0 to A5 only (a Nano has A6 and A7 as well);
+    - the L light is driven by a buffer that follows pin 13 (an LMV358 op-amp), so it draws nothing from the pin, and
+      it lights with pin 13 as an input with its pull-up, as a real Uno's does;
+    - its headers are laid out as ``UNO_HEADERS`` says, and ``uno_picture.wiring_svg`` draws them.
+    """
+
+    TYPE = "uno"
+    TITLE = "Uno"
+    ANALOG_PINS = UNO_ANALOG
+
+    def _add_onboard_led(self, c):
+        c.add(Buffer("L buffer", mode="output"), "L drive")
+        c.add(P.Resistor("L resistor", ohms=1000.0), "L drive", "L")
+        c.add(P.LED("L", color="orange"), "L", "GND")
+        for name in ("L buffer", "L resistor", "L"):
+            c[name].board_part = True
+
+    def _follow_13(self):
+        """Set the buffer from pin 13: its PWM if it switches, else its voltage (solved once with the buffer as is;
+        the buffer draws nothing from pin 13, so that voltage is already the final one)."""
+        try:
+            buffer = self.circuit["L buffer"]
+        except KeyError:
+            return False
+        try:
+            pin = self.circuit["pin D13"]
+        except KeyError:                                   # pin 13 not wired or used: an input, nothing on it
+            buffer.duty, buffer.drive_volts = None, 0.0
+            return False
+        if pin.mode == "output" and pin.duty is not None:
+            buffer.duty, buffer.hertz, buffer.level = pin.duty, pin.hertz, 0
+            return False
+        buffer.duty = None
+        if pin.mode == "output":
+            buffer.drive_volts = PIN_MODEL["supply_volts"] if pin.level else 0.0
+            return False
+        return True                                        # an input: its voltage needs a solve
+
+    def _solve(self):
+        self.sync()
+        if self._follow_13():
+            first = self.circuit.now()
+            self.circuit["L buffer"].drive_volts = first.v("D13") if first.ok else 0.0
+        self.result = self.circuit.now()
+
+    def advance(self, seconds):
+        self._follow_13()
+        super().advance(seconds)
+
+
+BOARDS = {"nano": Nano, "uno": Uno}
+
+
+# The Uno R3's headers, each in order along the board's edge, as printed on it ("~" marks PWM). Top edge, left to
+# right with the USB socket on the left: the 10-pin and 8-pin digital headers; bottom edge, left to right: the
+# 8-pin power header and the 6-pin analogue header. From Arduino's Uno R3 board and its documented pin-out.
+UNO_HEADERS = {
+    "digital high": ["SCL", "SDA", "AREF", "GND", "13", "12", "~11", "~10", "~9", "8"],
+    "digital low": ["7", "~6", "~5", "4", "~3", "2", "TX→1", "RX←0"],
+    "power": ["NC", "IOREF", "RESET", "3.3V", "5V", "GND", "GND", "VIN"],
+    "analog": ["A0", "A1", "A2", "A3", "A4", "A5"],
+}
+
+
+def header_net(label):
+    """The circuit's net for a header label: "~9" -> "D9", "3.3V" -> "3V3", "A0" -> "A0"; None where the
+    simulation has no net (SCL, AREF, RESET, ...): those pins are on the board but not simulated."""
+    plain = label.lstrip("~")
+    if plain.startswith(("TX", "RX")):
+        return None                                        # D0 and D1 carry the USB serial line: not free pins
+    if plain.isdigit():
+        return "D" + plain if 2 <= int(plain) <= 13 else None
+    return {"5V": "5V", "3.3V": "3V3", "GND": "GND", "A0": "A0", "A1": "A1", "A2": "A2", "A3": "A3", "A4": "A4",
+            "A5": "A5"}.get(plain)
 
 
 def _pin_name(name):

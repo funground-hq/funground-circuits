@@ -45,7 +45,8 @@ TRACE_COLORS = ["#E4572E", "#2E86AB", "#76B041", "#F2A541", "#8E44AD", "#17BEBB"
 LED_COLORS = {"red": (235, 50, 40), "orange": (255, 140, 20), "yellow": (250, 215, 30), "green": (60, 200, 70),
               "blue": (50, 110, 255), "white": (245, 245, 255)}
 PROBLEM_COLORS = {"over_rating": (210, 40, 40), "short": (210, 40, 40), "no_ground": (210, 40, 40),
-                  "open": (225, 150, 20), "floating": (225, 150, 20), "reversed": (225, 150, 20)}
+                  "open": (225, 150, 20), "floating": (225, 150, 20), "reversed": (225, 150, 20),
+                  "dropout": (225, 150, 20)}
 
 
 class Bench:
@@ -85,8 +86,8 @@ class Bench:
         """Your parts first, then the pins they use, then the board's own light; the voltmeter, if any, last."""
         parts = [p for p in self.circuit.parts if not (isinstance(p, Supply) or p.name == "L resistor")]
         mine = [p for p in parts if not getattr(p, "board_part", False)]
-        pins = sorted((p for p in parts if isinstance(p, Pin)), key=lambda p: (p.nodes[0][0], int(p.nodes[0][1:])))
-        board = [p for p in parts if getattr(p, "board_part", False) and not isinstance(p, Pin)]
+        pins = sorted((p for p in parts if _is_pin(p)), key=lambda p: (p.nodes[0][0], int(p.nodes[0][1:])))
+        board = [p for p in parts if getattr(p, "board_part", False) and not _is_pin(p)]
         return mine + pins + board + ([self.voltmeter] if self.voltmeter else [])
 
     def meter_nets(self):
@@ -260,7 +261,7 @@ class Bench:
         f.text(p.name, x + 12, y + 20)
         f.fill(*FAINT)
         f.text_size(11)
-        f.text(_kind_label(p), x + 12, y + 35)
+        f.text(_kind_label(p, self.nano.TITLE if self.nano else "board"), x + 12, y + 35)
         self._symbol(p, x + 40, y + 74)
         if self.arrows:
             self._arrow(p, x + 40, y + 98)
@@ -390,6 +391,27 @@ class Bench:
             f.line(cx + 4, cy + 10, cx, cy + 6)
         elif isinstance(p, P.Resistor):
             _zigzag(cx, cy)
+        elif isinstance(p, P.Piezo):                   # a disc between two plates, with sound coming off it
+            f.rect(cx - 14, cy - 6, 20, 12)
+            f.line(cx - 24, cy, cx - 14, cy)
+            f.line(cx + 6, cy, cx + 14, cy)
+            for k in (1, 2):
+                f.arc(cx + 10, cy, 10 * k + 6, 10 * k + 6, -40, 40)    # degrees, as funground takes them
+        elif isinstance(p, P.Servo):                   # a box with its arm, turned to the angle it is told
+            angle = P.servo_angle(self._signal_pin(p))
+            f.rect(cx - 18, cy - 10, 36, 22, 3)
+            f.circle(cx + 6, cy - 2, 8)
+            turn = math.radians(180 - (90 if angle is None else angle))
+            f.line(cx + 6, cy - 2, cx + 6 + 16 * math.cos(turn), cy - 2 - 16 * math.sin(turn))
+        elif isinstance(p, P.Ultrasonic):              # its board, with the two round transducers on the front
+            f.rect(cx - 24, cy - 12, 48, 24, 3)
+            f.circle(cx - 11, cy, 16)
+            f.circle(cx + 11, cy, 16)
+        elif isinstance(p, P.TMP36):                   # the TO-92 package: a flat front, three legs
+            f.arc(cx, cy - 2, 24, 24, 180, 360)
+            f.line(cx - 12, cy - 2, cx + 12, cy - 2)
+            for x in (-7, 0, 7):
+                f.line(cx + x, cy - 2, cx + x, cy + 14)
         elif isinstance(p, P.Capacitor):
             f.line(cx - 4, cy - 14, cx - 4, cy + 14)
             f.line(cx + 4, cy - 14, cx + 4, cy + 14)
@@ -405,6 +427,32 @@ class Bench:
             f.line(cx - 4, cy - 16, cx - 4, cy + 16)
             f.stroke_width(5)
             f.line(cx + 4, cy - 8, cx + 4, cy + 8)
+        elif isinstance(p, (P.NPN, P.NMOS)):
+            f.circle(cx, cy, 36)                       # base or gate in from the left; collector up, emitter down
+            f.line(cx - 22, cy, cx - 6, cy)
+            f.line(cx + 10, cy - 22, cx + 10, cy - 10)
+            f.line(cx + 10, cy + 10, cx + 10, cy + 22)
+            if isinstance(p, P.NPN):
+                f.stroke_width(3)
+                f.line(cx - 6, cy - 10, cx - 6, cy + 10)
+                f.stroke_width(2)
+                f.line(cx - 6, cy - 4, cx + 10, cy - 10)
+                f.line(cx - 6, cy + 4, cx + 10, cy + 10)
+                f.line(cx + 10, cy + 10, cx + 3, cy + 10)   # the emitter's arrow, pointing out
+                f.line(cx + 10, cy + 10, cx + 6, cy + 4)
+            else:
+                f.line(cx - 6, cy - 10, cx - 6, cy + 10)    # the gate, apart from the channel: it takes no current
+                f.line(cx - 1, cy - 12, cx - 1, cy + 12)
+                f.line(cx - 1, cy - 10, cx + 10, cy - 10)
+                f.line(cx - 1, cy + 10, cx + 10, cy + 10)
+        elif isinstance(p, P.Regulator):
+            f.rect(cx - 20, cy - 12, 40, 24, 3)
+            f.no_stroke()
+            f.fill(*INK)
+            f.text_size(10)
+            f.text_align("center", "center")
+            f.text("%g V" % p.volts, cx, cy)
+            f.text_align("left", "baseline")
         elif isinstance(p, Pin):
             f.rect(cx - 16, cy - 16, 32, 32, 4)
             f.no_stroke()
@@ -413,6 +461,9 @@ class Bench:
             f.text_align("center", "center")
             f.text(p.nodes[0], cx, cy)
             f.text_align("left", "baseline")
+
+    def _signal_pin(self, servo):
+        return next((q for q in self.circuit.parts if q.kind == "pin" and q.nodes[0] == servo.nodes[2]), None)
 
     def _scope(self, x, y, w, h):
         self._scope_box = (x, y, w, h)
@@ -550,14 +601,21 @@ def _zigzag(cx, cy):
     f.end_shape()
 
 
-def _kind_label(p):
-    if isinstance(p, Pin):
-        return "Nano pin"
+def _is_pin(p):
+    """One of the board's own pins (not the Uno's L buffer, which is built like one)."""
+    return isinstance(p, Pin) and p.kind == "pin"
+
+
+def _kind_label(p, board="Nano"):
+    if _is_pin(p):
+        return "%s pin" % board
     if getattr(p, "board_part", False):
         return "on the board"
     if isinstance(p, P.Switch) and p.momentary:
         return "push button"
-    return {"led": "LED", "light_sensor": "light sensor (LDR)"}.get(p.kind, p.kind.replace("_", " "))
+    return {"led": "LED", "light_sensor": "light sensor (LDR)", "npn": "NPN transistor",
+            "nmos": "N-channel MOSFET", "piezo": "piezo buzzer", "tmp36": "temperature sensor",
+            "hcsr04": "distance sensor"}.get(p.kind, p.kind.replace("_", " "))
 
 
 def _value_label(p):
@@ -567,10 +625,24 @@ def _value_label(p):
         return _si(p.ohms, "Ω")
     if isinstance(p, (P.Resistor, P.Potentiometer)):
         return _si(p.ohms, "Ω")
+    if isinstance(p, P.Piezo):
+        return "piezo %s" % _si(p.farads, "F")
+    if isinstance(p, P.Servo):
+        return "SG90 · %s" % p.load
+    if isinstance(p, P.TMP36):
+        return "TMP36 · %g °C" % p.celsius
+    if isinstance(p, P.Ultrasonic):
+        return "HC-SR04 · %s" % ("nothing" if p.distance_cm is None else "%g cm" % p.distance_cm)
     if isinstance(p, P.Capacitor):
         return _si(p.farads, "F")
     if isinstance(p, P.VoltageSource):
         return _si(p.volts, "V")
     if isinstance(p, P.Switch):
         return "closed" if p.closed else "open"
+    if isinstance(p, P.NPN):
+        return "NPN 2N3904"
+    if isinstance(p, P.NMOS):
+        return "MOSFET 2N7000"
+    if isinstance(p, P.Regulator):
+        return "%s regulator" % _si(p.volts, "V")
     return ""

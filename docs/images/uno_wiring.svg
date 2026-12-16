@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="849" height="588" viewBox="0 0 849 588" font-family="Helvetica, Arial, sans-serif">
+<rect width="100%" height="100%" fill="white"/>
+<text x="40" y="24" font-size="16" fill="#222">The night light on an Uno</text>
+<rect x="100.0" y="70.0" width="548.8" height="426.4" rx="10" fill="#1b7f8e" stroke="#0f5560" stroke-width="2"/>
+<rect x="50.4" y="146.0" width="128.0" height="96.0" fill="#c9ced2" stroke="#7a8288"/>
+<text x="114.4" y="198.0" font-size="11" text-anchor="middle" fill="#333">USB</text>
+<rect x="85.6" y="398.0" width="112.0" height="72.0" fill="#c9ced2" stroke="#7a8288"/>
+<text x="141.6" y="438.0" font-size="11" text-anchor="middle" fill="#333">power jack</text>
+<text x="374.4" y="283.2" font-size="20" text-anchor="middle" fill="white" opacity="0.85">UNO</text>
+<rect x="346.0" y="144.4" width="12" height="7" fill="#f6a623"/><text x="362.0" y="151.4" font-size="10" fill="white">L</text>
+<rect x="266.7" y="86.0" width="8" height="8" fill="#111"/>
+<text x="273.7" y="110.0" font-size="9" fill="white" transform="rotate(-90 273.7 110.0)" text-anchor="end">SCL</text>
+<rect x="287.0" y="86.0" width="8" height="8" fill="#111"/>
+<text x="294.0" y="110.0" font-size="9" fill="white" transform="rotate(-90 294.0 110.0)" text-anchor="end">SDA</text>
+<rect x="307.3" y="86.0" width="8" height="8" fill="#111"/>
+<text x="314.3" y="110.0" font-size="9" fill="white" transform="rotate(-90 314.3 110.0)" text-anchor="end">AREF</text>
+<rect x="327.6" y="86.0" width="8" height="8" fill="#111"/>
+<text x="334.6" y="110.0" font-size="9" fill="white" transform="rotate(-90 334.6 110.0)" text-anchor="end">GND</text>
+<rect x="348.0" y="86.0" width="8" height="8" fill="#111"/>
+<text x="355.0" y="110.0" font-size="9" fill="white" transform="rotate(-90 355.0 110.0)" text-anchor="end">13</text>
+<rect x="368.3" y="86.0" width="8" height="8" fill="#111"/>
+<text x="375.3" y="110.0" font-size="9" fill="white" transform="rotate(-90 375.3 110.0)" text-anchor="end">12</text>
+<rect x="388.6" y="86.0" width="8" height="8" fill="#111"/>
+<text x="395.6" y="110.0" font-size="9" fill="white" transform="rotate(-90 395.6 110.0)" text-anchor="end">~11</text>
+<rect x="408.9" y="86.0" width="8" height="8" fill="#111"/>
+<text x="415.9" y="110.0" font-size="9" fill="white" transform="rotate(-90 415.9 110.0)" text-anchor="end">~10</text>
+<rect x="429.2" y="86.0" width="8" height="8" fill="#ffd400"/>
+<text x="436.2" y="110.0" font-size="9" fill="white" transform="rotate(-90 436.2 110.0)" text-anchor="end">~9</text>
+<rect x="449.6" y="86.0" width="8" height="8" fill="#111"/>
+<text x="456.6" y="110.0" font-size="9" fill="white" transform="rotate(-90 456.6 110.0)" text-anchor="end">8</text>
+<rect x="482.1" y="86.0" width="8" height="8" fill="#111"/>
+<text x="489.1" y="110.0" font-size="9" fill="white" transform="rotate(-90 489.1 110.0)" text-anchor="end">7</text>
+<rect x="502.4" y="86.0" width="8" height="8" fill="#111"/>
+<text x="509.4" y="110.0" font-size="9" fill="white" transform="rotate(-90 509.4 110.0)" text-anchor="end">~6</text>
+<rect x="522.7" y="86.0" width="8" height="8" fill="#111"/>
+<text x="529.7" y="110.0" font-size="9" fill="white" transform="rotate(-90 529.7 110.0)" text-anchor="end">~5</text>
+<rect x="543.0" y="86.0" width="8" height="8" fill="#111"/>
+<text x="550.0" y="110.0" font-size="9" fill="white" transform="rotate(-90 550.0 110.0)" text-anchor="end">4</text>
+<rect x="563.4" y="86.0" width="8" height="8" fill="#111"/>
+<text x="570.4" y="110.0" font-size="9" fill="white" transform="rotate(-90 570.4 110.0)" text-anchor="end">~3</text>
+<rect x="583.7" y="86.0" width="8" height="8" fill="#111"/>
+<text x="590.7" y="110.0" font-size="9" fill="white" transform="rotate(-90 590.7 110.0)" text-anchor="end">2</text>
+<rect x="604.0" y="86.0" width="8" height="8" fill="#111"/>
+<text x="611.0" y="110.0" font-size="9" fill="white" transform="rotate(-90 611.0 110.0)" text-anchor="end">TX→1</text>
+<rect x="624.3" y="86.0" width="8" height="8" fill="#111"/>
+<text x="631.3" y="110.0" font-size="9" fill="white" transform="rotate(-90 631.3 110.0)" text-anchor="end">RX←0</text>
+<rect x="319.5" y="472.1" width="8" height="8" fill="#111"/>
+<text x="326.5" y="464.1" font-size="9" fill="white" transform="rotate(-90 326.5 464.1)" text-anchor="start">NC</text>
+<rect x="339.8" y="472.1" width="8" height="8" fill="#111"/>
+<text x="346.8" y="464.1" font-size="9" fill="white" transform="rotate(-90 346.8 464.1)" text-anchor="start">IOREF</text>
+<rect x="360.2" y="472.1" width="8" height="8" fill="#111"/>
+<text x="367.2" y="464.1" font-size="9" fill="white" transform="rotate(-90 367.2 464.1)" text-anchor="start">RESET</text>
+<rect x="380.5" y="472.1" width="8" height="8" fill="#111"/>
+<text x="387.5" y="464.1" font-size="9" fill="white" transform="rotate(-90 387.5 464.1)" text-anchor="start">3.3V</text>
+<rect x="400.8" y="472.1" width="8" height="8" fill="#ffd400"/>
+<text x="407.8" y="464.1" font-size="9" fill="white" transform="rotate(-90 407.8 464.1)" text-anchor="start">5V</text>
+<rect x="421.1" y="472.1" width="8" height="8" fill="#ffd400"/>
+<text x="428.1" y="464.1" font-size="9" fill="white" transform="rotate(-90 428.1 464.1)" text-anchor="start">GND</text>
+<rect x="441.4" y="472.1" width="8" height="8" fill="#111"/>
+<text x="448.4" y="464.1" font-size="9" fill="white" transform="rotate(-90 448.4 464.1)" text-anchor="start">GND</text>
+<rect x="461.8" y="472.1" width="8" height="8" fill="#111"/>
+<text x="468.8" y="464.1" font-size="9" fill="white" transform="rotate(-90 468.8 464.1)" text-anchor="start">VIN</text>
+<rect x="502.4" y="472.1" width="8" height="8" fill="#ffd400"/>
+<text x="509.4" y="464.1" font-size="9" fill="white" transform="rotate(-90 509.4 464.1)" text-anchor="start">A0</text>
+<rect x="522.7" y="472.1" width="8" height="8" fill="#111"/>
+<text x="529.7" y="464.1" font-size="9" fill="white" transform="rotate(-90 529.7 464.1)" text-anchor="start">A1</text>
+<rect x="543.0" y="472.1" width="8" height="8" fill="#111"/>
+<text x="550.0" y="464.1" font-size="9" fill="white" transform="rotate(-90 550.0 464.1)" text-anchor="start">A2</text>
+<rect x="563.4" y="472.1" width="8" height="8" fill="#111"/>
+<text x="570.4" y="464.1" font-size="9" fill="white" transform="rotate(-90 570.4 464.1)" text-anchor="start">A3</text>
+<rect x="583.7" y="472.1" width="8" height="8" fill="#111"/>
+<text x="590.7" y="464.1" font-size="9" fill="white" transform="rotate(-90 590.7 464.1)" text-anchor="start">A4</text>
+<rect x="604.0" y="472.1" width="8" height="8" fill="#111"/>
+<text x="611.0" y="464.1" font-size="9" fill="white" transform="rotate(-90 611.0 464.1)" text-anchor="start">A5</text>
+<polyline points="433.2,90.0 433.2,56.0 678.8,56.0" fill="none" stroke="#ffb000" stroke-width="2"/>
+<text x="684.8" y="60.0" font-size="12" fill="#222">D9: R2</text>
+<polyline points="506.4,476.1 506.4,510.4 678.8,510.4" fill="none" stroke="#ffb000" stroke-width="2"/>
+<text x="684.8" y="514.4" font-size="12" fill="#222">A0: LDR1, R1</text>
+<polyline points="425.1,476.1 425.1,526.4 678.8,526.4" fill="none" stroke="#ffb000" stroke-width="2"/>
+<text x="684.8" y="530.4" font-size="12" fill="#222">GND: R1, LED1</text>
+<polyline points="404.8,476.1 404.8,542.4 678.8,542.4" fill="none" stroke="#ffb000" stroke-width="2"/>
+<text x="684.8" y="546.4" font-size="12" fill="#222">5V: LDR1</text>
+<text x="40" y="576" font-size="11" fill="#555">Seen from above, USB on the left. Pin order and sides as on the Uno R3; positions to about 0.5 mm. ~ marks PWM. Yellow: pins this circuit uses.</text>
+</svg>

@@ -26,6 +26,13 @@ before the values are the nets its ends join, in order.
 | `c.potentiometer(a, wiper, b, ohms=10000, turn=0.5, name=None)` | end a, wiper, end b | `turn`: 0 puts the wiper at b, 1 at a |
 | `c.light_sensor(a, b, lux=300.0, name=None)` | a, b | `lux`: the light on it |
 | `c.capacitor(a, b, farads, start_volts=0.0, name=None)` | a, b | `farads`; `start_volts` its charge at the start |
+| `c.npn(collector, base, emitter, name=None)` | collector, base, emitter | a 2N3904-like NPN transistor (`Q1`, ...); Repath only |
+| `c.nmos(drain, gate, source, threshold=2.1, name=None)` | drain, gate, source | a 2N7000-like N-channel MOSFET (`M1`, ...); Repath only |
+| `c.regulator(inp, gnd, out, volts=5.0, name=None)` | in, gnd, out | a 7805-like linear regulator (`U1`, ...); Repath only |
+| `c.piezo(a, b, farads=20e-9, name=None)` | a, b | a passive piezo buzzer (`PZ1`, ...); play it with `board.tone` |
+| `c.servo(plus, gnd, signal, load="moving", name=None)` | plus (red), gnd (brown), signal (orange) | an SG90-like servo as a load: `load` is idle, moving or stalled; Repath only |
+| `c.tmp36(vs, out, gnd, celsius=25.0, name=None)` | vs, out, gnd | a TMP36 temperature sensor (`TEMP1`, ...); Repath only |
+| `c.ultrasonic(vcc, trig, echo, gnd, distance_cm=100.0, name=None)` | vcc, trig, echo, gnd | an HC-SR04 distance sensor (`US1`, ...); `None` means nothing in range; Repath only |
 | `c.add(part, *nets)` *(developer)* | | any `Part` object |
 
 ```python
@@ -44,7 +51,10 @@ c.resistor("m", "GND", 2000)
 | `c.nets` | every net name, in the order first used |
 | `c.parts` | the parts, in the order added |
 | `c.time` | the circuit's own clock, in seconds |
-| `c.board` | the `Nano` wired in, or None |
+| `c.board` | the `Nano` or `Uno` wired in, or None |
+| `c.records(board=False)` | every part's record (below); the board's own parts too with `board=True` |
+| `c.card(board=False)` | the records as text, to `print`: each value, where it came from, and what is not known |
+| `c["R1"].record()` | one part's record: a `Record` with `.name`, `.kind`, `.fidelity`, `.values` (honest `Value`s: name, value and unit as shown, `source`, `si`), `.lines` (`Assumption`s, each labelled `ideal`, `simplified`, `typical` or `datasheet`), `.unknowns` (`Explanation`s of kind `unknown`), `.untraced()` (`[]`: every number is one of its values) and `str(record)`. See [Parts_and_Models.md](Parts_and_Models.md#every-part-s-record) |
 
 ### Solving
 
@@ -98,6 +108,9 @@ with `onboard_led`, the L light on D13.
 |---|---|
 | `nano.write(pin, level)` | make a pin an output, HIGH (1) or LOW (0); solves at once. `pin` is `9`, `"9"` or `"D9"` |
 | `nano.analog_write(pin, value)` | PWM, as Arduino's `analogWrite`: HIGH for value/255 of each period, 0 to 255, on pins 3, 5, 6, 9, 10, 11 (any other is a `ValueError`). 0 is LOW and 255 HIGH; `write` stops it. Every `Result` is then an average over the switching ([PWM.md](../developer/PWM.md)) |
+| `nano.tone(pin, hertz)` / `nano.no_tone(pin)` | A square wave, HIGH half of each period, as Arduino's `tone`: any digital pin, 31 Hz and up. For a piezo buzzer. `no_tone` leaves the pin LOW |
+| `nano.servo_write(pin, degrees)` | Servo pulses, as Arduino's `Servo.write`: 50 Hz, 544 µs for 0° to 2400 µs for 180°. A servo on that pin reports the angle |
+| `nano.pulse_in(pin, level=1, timeout=1.0)` | How long the pin stays HIGH, in µs, as Arduino's `pulseIn`: an HC-SR04's echo, after a trig pulse of 10 µs or more. Moves the circuit's time on by the echo; 0 after `timeout` when nothing answers |
 | `nano.mode(pin, mode)` | `"input"`, `"input_pullup"` or `"output"` |
 | `nano.digital_read(pin)` | 1 or 0 from the pin's voltage (thresholds 3.0 V and 1.5 V; in between, the last reading) |
 | `nano.analog_read(pin)` | 0 to 1023 from the pin's voltage (10 bits, 5 V reference) |
@@ -108,7 +121,24 @@ with `onboard_led`, the L light on D13.
 | `nano.pin(pin)` *(developer)* | the `Pin` part for a pin |
 | `circuits.PIN_MODEL` | the numbers behind every pin (output resistance, pull-up, thresholds, ratings) and where they come from |
 
-Every read solves the circuit again first, so a knob turned or a switch clicked since is seen.
+Every read solves the circuit again first, so a knob turned or a switch clicked since is seen. Reading a pin nothing
+is wired to makes it an input; with nothing on it, it reads 0.
+
+## Uno
+
+`circuits.Uno(circuit=None, onboard_led=True, step=None)`: a simulated Arduino Uno (R3) wired into `circuit`. The same
+chip as the Nano, so everything in the table above works the same, with these differences
+([Uno.md](Uno.md)):
+
+| | Nano | Uno |
+|---|---|---|
+| analogue inputs | `A0`…`A7` | `A0`…`A5`; `A6` or `A7` is a `ValueError` that says so |
+| the L light | on D13 through 1 kΩ: pin 13 feeds it | driven by a buffer that follows pin 13: pin 13 gives it nothing, and it lights with `input_pullup` |
+| `circuit.to_dict()["board"]["type"]` | `"nano"` | `"uno"` |
+
+`funground_circuits.board.UNO_HEADERS` lists the R3's four headers in order, as printed on the board (`~` marks PWM);
+`board.header_net(label)` gives a label's net. `funground_circuits.uno_picture.wiring_svg(uno, title=None)` returns an
+SVG of the board from above with a lead from every pin the circuit uses to its parts.
 
 ## Bench
 
@@ -176,8 +206,10 @@ shared clock steps (ADR-P2). `domain.advance_to(t)` moves the circuit to the clo
 ## Parts *(developer)*
 
 The classes behind the helpers: `Resistor`, `LED`, `Diode`, `Capacitor`, `Switch`, `Potentiometer`, `LightSensor`,
-`VoltageSource`, `Pin`, all subclasses of `Part`, each with a `Rating`. Every part has `name`, `nodes`, `kind`,
-`terminals`, `fidelity` (`ideal`, `simplified` or `typical`), `assumptions`, `rating`, `params()`, `report(solution)`.
+`VoltageSource`, `Pin`, all subclasses of `Part`, each with a `Rating` (limits, `source`, and `label`: `typical` or
+`datasheet`). Every part has `name`, `nodes`, `kind`, `terminals`, `fidelity` (`ideal`, `simplified` or `typical`),
+`assumptions`, `rating`, `params()`, `report(solution)`, `record()`, and for its record `units`, `sources`,
+`model_values` and `unknowns` ([Part_Records.md](../developer/Part_Records.md)).
 Models and their numbers: [Parts_and_Models.md](Parts_and_Models.md). Adding one: [Adding_a_part.md](../developer/Adding_a_part.md).
 
 ## Backends *(developer)*

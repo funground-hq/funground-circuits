@@ -121,3 +121,7 @@ flash: it stops at each switch, 980 times a second, so this costs more work than
 - **Duty cycle:** the share of each period the pin is on, as a percentage.
 - **Period:** the time for one on-and-off. At 490 times a second, about 2 ms.
 - **Average:** what a slow meter or your eye sees when something switches too fast to follow.
+
+## Next
+
+**[Circuits lesson 11: Measuring →](11_measuring.md)**

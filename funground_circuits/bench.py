@@ -19,6 +19,10 @@ computed current; switches click, buttons press, knobs and light sensors slide; 
     f.run()
 
 The bench only draws and reads the mouse; every number on it comes from the solver. Space pauses the circuit's time.
+
+Instruments (docs/developer/Instruments.md): an arrow under each part shows which way its current flows (A hides the
+arrows); ``voltmeter=("a", "GND")`` adds a voltmeter card whose leads move to the next net when clicked; pointing at
+the scope reads every trace at that moment, and a click there leaves a marker to measure time and volts from.
 """
 from __future__ import annotations
 
@@ -29,12 +33,14 @@ import funground as f
 from . import parts as P
 from .board import Nano, Pin, Supply
 from .circuit import _si
+from .instruments import BOARD, Voltmeter, flow, ground_first
 from .scope import Scope
 
 CARD_W, CARD_H, GAP = 196, 124, 12
 PAPER = (250, 247, 240)
 INK = (40, 44, 52)
 FAINT = (140, 140, 140)
+FLOW = (214, 120, 20)                                   # the current arrows: amber, apart from ink and the problems
 TRACE_COLORS = ["#E4572E", "#2E86AB", "#76B041", "#F2A541", "#8E44AD", "#17BEBB"]
 LED_COLORS = {"red": (235, 50, 40), "orange": (255, 140, 20), "yellow": (250, 215, 30), "green": (60, 200, 70),
               "blue": (50, 110, 255), "white": (245, 245, 255)}
@@ -45,12 +51,18 @@ PROBLEM_COLORS = {"over_rating": (210, 40, 40), "short": (210, 40, 40), "no_grou
 class Bench:
     """Draws ``source`` (a Nano or a Circuit) as cards and a scope, and lets the mouse work its controls."""
 
-    def __init__(self, source, scope=(), scope_seconds=5.0, x=0, y=0, columns=3, title=None):
+    def __init__(self, source, scope=(), scope_seconds=5.0, x=0, y=0, columns=3, title=None, voltmeter=None):
         self.nano = source if isinstance(source, Nano) else None
         self.circuit = source.circuit if self.nano else source
         self.scope = Scope(scope, scope_seconds) if scope else None
         self.x, self.y, self.columns = x, y, columns
         self.title = title or self.circuit.name
+        self.voltmeter = Voltmeter(*voltmeter) if voltmeter else None
+        self.arrows = True                              # A shows or hides which way each current flows
+        self.cursor = None                              # the circuit time the mouse points at on the scope
+        self.marker = None                              # a circuit time clicked on the scope, to measure from
+        self._scope_box = None
+        self._was_arrows_key = False
         self.paused = False
         self.frame_seconds = None                       # None: real time (f.delta_time); a number: that much a frame
         self.hover = None
@@ -61,12 +73,21 @@ class Bench:
 
     # --- which parts get a card ----------------------------------------------------------------------------------
     def cards(self):
-        """Your parts first, then the pins they use, then the board's own light."""
+        """Your parts first, then the pins they use, then the board's own light; the voltmeter, if any, last."""
         parts = [p for p in self.circuit.parts if not (isinstance(p, Supply) or p.name == "L resistor")]
         mine = [p for p in parts if not getattr(p, "board_part", False)]
         pins = sorted((p for p in parts if isinstance(p, Pin)), key=lambda p: (p.nodes[0][0], int(p.nodes[0][1:])))
         board = [p for p in parts if getattr(p, "board_part", False) and not isinstance(p, Pin)]
-        return mine + pins + board
+        return mine + pins + board + ([self.voltmeter] if self.voltmeter else [])
+
+    def meter_nets(self):
+        """The nets a voltmeter lead can move to: ground first, then every net a card's part touches."""
+        nets = ["GND"]
+        for p in self.cards():
+            for n in getattr(p, "nodes", ()):
+                if n not in nets:
+                    nets.append(n)
+        return ground_first(nets)
 
     def _card_box(self, k):
         col, row = k % self.columns, k // self.columns
@@ -80,6 +101,10 @@ class Bench:
         if space and not self._was_space:
             self.paused = not self.paused
         self._was_space = space
+        arrows_key = f.key_down("a")
+        if arrows_key and not self._was_arrows_key:
+            self.arrows = not self.arrows
+        self._was_arrows_key = arrows_key
         if self.paused:
             return self.result
         dt = seconds if seconds is not None else self.frame_seconds if self.frame_seconds else f.delta_time
@@ -103,13 +128,17 @@ class Bench:
             if x <= mx <= x + w and y <= my <= y + h:
                 self.hover = p
                 slider = y + h - 18 <= my <= y + h - 2
-                if isinstance(p, P.Switch):
+                if isinstance(p, Voltmeter):
+                    if clicked:                         # the left half moves the plus lead, the right half the minus
+                        p.move("plus" if mx < x + w / 2 else "minus", self.meter_nets())
+                elif isinstance(p, P.Switch):
                     if p.momentary:
                         p.closed = pressed
                     elif clicked:
                         p.closed = not p.closed
                 elif isinstance(p, (P.Potentiometer, P.LightSensor)) and clicked and slider:
                     self._dragging = (p, x, w)
+        self._scope_mouse(mx, my, clicked)
         for p in self.cards():                          # a button let go of outside its card opens again
             if isinstance(p, P.Switch) and p.momentary and p is not self.hover:
                 p.closed = False
@@ -123,6 +152,18 @@ class Bench:
                     p.turn = round(t, 3)
                 else:
                     p.lux = round(10 ** (t * 4), 1)          # 1 to 10,000 lux, on a log scale
+
+    def _scope_mouse(self, mx, my, clicked):
+        """Pointing at the scope sets the cursor's time; a click there leaves the marker (or takes it away)."""
+        self.cursor = None
+        if not self.scope or not self._scope_box or self.scope.last_time is None:
+            return
+        x, y, w, h = self._scope_box
+        if not (x + 8 <= mx <= x + w - 8 and y <= my <= y + h):
+            return
+        self.cursor = self.scope.last_time - self.scope.seconds * (1 - (mx - x - 8) / (w - 16))
+        if clicked:
+            self.marker = None if self.marker is not None else self.cursor
 
     # --- drawing -------------------------------------------------------------------------------------------------
     def draw(self):
@@ -159,6 +200,8 @@ class Bench:
         return [q for q in self.result.problems if q.part == part.name or q.part in part.nodes]
 
     def _card(self, p, x, y, w, h):
+        if isinstance(p, Voltmeter):
+            return self._meter_card(p, x, y, w, h)
         problems = self._problems_for(p)
         f.stroke_width(2 if problems or p is self.hover else 1)
         if problems:
@@ -175,6 +218,8 @@ class Bench:
         f.text_size(11)
         f.text(_kind_label(p), x + 12, y + 35)
         self._symbol(p, x + 40, y + 74)
+        if self.arrows:
+            self._arrow(p, x + 40, y + 98)
         lines = self._readings(p)
         f.text_size(12)
         for k, line in enumerate(lines):
@@ -207,6 +252,57 @@ class Bench:
         if hasattr(self.result.solution, "pieces"):   # a pin is doing PWM: every meter shows the average, as a real one
             lines[1:] = [line + " avg" for line in lines[1:]]
         return lines
+
+    def _arrow(self, p, cx, cy):
+        """Under the symbol: an arrow the way the current flows through it, left to right meaning from its first net.
+
+        A part's first net is on the symbol's left (a battery's plus, the board's side of a pin), so the arrow points
+        right when the current goes from that net towards the other: through a battery it points left, minus to
+        plus, as the current runs inside one. Nothing is drawn when no current flows.
+        """
+        if not self.result or not self.result.ok:
+            return
+        fl = flow(p, self.result.solution)
+        if fl.still:
+            return
+        left = BOARD if isinstance(p, Pin) else p.nodes[0]
+        sign = 1 if fl.source == left else -1
+        f.stroke(*FLOW)
+        f.stroke_width(2)
+        f.line(cx - 16, cy, cx + 16, cy)
+        f.no_stroke()
+        f.fill(*FLOW)
+        tip = cx + 18 * sign
+        f.triangle(tip, cy, tip - 8 * sign, cy - 5, tip - 8 * sign, cy + 5)
+
+    def _meter_card(self, meter, x, y, w, h):
+        hovered = meter is self.hover
+        f.stroke_width(2 if hovered else 1)
+        f.stroke(*((90, 120, 200) if hovered else (205, 200, 190)))
+        f.fill(255, 255, 255)
+        f.rect(x, y, w, h, 10)
+        f.no_stroke()
+        f.fill(*INK)
+        f.text_size(14)
+        f.text("voltmeter", x + 12, y + 20)
+        f.fill(*FAINT)
+        f.text_size(11)
+        f.text("+ %s   − %s" % (meter.plus, meter.minus), x + 12, y + 35)
+        volts = meter.read(self.result)
+        f.fill(*INK)
+        f.text_size(24)
+        if volts is not None:
+            avg = " avg" if self.result and hasattr(self.result.solution, "pieces") else ""
+            f.text(_si(volts, "V") + avg, x + 12, y + 72)
+        else:
+            f.text("—", x + 12, y + 72)
+            f.fill(*PROBLEM_COLORS["floating"])
+            f.text_size(11)
+            solved = self.result is not None and self.result.ok
+            f.text("a lead is on a floating net" if solved else "not solved", x + 12, y + 90)
+        f.fill(*FAINT)
+        f.text_size(10)
+        f.text("click left: move +   ·   right: move −", x + 12, y + h - 8)
 
     def _slider(self, x, y, w, h, t, label):
         f.stroke(210, 205, 195)
@@ -275,6 +371,7 @@ class Bench:
             f.text_align("left", "baseline")
 
     def _scope(self, x, y, w, h):
+        self._scope_box = (x, y, w, h)
         f.stroke(205, 200, 190)
         f.stroke_width(1)
         f.fill(24, 28, 34)
@@ -307,6 +404,51 @@ class Bench:
         f.text_align("right", "baseline")
         f.text("%g V top · last %g s" % (top, self.scope.seconds), x + w - 10, y + h - 6)
         f.text_align("left", "baseline")
+        self._scope_cursors(x, y, w, h)
+
+    def _scope_x(self, t, x, w):
+        return x + 8 + (w - 16) * (1 - (self.scope.last_time - t) / self.scope.seconds)
+
+    def _scope_cursors(self, x, y, w, h):
+        """The marker and the cursor: a line each, and the readings at the cursor (and from the marker)."""
+        last = self.scope.last_time
+        if last is None:
+            return
+        if self.marker is not None and self.marker < last - self.scope.seconds:
+            self.marker = None                          # it has scrolled off the left edge
+        f.stroke_width(1)
+        if self.marker is not None:
+            f.stroke(150, 155, 165)
+            mx = self._scope_x(self.marker, x, w)
+            f.line(mx, y + 6, mx, y + h - 16)
+        if self.cursor is None:
+            return
+        f.stroke(235, 235, 240)
+        cx = self._scope_x(self.cursor, x, w)
+        f.line(cx, y + 6, cx, y + h - 16)
+        f.no_stroke()
+        f.fill(235, 235, 240)
+        f.text_size(11)
+        f.text_align("right", "top")
+        lines = ["%s s ago" % _short(last - self.cursor)]
+        if self.marker is not None:
+            lines[0] += "   Δt %s s" % _short(self.cursor - self.marker)
+        for n in self.scope.nets:
+            here = self.scope.at(n, self.cursor)
+            if here is None:
+                continue
+            line = "%s  %s" % (n, _si(here[1], "V"))
+            there = self.scope.at(n, self.marker) if self.marker is not None else None
+            if there is not None:
+                line += "   ΔV %s" % _si(here[1] - there[1], "V")
+            lines.append(line)
+        wide = max(f.text_width(line) for line in lines)
+        f.fill(24, 28, 34, 230)                         # the scope's own colour, so the readings sit clear of traces
+        f.rect(x + w - 16 - wide, y + 4, wide + 12, 15 * len(lines) + 6, 4)
+        f.fill(235, 235, 240)
+        for k, line in enumerate(lines):
+            f.text(line, x + w - 10, y + 8 + 15 * k)
+        f.text_align("left", "baseline")
 
     def _notes(self, x, y, w):
         f.no_stroke()
@@ -314,8 +456,14 @@ class Bench:
         f.text_size(13)
         if self.result is None:
             return
-        if self.hover is not None and self.result.ok:
+        if isinstance(self.hover, Voltmeter):
+            text = ("A voltmeter reads the difference in voltage between its two leads, and draws no current. "
+                    "Click the left of its card to move the + lead to the next net, the right to move the − lead.")
+        elif self.hover is not None and self.result.ok:
             text = self.result.explain(self.hover.name)
+            fl = flow(self.hover, self.result.solution)
+            if not fl.still:
+                text += " " + str(fl)
             said = self.result.circuit.model_note(self.hover)
             if said:
                 text += "  Model: " + said
@@ -334,6 +482,11 @@ class Bench:
                 lines = max(1, round(f.text_width("• " + q) / w + 0.5))
                 y += 16 * lines + 8
         return rest
+
+
+def _short(seconds):
+    """A time on the scope, to three figures: 0.123, 1.23, 12.3."""
+    return "%.3g" % seconds
 
 
 def _diode(cx, cy):

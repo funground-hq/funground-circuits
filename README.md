@@ -1,8 +1,10 @@
 # funground-circuits
 
 **Circuits you can code with.** Build a circuit in a few lines of Python, wire it to a simulated Arduino Nano, and
-watch it on a live bench: LEDs glow with the current the solver found, meters show volts, amps and watts, a scope
-draws voltages over time, and when something is wrong it tells you what and why, with the numbers. Your
+watch it on a live bench: LEDs glow with the current the solver found, meters show volts, amps and watts, arrows
+show which way each current flows, a voltmeter goes between any two nets, a scope draws voltages over time with a
+cursor to read them, and when something is wrong it tells you what and why, with the numbers. When a part's limits
+are not known, it says that too. Your
 [funground](https://github.com/funground-hq/funground) sketch drives the pins and reads them back, exactly as it would
 a real board.
 
@@ -75,7 +77,7 @@ Windows, macOS and Linux, so that no Rust is needed, are planned. Without Repath
 |---|---|
 | learning electronics, or teaching it | [The circuits lessons](docs/learn/README.md): ten short lessons, from Ohm's law to capacitors, mistakes and PWM |
 | writing sketches | [API reference](docs/reference/API.md) · [Parts and their models](docs/reference/Parts_and_Models.md) · [The Nano and line_link](docs/reference/Nano_and_line_link.md) |
-| building on it, or reviewing it | [Architecture](docs/developer/Architecture.md) · [Backends](docs/developer/Backends.md) · [Adding a part](docs/developer/Adding_a_part.md) · [Testing](docs/developer/Testing.md) · [The circuit document](docs/reference/Circuit_Document.md) |
+| building on it, or reviewing it | [Architecture](docs/developer/Architecture.md) · [Backends](docs/developer/Backends.md) · [Adding a part](docs/developer/Adding_a_part.md) · [Instruments](docs/developer/Instruments.md) · [Testing](docs/developer/Testing.md) · [The circuit document](docs/reference/Circuit_Document.md) |
 
 ## Examples
 

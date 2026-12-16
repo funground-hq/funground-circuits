@@ -30,6 +30,7 @@ flowchart TB
         X["solver.py — MNA + Newton + trapezoidal steps<br/>the spike's own solver, pure Python"]
         K["backends.py — native · ngspice<br/>operating_point() · transient()"]
         SC["scope.py — Scope"]
+        I["instruments.py — Flow, Voltmeter<br/>current direction · ratings not known"]
     end
     RP[("Repath (MIT, vendored)<br/>wheel on a computer · WebAssembly in Play")]
     NG[("ngspice<br/>desktop, tests only")]
@@ -37,6 +38,8 @@ flowchart TB
     S --> N
     B --> N
     B --> SC
+    B --> I
+    C --> I
     N --> C
     C --> P
     C --> E
@@ -56,6 +59,7 @@ flowchart TB
 | `circuit.py` | parts, nets, the document, problems, explanations | funground, pins, line_link |
 | `board.py` | the Nano's pins and its text protocol | funground, drawing |
 | `scope.py` | `(time, volts)` histories | drawing |
+| `instruments.py` | reading a solved answer: current direction, a voltmeter's leads, whether a rating is known ([Instruments.md](Instruments.md)) | drawing, solving |
 | `bench.py` | funground's drawing calls and the mouse | how anything is solved |
 | `backends.py`, `ngspice.py` | the document and an external engine | drawing, the board's protocol |
 

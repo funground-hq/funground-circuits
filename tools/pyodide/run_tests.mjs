@@ -1,8 +1,10 @@
 // Runs the package's tests inside Pyodide (Play's Python) under Node.
 //   node run_tests.mjs [extra_test_file.py ...]     (extra files are for checking the runner itself)
-// pytest is not in Pyodide's base, so a small stand-in covers what test_circuits.py and test_board.py use:
-// approx (numbers), raises, mark.skipif, mark.xfail, mark.parametrize, and the monkeypatch fixture (setattr, setenv,
-// delenv). Any other fixture is reported as a failure rather than silently skipped. Needs no network.
+// pytest is not in Pyodide's base, so a small stand-in covers what test_circuits.py, test_board.py and
+// test_instruments.py use:
+// approx (numbers), raises, importorskip (a module Pyodide lacks, such as funground, skips the test), mark.skipif,
+// mark.xfail, mark.parametrize, plain @pytest.fixture functions, and the monkeypatch fixture (setattr, setenv, delenv).
+// Any other fixture is reported as a failure rather than silently skipped. Needs no network.
 // The engine is Repath unless FUNGROUND_CIRCUITS_ENGINE=native (FC-D-018): its WebAssembly, built by
 // tools/repath/build_wasm.sh, is loaded from REPATH_WASM_DIR (default build/repath-wasm/node) and registered as the
 // module repath_wasm, which is how Play would hand it to Python.
@@ -33,7 +35,7 @@ function copy(dir, into, only) {
 }
 copy(path.join(repo, "funground_circuits"), "/work/funground_circuits");
 // Only these two files: the others need ngspice, funground or a checkout, which Pyodide does not have.
-const suites = ["test_circuits.py", "test_board.py"];
+const suites = ["test_circuits.py", "test_board.py", "test_instruments.py"];
 copy(path.join(repo, "tests"), "/work/tests", suites);
 for (const extra of process.argv.slice(2)) {
   py.FS.writeFile(`/work/tests/${path.basename(extra)}`, fs.readFileSync(extra));
@@ -97,8 +99,23 @@ class MonkeyPatch:
     def undo(self):
         while self._undo: self._undo.pop()()
 
+class Skip(Exception):
+    "A test that cannot run here, as pytest.importorskip or a fixture says."
+
+def importorskip(name):
+    try:
+        return __import__(name)
+    except ImportError:
+        raise Skip(f"no {name} here")
+
+fixtures = {}
+def fixture(f):
+    "pytest.fixture, plain form only: a test's parameter of the same name gets what the function returns."
+    fixtures[f.__name__] = f
+    return f
+
 pytest = types.ModuleType("pytest")
-pytest.approx, pytest.raises = approx, raises
+pytest.approx, pytest.raises, pytest.importorskip, pytest.fixture = approx, raises, importorskip, fixture
 pytest.mark = types.SimpleNamespace(skipif=skipif, parametrize=parametrize, xfail=xfail)
 sys.modules["pytest"] = pytest
 
@@ -113,6 +130,8 @@ for modname in suites:
             try:
                 mp = MonkeyPatch()
                 given = dict(kw, monkeypatch=mp) if "monkeypatch" in inspect.signature(fn).parameters else kw
+                given.update({p: fixtures[p]() for p in inspect.signature(fn).parameters
+                              if p not in given and p in fixtures})
                 missing = [p for p in inspect.signature(fn).parameters if p not in given]
                 if missing: raise TypeError(f"fixtures not supported by the stand-in: {missing}")
                 try:
@@ -123,6 +142,8 @@ for modname in suites:
                     failed.append(f"FAIL {label}: passed, but marked xfail(strict): {fn._xfail[0]}")
                 else:
                     passed += 1
+            except Skip:
+                skipped += 1
             except BaseException as e:
                 if hasattr(fn, "_xfail") and isinstance(e, AssertionError):
                     xfailed += 1

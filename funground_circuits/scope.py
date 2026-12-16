@@ -35,6 +35,24 @@ class Scope:
         start = points[-1][0] - self.seconds
         return [p for p in points if p[0] >= start]
 
+    def at(self, net, t):
+        """The reading of ``net`` taken at or just before circuit time ``t``, as (time, volts); None if none is kept.
+
+        The scope never blends two readings: between samples it shows the last one taken, which is a voltage the
+        circuit really had (the line drawn between them is only a guide for the eye).
+        """
+        found = None
+        for point in self._points[net]:
+            if point[0] > t:
+                break
+            found = point
+        return found
+
+    @property
+    def last_time(self):
+        """The circuit time of the newest reading, or None before the first."""
+        return self._last_time
+
     def clear(self):
         for points in self._points.values():
             points.clear()

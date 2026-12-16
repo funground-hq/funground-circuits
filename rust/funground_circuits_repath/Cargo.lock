@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "funground_circuits_repath"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "pyo3",
  "repath-core",

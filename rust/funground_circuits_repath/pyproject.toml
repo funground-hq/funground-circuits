@@ -4,10 +4,19 @@ build-backend = "maturin"
 
 [project]
 name = "funground-circuits-repath"
-version = "0.0.1"
+version = "0.1.0"
 description = "Repath (MIT, vendored at 748c75f) for funground-circuits on the desktop: the same calls as its WebAssembly"
 license = "LGPL-2.1-only"
+# Our licence, and the notices of every crate built in (Repath's MIT among them): their licences ask that the
+# notices go with each copy. LICENSE is a copy of the repository's (tests/test_packaging.py keeps them the same);
+# THIRD_PARTY_NOTICES.txt is written by tools/release/notices.py.
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.txt"]
 requires-python = ">=3.10"
+authors = [{ name = "Samir Joshi" }]
+
+[project.urls]
+Source = "https://github.com/funground-hq/funground-circuits"
+Repath = "https://github.com/Agustin-Delgado/repath"
 
 [tool.maturin]
 module-name = "funground_circuits_repath"

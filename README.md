@@ -56,19 +56,22 @@ f.run()
 
 ## Install
 
-Not on PyPI yet. From this repository, then Repath, which for now is built on your computer (it needs
-[Rust](https://rustup.rs); the repository pins the version):
+Not on PyPI yet: 0.1.0 is built and tested, and waits for the maintainer's PyPI set-up
+([Releasing](docs/developer/Releasing.md)). Until then, from this repository. funground-circuits needs Repath, so
+build Repath first, on your computer (it needs [Rust](https://rustup.rs); the repository pins the version):
 
 ```sh
 git clone https://github.com/funground-hq/funground-circuits
 cd funground-circuits
-python -m pip install -e ".[bench]" maturin==1.16.0
+python -m pip install maturin==1.16.0
 maturin build --release --locked -m rust/funground_circuits_repath/Cargo.toml -o dist
 python -m pip install --no-index --find-links dist funground-circuits-repath
+python -m pip install -e ".[bench]"
 ```
 
-(`[bench]` brings funground for the drawn bench; leave it out for circuits alone.) Ready-made Repath wheels for
-Windows, macOS and Linux, so that no Rust is needed, are planned. Without Repath, a circuit tells you how to get it;
+(`[bench]` brings funground for the drawn bench; leave it out for circuits alone.) Once published,
+`pip install "funground-circuits[bench]"` is all it takes, with ready-made Repath wheels for Windows, macOS and Linux
+and no Rust. Without Repath, a circuit tells you how to get it;
 `FUNGROUND_CIRCUITS_ENGINE=native` runs the spike's own solver instead, which needs nothing.
 
 ## Start here
@@ -77,7 +80,7 @@ Windows, macOS and Linux, so that no Rust is needed, are planned. Without Repath
 |---|---|
 | learning electronics, or teaching it | [The circuits lessons](docs/learn/README.md): ten short lessons, from Ohm's law to capacitors, mistakes and PWM |
 | writing sketches | [API reference](docs/reference/API.md) · [Parts and their models](docs/reference/Parts_and_Models.md) · [The Nano and line_link](docs/reference/Nano_and_line_link.md) |
-| building on it, or reviewing it | [Architecture](docs/developer/Architecture.md) · [Backends](docs/developer/Backends.md) · [Adding a part](docs/developer/Adding_a_part.md) · [Instruments](docs/developer/Instruments.md) · [Testing](docs/developer/Testing.md) · [The circuit document](docs/reference/Circuit_Document.md) |
+| building on it, or reviewing it | [Architecture](docs/developer/Architecture.md) · [Backends](docs/developer/Backends.md) · [Adding a part](docs/developer/Adding_a_part.md) · [Instruments](docs/developer/Instruments.md) · [Releasing](docs/developer/Releasing.md) · [Testing](docs/developer/Testing.md) · [The circuit document](docs/reference/Circuit_Document.md) |
 
 ## Examples
 

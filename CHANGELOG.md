@@ -11,6 +11,9 @@
   generator whose `yield` is `delay`, or a `loop(board, t)`) in the circuit's time and judges checks on pin levels,
   blink timing, PWM duty and currents, with events (the room goes dark, a button is pressed). The report names the
   first failed check and its time. Lesson 13 and `docs/reference/Checks.md`.
+- **Lesson 11 checks itself** (FC-S-033, CIR-9): `tests/test_lesson_11.py` checks every reading lesson 11 promises,
+  also in Pyodide; `tools/lesson11_run.py` drives its sketch on the drawn bench as a learner would (on desktop CI,
+  Linux and Windows). Recorded runs in `docs/developer/runs/`. The lesson now says D9 gives 4.995 V, not 4.99 V.
 
 ## 0.1.0 (not yet on PyPI)
 

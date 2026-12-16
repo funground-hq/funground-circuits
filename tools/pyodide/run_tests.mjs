@@ -3,7 +3,8 @@
 // pytest is not in Pyodide's base, so a small stand-in covers what test_circuits.py, test_board.py and
 // test_instruments.py use:
 // approx (numbers), raises, importorskip (a module Pyodide lacks, such as funground, skips the test), mark.skipif,
-// mark.xfail, mark.parametrize, plain @pytest.fixture functions, and the monkeypatch fixture (setattr, setenv, delenv).
+// mark.xfail, mark.parametrize, plain @pytest.fixture functions, and the monkeypatch fixture (setattr, setenv, delenv,
+// delitem).
 // Any other fixture is reported as a failure rather than silently skipped. Needs no network.
 // The engine is Repath unless FUNGROUND_CIRCUITS_ENGINE=native (FC-D-018): its WebAssembly, built by
 // tools/repath/build_wasm.sh, is loaded from REPATH_WASM_DIR (default build/repath-wasm/node) and registered as the
@@ -85,7 +86,7 @@ def parametrize(names, values):
     return deco
 
 class MonkeyPatch:
-    "The monkeypatch fixture's setattr, setenv and delenv, undone after the test."
+    "The monkeypatch fixture's setattr, setenv, delenv and delitem, undone after the test."
     def __init__(self): self._undo = []
     def setattr(self, target, name, value):
         old = getattr(target, name); self._undo.append(lambda: setattr(target, name, old)); setattr(target, name, value)
@@ -96,6 +97,11 @@ class MonkeyPatch:
     def delenv(self, name, raising=True):
         if name not in os.environ and raising: raise KeyError(name)
         self._env(name); os.environ.pop(name, None)
+    def delitem(self, mapping, name, raising=True):
+        if name not in mapping:
+            if raising: raise KeyError(name)
+            return
+        old = mapping[name]; self._undo.append(lambda: mapping.__setitem__(name, old)); del mapping[name]
     def undo(self):
         while self._undo: self._undo.pop()()
 

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- CIR-11 (the Nano) closed out against the Uno (FC-S-029): funground's board lessons and the frame-rate test now run on
+  both boards, and PWM dimming is checked on both, with the same current.
 - **An Uno** (FC-S-021, CIR-22): `circuits.Uno(circuit)`, the same chip as the Nano on the bigger board. A0 to A5
   only, the same PWM pins, 5 V and 3.3 V, and the L light driven through a buffer that follows pin 13, as on the R3.
   Its headers are listed in order as printed on the board, and `uno_picture.wiring_svg` draws them with a lead from

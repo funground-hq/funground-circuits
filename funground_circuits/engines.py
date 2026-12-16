@@ -29,6 +29,17 @@ class NativeEngine:
     """This package's own solver (solver.py): Modified Nodal Analysis, its own time steps and PWM averaging. The spike's
     solver (FC-01), kept as a reference: chosen only by asking for it (FC-D-018)."""
     name = "native"
+    # Where this engine's models differ from what the parts say (they describe Repath's, the default). A part's
+    # assumptions describe the model as solved, and that includes the engine (Result.assumptions).
+    assumptions = {
+        "diode": ("Shockley's law, straight beyond 1 A; no series resistance below that, no breakdown, no heating "
+                  "and no capacitance. (The spike's native solver.)"),
+        "led": ("Shockley's law with n = 2, fitted so the LED drops its colour's typical forward voltage at 10 mA; "
+                "straight beyond 1 A. No series resistance, no reverse breakdown, no heating. Brightness is taken as "
+                "proportional to current. (The spike's native solver.)"),
+        "capacitor": ("An ideal capacitor with no leak and no series resistance; time steps are trapezoidal, sized so "
+                      "the error in each stays under about 0.1 %. (The spike's native solver.)"),
+    }
 
     def steady(self, circuit):
         return circuit._native_steady()

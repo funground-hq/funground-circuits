@@ -372,3 +372,21 @@ def test_without_repath_a_circuit_says_so_and_never_falls_back(monkeypatch):
     monkeypatch.delenv(engines.ENVIRONMENT_VARIABLE, raising=False)
     with pytest.raises(ValueError, match="FUNGROUND_CIRCUITS_ENGINE=native"):
         circuits.Circuit()
+
+
+def test_the_model_a_learner_is_told_is_the_one_that_solved(monkeypatch):
+    # The parts' words describe Repath's diode; the native reference's diode is straight beyond 1 A (FC-S-012).
+    from funground_circuits import repath_engine
+    try:
+        repath_engine.binding()
+        both = (("native", "straight beyond 1 A"), ("repath", "hundredths of an ohm"))
+    except ValueError:                                    # a run on the native reference alone (Pyodide without Repath)
+        both = (("native", "straight beyond 1 A"),)
+    for name, says in both:
+        monkeypatch.setenv(engines.ENVIRONMENT_VARIABLE, name)
+        c = circuits.Circuit()
+        c.battery("p", "GND", 5)
+        c.resistor("p", "a", 220)
+        c.led("a", "GND")
+        line = next(a for a in c.solve().assumptions() if a.startswith("led"))
+        assert says in line

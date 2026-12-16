@@ -316,8 +316,9 @@ class Bench:
             return
         if self.hover is not None and self.result.ok:
             text = self.result.explain(self.hover.name)
-            if self.hover.assumptions:
-                text += "  Model: " + self.hover.assumptions
+            said = self.result.circuit.model_note(self.hover)
+            if said:
+                text += "  Model: " + said
         else:
             text = "Point at a part to see what it is doing, and why."
         rest = f.text_box(text, x, y, w, 150)

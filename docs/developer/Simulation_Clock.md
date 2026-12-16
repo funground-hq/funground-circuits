@@ -34,7 +34,7 @@ every domain on **one** clock, and two runs that agree.
 |---|---|---|
 | `CircuitDomain(nano_or_circuit, on_step=None)`: `advance_to(t)`, `publish()`, `result`, `t` | `funground_circuits/domain.py` | circuits |
 | `Bench(..., clock=clock)`: adds its circuit to the clock; `update()` hands the frame's time to `clock.tick`; `step()`; Space calls `clock.pause()` / `clock.resume()`; the scope samples every step (`on_step`) | `funground_circuits/bench.py` | circuits |
-| `Clock(step=1/60)`: `add`, `tick`, `pause`, `resume`, `step`, `run`, `link` | funground core (ADR-P2 § 8) | **core, not written yet** |
+| `Clock(step=1/60)`: `add`, `tick`, `pause`, `resume`, `step`, `run` (`run` ignores `paused`: headless runs never stop for a pause); `link` later | `funground.core_contracts.clock` in funground core, internal, not on `f` (ADR-P2 § 8, C1) | **core: funground #40, not merged** |
 | `FakeClock`: ADR-P2 §§ 2–3 only, for circuits' tests | `tests/clock_fake.py` | circuits, until core's lands |
 
 ### What `publish()` gives

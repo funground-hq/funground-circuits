@@ -1,8 +1,9 @@
-# The Repath engine: how funground-circuits can run on Repath instead of its own solver
+# The Repath engine: how funground-circuits runs on Repath
 
 Story FC-S-011 (the Repath gate), FC sprint 02. Decision FC-D-017 (the maintainer, 16 Dec 2026): "B Repath via gate story".
-Evidence: spike FC-02 (Lekhagar, `funground-circuits/spikes/02_reuse/RESULTS.md`). Status: **on a branch, behind a
-switch**. The native solver stays the default until the gate's bars (G-1 to G-8) pass and the maintainer adopts it.
+Evidence: spike FC-02 (Lekhagar, `funground-circuits/spikes/02_reuse/RESULTS.md`). Status: **adopted** (FC-D-018, the
+maintainer, 16 Dec, after the gate: 7 of 8 bars passed): Repath is the default engine (FC-S-012). The native solver
+is the spike's, kept as a reference: `FUNGROUND_CIRCUITS_ENGINE=native`.
 
 ## In one picture
 

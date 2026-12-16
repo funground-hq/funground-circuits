@@ -8,8 +8,10 @@ How funground-circuits is built, and why. For people who change it, embed it, or
 > **Every number a learner sees comes from solving the circuit.** An LED glows because the solver found a current
 > through it, not because a picture says "LED on". A pin reads 512 because the solver found 2.5 V there.
 
-Everything else follows from that: the circuit is a document independent of any picture; the solver is a separate
-layer behind a small interface; the board's pins are electrical parts; the bench only draws and reads the mouse.
+Everything else follows from that: the circuit is a document independent of any picture; the solving is a separate
+layer behind a small interface (an *engine*); the board's pins are electrical parts; the bench only draws and reads
+the mouse. The engine is **Repath** (FC-D-018, FC-ADR-002); the project's own first solver, the spike's, stays beside
+it as a reference.
 
 ## 2. The layers
 
@@ -23,10 +25,13 @@ flowchart TB
         N["board.py — Nano, Pin, LineLink<br/>pins as parts · line_link over a fake serial port"]
         C["circuit.py — Circuit, Result, Problem<br/>the document · run() and solve() · diagnostics · explain()"]
         P["parts.py — Resistor, LED, Capacitor, ...<br/>terminals, parameters, ratings, fidelity, stamp()"]
-        X["solver.py — MNA + Newton + trapezoidal steps<br/>pure Python, no dependencies"]
+        E["engines.py — which engine solves<br/>repath (default) · native (the spike's reference)"]
+        R["repath_engine.py — parts → Repath's netlist<br/>a live run · answers as Solutions"]
+        X["solver.py — MNA + Newton + trapezoidal steps<br/>the spike's own solver, pure Python"]
         K["backends.py — native · ngspice<br/>operating_point() · transient()"]
         SC["scope.py — Scope"]
     end
+    RP[("Repath (MIT, vendored)<br/>wheel on a computer · WebAssembly in Play")]
     NG[("ngspice<br/>desktop, tests only")]
     S --> B
     S --> N
@@ -34,7 +39,10 @@ flowchart TB
     B --> SC
     N --> C
     C --> P
-    C --> X
+    C --> E
+    E --> R
+    E --> X
+    R --> RP
     K --> C
     K -.-> NG
 ```
@@ -42,7 +50,9 @@ flowchart TB
 | Module | Knows about | Never knows about |
 |---|---|---|
 | `parts.py` | its own equations, ratings, assumptions | nets of other parts, drawing, time stepping |
-| `solver.py` | building and solving `A x = b` | what a part *is*, words, drawing |
+| `engines.py` | which engine a circuit gets (`FUNGROUND_CIRCUITS_ENGINE`) | how any of them solves |
+| `repath_engine.py` | turning parts into Repath's netlist, Repath's live run, its answers as `Solution`s | words, drawing, problems |
+| `solver.py` | building and solving `A x = b` (the native reference) | what a part *is*, words, drawing |
 | `circuit.py` | parts, nets, the document, problems, explanations | funground, pins, line_link |
 | `board.py` | the Nano's pins and its text protocol | funground, drawing |
 | `scope.py` | `(time, volts)` histories | drawing |
@@ -50,8 +60,10 @@ flowchart TB
 | `backends.py`, `ngspice.py` | the document and an external engine | drawing, the board's protocol |
 
 **The import rule:** only `bench.py` imports funground, and `funground_circuits.Bench` is loaded lazily
-(`__getattr__` in `__init__.py`). So `import funground_circuits` needs nothing installed: it runs in Play's Pyodide
-with no download beyond its own source: 55 KB for the solver and the board, 75 KB with the bench and the ngspice adapter.
+(`__getattr__` in `__init__.py`). `import funground_circuits` itself needs nothing; making a `Circuit` needs Repath:
+on a computer the `funground-circuits-repath` wheel (`rust/`), in Play Repath's WebAssembly (333 KB gzipped) beside
+the package's own source (about 80 KB). Without Repath, `Circuit()` fails at once and says how to get it, or to choose
+the native reference; it never falls back by itself (FC-S-012).
 
 ## 3. The circuit document
 
@@ -70,6 +82,11 @@ Saved as JSON (`Circuit.to_dict()`, schema `funground-circuits/1`); the board is
 states, not as its internal parts. Full format: [Circuit_Document.md](../reference/Circuit_Document.md).
 
 ## 4. How the solver works
+
+Circuits are solved by Repath: [Repath_Engine.md](Repath_Engine.md) says how the parts become its netlist, how its
+live run is kept from frame to frame, and where it is limited. This section describes the **native** solver, the
+spike's, which stays as the reference (`FUNGROUND_CIRCUITS_ENGINE=native`) and is the clearest picture of what any
+circuit simulator does: Repath works the same way, with its own steps.
 
 ### 4.1 Modified Nodal Analysis (MNA), with a worked example
 
@@ -221,15 +238,15 @@ Space pauses the circuit's time. It uses only public funground calls, so it runs
 ## 8. Backends
 
 `backends.py` is the boundary any engine must meet: `operating_point(circuit) -> {net: volts}` and
-`transient(circuit, stop, step, nets) -> (times, {net: [volts]})`. The native solver is the one everything uses;
-ngspice is the reference that checks it in the tests. [Backends.md](Backends.md) says how a third (ngspice compiled
-to WebAssembly, or Repath) would plug in, and what was measured for each in the spike.
+`transient(circuit, stop, step, nets) -> (times, {net: [volts]})`; ngspice behind it checks the answers in the tests
+([Backends.md](Backends.md)). Separate from that, the **engine** (`engines.py`) is what a `Circuit` solves with:
+Repath by default ([Repath_Engine.md](Repath_Engine.md)), or the native reference. The whole suite runs on either.
 
 ## 9. What is deliberately not here (yet)
 
 | Not here | Why | Next step |
 |---|---|---|
-| Inductors, transistors, motors, op-amps | each needs a model worth trusting and a learning project that needs it | added against a concrete lesson |
+| Inductors, transistors, motors, op-amps | each needs a learning project that needs it; Repath has the models | wired in against a concrete lesson (FC-S-009) |
 | Breadboard and schematic drawing | the document is ready for them (§ 3); the bench shows cards | a view module |
 | Running Arduino C (`.ino`) | funground's learners write Python; firmware would need an AVR emulator (avr8js, MIT) on the `Pin` boundary | only if learners ask for it |
 | `from funground import circuits` | a public name in funground's core is a decision for its maintainer | a stub as for `funground.ml` |

@@ -248,8 +248,9 @@ class Diode(Part):
     kind = "diode"
     terminals = ("anode", "cathode")
     fidelity = "simplified"
-    assumptions = ("Shockley's law, straight beyond 1 A; no series resistance below that, no breakdown, no heating "
-                   "and no capacitance.")
+    assumptions = ("Shockley's law, as Repath solves it, behind a few hundredths of an ohm (n x 26 mV per amp); no "
+                   "breakdown, no heating and no capacitance. (The spike's native solver makes it straight beyond 1 A "
+                   "instead.)")
     nonlinear = True
     rating: Rating = field(default_factory=lambda: Rating(max_current=0.2, absolute_current=0.3,
                                                          source="1N4148-like small-signal diode"))
@@ -307,7 +308,7 @@ class LED(Diode):
     forward_volts: float | None = None
     kind = "led"
     assumptions = ("Shockley's law with n = 2, fitted so the LED drops its colour's typical forward voltage at "
-                   "10 mA. No series resistance, no reverse breakdown, no heating. Brightness is taken as "
+                   "10 mA. A few hundredths of an ohm in series, no reverse breakdown, no heating. Brightness is taken as "
                    "proportional to current.")
     rating: Rating = field(default_factory=lambda: Rating(max_current=0.020, absolute_current=0.030,
                                                          source="a typical 5 mm LED"))
@@ -343,8 +344,9 @@ class Capacitor(Part):
     kind = "capacitor"
     terminals = ("a", "b")
     fidelity = "ideal"
-    assumptions = ("An ideal capacitor with no leak and no series resistance; time steps are trapezoidal, sized so "
-                   "the error in each stays under about 0.1 %.")
+    assumptions = ("An ideal capacitor with no leak and no series resistance; Repath sizes the time steps so the "
+                   "error in each stays under about 0.1 % (SPICE's usual tolerance). PWM into a capacitor: Repath's "
+                   "steps do not stop at the pin's edges, so a small average current can be a few % off.")
 
     def __post_init__(self):
         self.volts = self.start_volts                  # the voltage at the end of the last accepted time step

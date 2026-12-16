@@ -1,11 +1,11 @@
 // Runs the package's tests inside Pyodide (Play's Python) under Node.
 //   node run_tests.mjs [extra_test_file.py ...]     (extra files are for checking the runner itself)
 // pytest is not in Pyodide's base, so a small stand-in covers what test_circuits.py and test_board.py use:
-// approx (numbers), raises, mark.skipif, mark.xfail, mark.parametrize. Fixtures are NOT supported: such a test is reported
-// as a failure rather than silently skipped. Needs no network: the package is pure Python.
-// FUNGROUND_CIRCUITS_ENGINE=repath runs them on Repath (FC-S-011): its WebAssembly, built by tools/repath/build_wasm.sh,
-// is loaded from REPATH_WASM_DIR (default build/repath-wasm/node) and registered as the module repath_wasm, which is
-// how Play would hand it to Python.
+// approx (numbers), raises, mark.skipif, mark.xfail, mark.parametrize, and the monkeypatch fixture (setattr, setenv,
+// delenv). Any other fixture is reported as a failure rather than silently skipped. Needs no network.
+// The engine is Repath unless FUNGROUND_CIRCUITS_ENGINE=native (FC-D-018): its WebAssembly, built by
+// tools/repath/build_wasm.sh, is loaded from REPATH_WASM_DIR (default build/repath-wasm/node) and registered as the
+// module repath_wasm, which is how Play would hand it to Python.
 import { loadPyodide } from "pyodide";
 import { createRequire } from "node:module";
 import fs from "node:fs";
@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, "../..");
 const py = await loadPyodide({ indexURL: path.join(here, "node_modules", "pyodide") });
-const engine = process.env.FUNGROUND_CIRCUITS_ENGINE || "native";
+const engine = process.env.FUNGROUND_CIRCUITS_ENGINE || "repath";
 if (engine === "repath") {
   const dir = path.resolve(process.env.REPATH_WASM_DIR || path.join(repo, "build", "repath-wasm", "node"));
   py.registerJsModule("repath_wasm", createRequire(import.meta.url)(path.join(dir, "repath_wasm.js")));
@@ -82,6 +82,21 @@ def parametrize(names, values):
         return f
     return deco
 
+class MonkeyPatch:
+    "The monkeypatch fixture's setattr, setenv and delenv, undone after the test."
+    def __init__(self): self._undo = []
+    def setattr(self, target, name, value):
+        old = getattr(target, name); self._undo.append(lambda: setattr(target, name, old)); setattr(target, name, value)
+    def _env(self, name):
+        old = os.environ.get(name)
+        self._undo.append(lambda: os.environ.__setitem__(name, old) if old is not None else os.environ.pop(name, None))
+    def setenv(self, name, value): self._env(name); os.environ[name] = value
+    def delenv(self, name, raising=True):
+        if name not in os.environ and raising: raise KeyError(name)
+        self._env(name); os.environ.pop(name, None)
+    def undo(self):
+        while self._undo: self._undo.pop()()
+
 pytest = types.ModuleType("pytest")
 pytest.approx, pytest.raises = approx, raises
 pytest.mark = types.SimpleNamespace(skipif=skipif, parametrize=parametrize, xfail=xfail)
@@ -96,9 +111,14 @@ for modname in suites:
             label = f"{modname}::{name}" + (f"[{i}]" if "_params" in vars(fn) else "")
             if hasattr(fn, "_skip"): skipped += 1; continue
             try:
-                missing = [p for p in inspect.signature(fn).parameters if p not in kw]
+                mp = MonkeyPatch()
+                given = dict(kw, monkeypatch=mp) if "monkeypatch" in inspect.signature(fn).parameters else kw
+                missing = [p for p in inspect.signature(fn).parameters if p not in given]
                 if missing: raise TypeError(f"fixtures not supported by the stand-in: {missing}")
-                fn(**kw)
+                try:
+                    fn(**given)
+                finally:
+                    mp.undo()
                 if hasattr(fn, "_xfail") and fn._xfail[1]:
                     failed.append(f"FAIL {label}: passed, but marked xfail(strict): {fn._xfail[0]}")
                 else:

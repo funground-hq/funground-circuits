@@ -4,15 +4,15 @@ from __future__ import annotations
 
 import json
 import math
-import os
 
 import pytest
 
 import funground_circuits as circuits
+from funground_circuits import engines
 
 # These count the native solver's own time steps (docs/developer/Time_Steps.md). Under another engine there are none to
 # count; FC-S-011's gate bar G-1 names exactly these two, set before any run.
-native_only = pytest.mark.skipif(os.environ.get("FUNGROUND_CIRCUITS_ENGINE", "native") != "native",
+native_only = pytest.mark.skipif(engines.chosen() != "native",
                                  reason="counts the native solver's own steps")
 
 
@@ -353,3 +353,22 @@ def test_a_negative_resistance_is_an_answer_not_an_exception():
     c.resistor("p", "a", -100)
     c.resistor("a", "GND", 100)
     c.solve()                                             # a Result, with problems, whichever engine solves it
+
+
+# --- FC-S-012: Repath is the default engine; the native solver is the spike's reference (FC-D-018) ----------------
+def test_repath_is_the_default_and_native_is_asked_for(monkeypatch):
+    monkeypatch.delenv(engines.ENVIRONMENT_VARIABLE, raising=False)
+    assert engines.chosen() == "repath"
+    monkeypatch.setenv(engines.ENVIRONMENT_VARIABLE, "native")
+    assert circuits.Circuit().engine.name == "native"
+
+
+def test_without_repath_a_circuit_says_so_and_never_falls_back(monkeypatch):
+    from funground_circuits import repath_engine
+
+    def missing():
+        raise ValueError("Repath is not installed here")
+    monkeypatch.setattr(repath_engine, "binding", missing)
+    monkeypatch.delenv(engines.ENVIRONMENT_VARIABLE, raising=False)
+    with pytest.raises(ValueError, match="FUNGROUND_CIRCUITS_ENGINE=native"):
+        circuits.Circuit()

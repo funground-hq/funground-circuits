@@ -5,7 +5,7 @@
 #                                                 and the tests again inside Pyodide (Play's Python) under Node
 #   a push of docs only                           nothing (the path filters)
 #
-# S-457 (the Repath gate, FC sprint 02) adds, on the same triggers:
+# FC-S-011 (the Repath gate, FC sprint 02) adds, on the same triggers:
 #   repath-windows   a push: the Repath wheel built from third_party/repath with the pinned toolchain, and the suite
 #                    under FUNGROUND_CIRCUITS_ENGINE=repath (gate bar G-5)
 #   repath-linux     a pull request: the same on Linux 3.11 with ngspice and the board lessons

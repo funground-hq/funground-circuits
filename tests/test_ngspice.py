@@ -51,7 +51,7 @@ def test_rc_charging_agrees_with_ngspice():
         assert abs(native - 5 * (1 - math.exp(-second))) <= 0.01 * spice["v"][k]
 
 
-# S-449 (PWM) --------------------------------------------------------------------------------------------------------
+# FC-S-003 (PWM) --------------------------------------------------------------------------------------------------------
 
 def _spice_average(times, values, start, stop):
     """The time average of a sampled signal between two times (trapezoids between samples)."""

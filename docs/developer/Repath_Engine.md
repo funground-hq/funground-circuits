@@ -1,6 +1,6 @@
 # The Repath engine: how funground-circuits can run on Repath instead of its own solver
 
-Story S-457 (the Repath gate), FC sprint 02. Decision D-221 (the maintainer, 16 Dec 2026): "B Repath via gate story".
+Story FC-S-011 (the Repath gate), FC sprint 02. Decision FC-D-017 (the maintainer, 16 Dec 2026): "B Repath via gate story".
 Evidence: spike FC-02 (Lekhagar, `funground-circuits/spikes/02_reuse/RESULTS.md`). Status: **on a branch, behind a
 switch**. The native solver stays the default until the gate's bars (G-1 to G-8) pass and the maintainer adopts it.
 
@@ -42,7 +42,7 @@ Two places could hold the switch:
 | What Repath does | Newton on a netlist we build for every step (our trapezoidal companion as a resistor and a current source) | its own steps, error control, PWM edges and live run |
 | What we still own | stepping, error estimates, PWM edges | nothing of the solving |
 | Cost | a netlist built and compiled for every step | one netlist per change; a frame is one `advance` |
-| Reuse | little: the point of D-221 is lost | the whole engine |
+| Reuse | little: the point of FC-D-017 is lost | the whole engine |
 
 **Chosen: per run.** `Circuit` keeps its checks before solving and its `Result` after. What sits between moves into
 an engine object with three calls, the same three the public API has:
@@ -81,16 +81,16 @@ so the learner sees a Problem, not a traceback; the native engine solves those, 
 ## The live run
 
 `RepathEngine` keeps one live simulation per circuit. It holds the `Circuit` signature it was built from: the same
-one S-451 uses to notice a change (every part's name, nets and parameters).
+one FC-S-005 uses to notice a change (every part's name, nets and parameters).
 
 - **Nothing changed:** `run(seconds)` is one `advance` to the new time, and `now()` answers with the run's last
-  sample (a board reads every frame; rebuilding there restarted the run every frame: S-457 review). A capacitor whose
+  sample (a board reads every frame; rebuilding there restarted the run every frame: FC-S-011 review). A capacitor whose
   voltage a sketch has set counts as a change. A new `step` only raises or lowers the run's ceiling.
 - **Anything changed** (a pin written, a knob turned, a part added): a new netlist, with each capacitor at its
   present voltage, and a new live run from the present. Repath starts it at its operating point with the capacitors
   held, which is what the native solver's first small step does. The run begins with a 0.1 µs ceiling, raised at
   once: Repath's first step is a fiftieth of the ceiling, by backward Euler, and from a 1/60 s ceiling that was 4.5 %
-  low on a 1 ms RC (S-457 review). From 2 ns it grows by its error control, and costs no measurable time.
+  low on a 1 ms RC (FC-S-011 review). From 2 ns it grows by its error control, and costs no measurable time.
 - **`run(seconds, step)`:** `step` becomes Repath's largest step, so a given step still limits how coarse the answer
   can be.
 - **The answer returned:** the last sample becomes a `Solution`. Each capacitor's voltage and current are copied back
@@ -101,7 +101,7 @@ returned is the average over the run: each pair of samples is a trapezoid, weigh
 rule the native engine uses, so `parts.report` averages each part's volts, amps and watts piece by piece, and the
 peak current is checked against ratings as before.
 
-**`solve()` with a switching pin and no capacitor** keeps the exact average over on/off states (S-449). The states
+**`solve()` with a switching pin and no capacitor** keeps the exact average over on/off states (FC-S-003). The states
 are walked as now, and each one is a Repath operating point.
 
 ## Currents
@@ -115,7 +115,7 @@ engine, which works them out as before):
   law by the difference between the two models.
 - **A capacitor's current:** by Kirchhoff's current law at one of its ends, from the other parts there. Repath's own
   element current for a capacitor is the mean over the step just taken, not the current at the sample: 9 % off the
-  resistor in series with it (S-457 review). Only when both ends also have another capacitor (or ground) on them is
+  resistor in series with it (FC-S-011 review). Only when both ends also have another capacitor (or ground) on them is
   Repath's mean used. In a steady state a capacitor carries nothing, as in the native engine.
 
 ## Where Repath runs

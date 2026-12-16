@@ -1,8 +1,8 @@
-# PWM (design note, S-449)
+# PWM (design note, FC-S-003)
 
-How a pin that switches by itself (Arduino's `analogWrite`) is solved. Story S-449 (PWM); decisions FC-D-007 (why
+How a pin that switches by itself (Arduino's `analogWrite`) is solved. Story FC-S-003 (PWM); decisions FC-D-007 (why
 the first system left it out) and FC-D-010 (the call's name and range, the maintainer's). Tests: `tests/test_board.py`
-(the S-449 block: the exact average, the pins, the peak warning, saving) and `tests/test_ngspice.py` (the LED's
+(the FC-S-003 block: the exact average, the pins, the peak warning, saving) and `tests/test_ngspice.py` (the LED's
 average current and an RC filter, against ngspice's transient with a PULSE source).
 
 ## The problem

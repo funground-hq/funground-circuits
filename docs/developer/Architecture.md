@@ -123,7 +123,7 @@ Over a step of h seconds, a capacitor becomes a conductance plus a current sourc
 stamp, and the system is solved as before. Steps are **trapezoidal** (i = 2C/h × (V_now − V_before) − I_before,
 second-order accurate), with one tiny **backward Euler** step after anything changes so a jump does not ring. Each
 step's length comes from an error estimate: short while things move fast, a whole frame once they settle. The design
-note is [Time_Steps.md](Time_Steps.md) (S-451, FC-D-009). An RC of 10 µs and one of 1 s both stay within 0.05 % of
+note is [Time_Steps.md](Time_Steps.md) (FC-S-005, FC-D-009). An RC of 10 µs and one of 1 s both stay within 0.05 % of
 the exact curve; `test_r7_*` holds R7 to 1 % against ngspice.
 
 ### 4.4 Who owns time (co-simulation)
@@ -156,14 +156,14 @@ sequenceDiagram
 | | Desktop CPython 3.13 | Play's Pyodide 314 (in Node 22) |
 |---|---|---|
 | LED on a pin (one nonlinear solve) | 0.047 ms (spike) · 0.052 ms (now) | 0.088 ms (spike) · 0.075–0.095 ms (now) |
-| One 60 fps frame, 23 nets, one capacitor, two LEDs, settled | 2.6 ms (spike, 17 steps of 1 ms) · 0.46 ms (S-451, 1 step) | 4.1 to 5.6 ms (spike) · 1.0 ms (S-451) |
-| The same frame with pin 9 written first | 2.0 ms (S-451) | 4.0 to 4.3 ms (S-451) |
+| One 60 fps frame, 23 nets, one capacitor, two LEDs, settled | 2.6 ms (spike, 17 steps of 1 ms) · 0.46 ms (FC-S-005, 1 step) | 4.1 to 5.6 ms (spike) · 1.0 ms (FC-S-005) |
+| The same frame with pin 9 written first | 2.0 ms (FC-S-005) | 4.0 to 4.3 ms (FC-S-005) |
 
 "Now" is after two robustness fixes made once 500 random circuits were thrown at it: a 1e-12 S leak from every net to
 GND (so a part joined to nothing still solves, and is reported as floating) and a per-row test for a zero pivot. They
 cost about 20 % on the desktop. Measured on a 4-core 2.1 GHz Xeon; Pyodide 314.0.8 in Node 22.
 
-The frame cost grows with steps × nets³. S-451 (a time step from the circuit) cut a settled frame to one step;
+The frame cost grows with steps × nets³. FC-S-005 (a time step from the circuit) cut a settled frame to one step;
 a frame where a pin changes is now mostly the write's own solve (an LED turning on from cold takes Newton 5 to 13
 tries), the next thing to make cheaper.
 
@@ -200,7 +200,7 @@ A pin is a part with one terminal whose other side is the chip (tied to GND and 
 
 **PWM.** `nano.analog_write` makes a pin switch by itself (HIGH for value/255 of each 2 ms or 1 ms period). With no
 capacitor the answer is the exact average of one solve per on-off combination; with capacitors `run()` steps through
-every edge. Readings are averages, peaks are checked against ratings. Design note: [PWM.md](PWM.md) (S-449).
+every edge. Readings are averages, peaks are checked against ratings. Design note: [PWM.md](PWM.md) (FC-S-003).
 
 The board also adds its 5V and 3V3 pins (sources behind 0.05 Ω and 0.2 Ω) and, unless `onboard_led=False`, the
 **L** light on D13 through 1 kΩ (assumed).

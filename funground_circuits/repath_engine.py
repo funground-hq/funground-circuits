@@ -1,6 +1,6 @@
 """The Repath engine: a circuit's parts as Repath's netlist, solved by Repath, answered as this package's Solutions.
 
-Story S-457 (the Repath gate); design note docs/developer/Repath_Engine.md; decision D-221. Repath (MIT) is vendored
+Story FC-S-011 (the Repath gate); design note docs/developer/Repath_Engine.md; decision FC-D-017. Repath (MIT) is vendored
 in third_party/repath and reached two ways, with the same calls:
 
 - desktop Python: the wheel ``funground-circuits-repath`` (import ``funground_circuits_repath``);
@@ -156,7 +156,7 @@ def netlist(circuit, capacitors_held, pins_switch):
             wave = _dc(volts)
             if pins_switch and p.mode == "output" and p.duty is not None:   # whatever ``forced`` was left at
                 period = p.period
-                # 1 ns edges: with zero-length edges Repath steps over them (S-457, run 4: 3.03 V for 0.79 V). The
+                # 1 ns edges: with zero-length edges Repath steps over them (FC-S-011, run 4: 3.03 V for 0.79 V). The
                 # width is 1 ns short, so the pulse's area, and so every average, is exactly duty x period.
                 wave = {"type": "pulse", "v1": 0.0, "v2": PIN_MODEL["supply_volts"], "rise": EDGE, "fall": EDGE,
                         "width": p.duty * period - EDGE, "period": period, "delay": -math.fmod(circuit.time, period)}
@@ -201,7 +201,7 @@ def netlist(circuit, capacitors_held, pins_switch):
 def _kcl_plan(cap, components):
     """How to read a held capacitor's current at a sample: by Kirchhoff's current law at one of its ends, from the
     other parts there. Repath's own number for a capacitor is the mean over the step just taken (``i_mean``), which is
-    not the current at the sample: 9 % off a resistor in series with it, a frame into an RC (S-457 review). Falls back
+    not the current at the sample: 9 % off a resistor in series with it, a frame into an RC (FC-S-011 review). Falls back
     to it when both ends have another capacitor (or ground) on them."""
     me = next(c for c in components if c["name"] == cap)
     for end, sign in ((me["a"], -1.0), (me["b"], 1.0)):   # a to b is minus what leaves a, plus what leaves b
@@ -294,7 +294,7 @@ class RepathEngine:
         """The steady state: Repath's operating point, carried on by one 1 ns step. Capacitors are open, PWM pins steady
         at their ``forced``. The step is there for the currents: an operating point alone gives no element currents,
         and the first sample of a live run gives a diode's from before Newton's last iteration (3 % off with a series
-        resistance; found in S-457, run 3). One step later every current balances (KCL to about 1e-11 A)."""
+        resistance; found in FC-S-011, run 3). One step later every current balances (KCL to about 1e-11 A)."""
         live = self._begin(circuit, INSTANT, pins_switch=False, held=False)
         return self._advance(live, INSTANT)[-1]
 
@@ -348,7 +348,7 @@ class RepathEngine:
             raise _error("take the circuit", e) from None
         try:
             # Repath starts a run with a tenth of a fifth of the ceiling, by backward Euler for 8 steps: from a 1/60 s
-            # ceiling that is a 0.33 ms step, 3 to 5 % off for a 1 ms RC (S-457 review). Starting from a short
+            # ceiling that is a 0.33 ms step, 3 to 5 % off for a 1 ms RC (FC-S-011 review). Starting from a short
             # ceiling and raising it gives the native engine's start: tiny damped steps, then the error control.
             meta = sim.begin_live(min(max_step, LIVE_START))
             if max_step > LIVE_START:

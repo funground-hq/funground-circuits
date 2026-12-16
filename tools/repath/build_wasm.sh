@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds Repath's WebAssembly from the vendored copy (third_party/repath, FC-D-012) with the pinned toolchain
-# (rust-toolchain.toml, FC-D-013). S-457, the Repath gate.
+# (rust-toolchain.toml, FC-D-013). FC-S-011, the Repath gate.
 #   tools/repath/build_wasm.sh [out_dir]      default out_dir: build/repath-wasm
 # Writes out_dir/node (for the Pyodide tests under Node) and out_dir/web (what Play would load).
 # Needs: rustup (it reads rust-toolchain.toml), and wasm-bindgen-cli 0.2.126, the version Repath's Cargo.lock pins:

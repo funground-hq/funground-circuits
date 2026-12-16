@@ -1,4 +1,4 @@
-# The wheel that carries Repath to desktop Python (S-457; working name, FC-D-014). Same calls as Repath's WebAssembly.
+# The wheel that carries Repath to desktop Python (FC-S-011; working name, FC-D-014). Same calls as Repath's WebAssembly.
 [package]
 name = "funground_circuits_repath"
 version = "0.0.1"

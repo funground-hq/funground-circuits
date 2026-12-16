@@ -3,7 +3,7 @@
 // pytest is not in Pyodide's base, so a small stand-in covers what test_circuits.py and test_board.py use:
 // approx (numbers), raises, mark.skipif, mark.xfail, mark.parametrize. Fixtures are NOT supported: such a test is reported
 // as a failure rather than silently skipped. Needs no network: the package is pure Python.
-// FUNGROUND_CIRCUITS_ENGINE=repath runs them on Repath (S-457): its WebAssembly, built by tools/repath/build_wasm.sh,
+// FUNGROUND_CIRCUITS_ENGINE=repath runs them on Repath (FC-S-011): its WebAssembly, built by tools/repath/build_wasm.sh,
 // is loaded from REPATH_WASM_DIR (default build/repath-wasm/node) and registered as the module repath_wasm, which is
 // how Play would hand it to Python.
 import { loadPyodide } from "pyodide";

@@ -14,7 +14,7 @@
 //! | `liveTime()`        | `live_time()`         |
 //!
 //! Results that are records come back as JSON text, as from the WebAssembly; traces as lists of floats.
-//! Story S-457 (the Repath gate); design note `docs/developer/Repath_Engine.md`.
+//! Story FC-S-011 (the Repath gate); design note `docs/developer/Repath_Engine.md`.
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use repath_core::prelude::*;

@@ -11,7 +11,7 @@ import pytest
 import funground_circuits as circuits
 
 # These count the native solver's own time steps (docs/developer/Time_Steps.md). Under another engine there are none to
-# count; S-457's gate bar G-1 names exactly these two, set before any run.
+# count; FC-S-011's gate bar G-1 names exactly these two, set before any run.
 native_only = pytest.mark.skipif(os.environ.get("FUNGROUND_CIRCUITS_ENGINE", "native") != "native",
                                  reason="counts the native solver's own steps")
 
@@ -239,7 +239,7 @@ def test_board_result_is_fresh_after_adding_a_part():
     assert n.result.v("A0") == pytest.approx(2.5, abs=0.01)
 
 
-# S-451 (a time step from the circuit): trapezoidal steps sized by an error estimate --------------------------------
+# FC-S-005 (a time step from the circuit): trapezoidal steps sized by an error estimate --------------------------------
 
 def _rc(ohms, farads):
     c = circuits.Circuit()
@@ -308,7 +308,7 @@ def test_a_far_too_fast_rc_does_not_hang():
     assert c["C1"].volts == pytest.approx(5, abs=0.01)
 
 
-# --- S-457's independent review: four things the suite did not catch, under either engine --------------------------
+# --- FC-S-011's independent review: four things the suite did not catch, under either engine --------------------------
 def _battery_rc(ohms, farads):
     c = circuits.Circuit()
     c.battery("p", "GND", 9, name="B")

@@ -8,7 +8,7 @@ questions, the same three the public API asks:
     run(circuit, seconds, step)   -> Solution    run(): time moves on (None when no time passed)
 
 The engine is chosen when a circuit is made, from the environment variable ``FUNGROUND_CIRCUITS_ENGINE`` (``native``
-unless it says ``repath``; FC-D-015). Story S-457 (the Repath gate); design note docs/developer/Repath_Engine.md.
+unless it says ``repath``; FC-D-015). Story FC-S-011 (the Repath gate); design note docs/developer/Repath_Engine.md.
 """
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-# FC-D-013 (S-457, the Repath gate): the Rust that builds vendored Repath and the funground-circuits-repath wheel.
+# FC-D-013 (FC-S-011, the Repath gate): the Rust that builds vendored Repath and the funground-circuits-repath wheel.
 [toolchain]
 channel = "1.97.0"
 targets = ["wasm32-unknown-unknown"]

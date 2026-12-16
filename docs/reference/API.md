@@ -184,7 +184,8 @@ shared clock steps (ADR-P2). `domain.advance_to(t)` moves the circuit to the clo
 
 | | |
 |---|---|
-| `circuits.plug_in(nano, clock=None)` | from now on `import serial` gives a stand-in whose every port is this Nano; the lessons' `board.py` then works unchanged |
+| `circuits.plug_in(board, clock=None, firmware="line_link")` | from now on `import serial` gives a stand-in whose every port is this board; the lessons' `board.py` then works unchanged. `firmware="fg_link"` (an Uno only) answers funground's fg_link 2 ([fg_link.md](fg_link.md)) |
+| `circuits.serial_module(board, clock=None, firmware="line_link")` | that stand-in module, without putting it in place; `module.links` holds every connection, each with its `transcript` |
 | `circuits.serial_module(nano, clock=None)` *(developer)* | the stand-in module itself |
 | `circuits.LineLink(nano, clock=None, max_step=0.25)` *(developer)* | the serial port: `in_waiting`, `read(n)`, `write(bytes)` |
 

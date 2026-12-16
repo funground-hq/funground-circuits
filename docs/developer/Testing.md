@@ -23,6 +23,7 @@ Optional layers switch on by themselves when their tool is there:
 | The reference circuits, board, document | nothing | always |
 | Against ngspice | the `ngspice` program on the PATH (`apt install ngspice`) | `tests/test_ngspice.py` |
 | The bench examples | funground (`pip install -e ".[bench]"`) | `tests/test_examples.py` |
+| fg_link's words, against its source | `FUNGROUND_EXAMPLES` as below (the checkout's `fg_link/fg_link/fg_link.ino`) | the last test in `tests/test_fg_link.py` (the rest always run) |
 | funground's board lessons, unchanged | funground, and `FUNGROUND_EXAMPLES` set to a funground checkout's `examples/lessons/board` | `tests/test_lesson_sketches.py` |
 
 ## What each file holds

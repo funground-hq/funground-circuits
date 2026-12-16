@@ -58,6 +58,7 @@ flowchart TB
 | `solver.py` | building and solving `A x = b` (the native reference) | what a part *is*, words, drawing |
 | `circuit.py` | parts, nets, the document, problems, explanations | funground, pins, line_link |
 | `board.py` | the Nano's and the Uno's pins, the Uno's L buffer and header list, and the text protocol | funground, drawing |
+| `fg_link.py` | fg_link 2's lines on the simulated Uno: the firmware's rules and words, its loop in the circuit's time, the transcript | solving, drawing |
 | `checks.py` | running a program in the circuit's time and judging checks on what it saw | drawing, how a part is solved |
 | `uno_picture.py` | the Uno seen from above as SVG text, its pins where the R3 has them, leads to the parts | funground, solving |
 | `scope.py` | `(time, volts)` histories | drawing |

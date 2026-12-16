@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **A 16×2 display on I2C, filled by a compiled sketch** (FC-S-038, CIR-5): `c.i2c_lcd(vcc, gnd, sda, scl,
+  address=0x27)`, Repath only, with its backpack's 4.7 kΩ pull-ups and a record carrying each layer's fidelity. The
+  provisional `firmware.run(circuit, hex, seconds)` runs a compiled Uno sketch on Repath's chip with the circuit
+  attached and returns the display's screen as text (`run.lcd()`), the watched voltages and the chip's notices. Three
+  I2C checks, with UM10204's numbers, join every result's problems: not on the bus (A4 and A5), pull-ups too weak
+  (rise time against 1 µs) and too strong (under 1.53 kΩ together); a run adds `i2c_no_answer`. The bench draws the
+  screen from its dots. The Repath binding gains `lcd_state`, as Repath's WebAssembly build has it. Lesson 19,
+  `examples/21_hello_lcd.py`, `tests/firmware/arduino/hello_lcd.ino` and its hex.
 - An Arduino Uno sketch compiled with ArduinoCore-avr runs on the simulated chip with a circuit attached, and its
   `analogRead`, `delay` and `analogWrite` timings are checked against the datasheet and the core (FC-S-026). The build
   script, `tools/arduino/build_sketch.sh`, needs no Arduino IDE. No `funground_circuits` name changes.

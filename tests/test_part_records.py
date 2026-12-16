@@ -34,6 +34,7 @@ def everything():
     c.servo("V+", "GND", "w")
     c.tmp36("V+", "t", "GND")
     c.ultrasonic("V+", "t", "e", "GND")
+    c.i2c_lcd("V+", "GND", "sd", "sc")
     uno, nano = Uno(), Nano()
     for board in (uno, nano):
         pwm = board.pin("D9")

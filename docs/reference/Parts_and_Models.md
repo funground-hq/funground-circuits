@@ -184,7 +184,24 @@ time on by it; with no trigger, a trigger under 10 µs or no supply, it waits `t
 modelled: the beam's spread, soft or angled things that send little back, and the speed of sound changing with the
 temperature.
 
-These six are solved by Repath only (the piezo is a capacitor, which both engines solve; the NPN, MOSFET, regulator, servo, TMP36 and HC-SR04 are not): with `FUNGROUND_CIRCUITS_ENGINE=native` a circuit that has one raises
+## 16×2 display on an I2C backpack · `simplified` · Repath only
+
+`c.i2c_lcd(vcc, gnd, sda, scl, address=0x27, pullups=True)`: an HD44780 character LCD driven by a PCF8574 backpack,
+filled by a compiled sketch (`firmware.run`). The record carries each layer with its own fidelity:
+
+| Layer | Fidelity | What is modelled |
+|---|---|---|
+| The bus | ideal | Repath's I2C inside its ATmega328P: whole transactions (an address, its answer, the bytes), no voltages on SDA and SCL, no timing |
+| The display | simplified | the HD44780's commands and its A00 font (from Repath's `a00.rs`); no contrast knob, no response time |
+| The pull-ups | simplified | 4.7 kΩ from SDA and from SCL to `vcc` as real resistors; 100 pF of bus capacitance assumed; the rise time is UM10204's formula, not a simulated edge |
+| What it draws | typical | 21 mA from `vcc` (20 mA backlight, 1 mA logic): typical for such a module, not measured, and always the backlight-on figure |
+
+It needs 4.5 V or more. A display is on the chip's bus only if its `sda` is A4 and its `scl` A5 (Repath's rule: the
+chip's PC4 and PC5); otherwise it stays in its power-on 1-line mode, its first line a row of blocks. The checks on the
+wires are in [API.md](API.md#running-a-compiled-sketch-provisional). Not known: this module's own backlight current
+(measuring one is on the maintainer's hardware list).
+
+These seven are solved by Repath only (the piezo is a capacitor, which both engines solve; the NPN, MOSFET, regulator, servo, TMP36, HC-SR04 and display are not): with `FUNGROUND_CIRCUITS_ENGINE=native` a circuit that has one raises
 `ValueError` naming the part, rather than solving it wrong.
 
 ## Nano pin · `simplified`

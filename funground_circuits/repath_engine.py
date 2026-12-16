@@ -86,6 +86,14 @@ class _Sim:
     def current(self, index):
         return self._list(self.sim.current(index))
 
+    def mcu_state(self, name, since=0):
+        """A chip's serial output since ``since``, its notices and its fault (FC-S-025)."""
+        return json.loads(self.sim.mcuState(name, since) if self.js else self.sim.mcu_state(name, since))
+
+    def lcd_state(self, name):
+        """An I2C display's screen: its cells' dots, cursor, backlight (FC-S-038). None for no such display."""
+        return json.loads(self.sim.lcdState(name) if self.js else self.sim.lcd_state(name))
+
 
 _reached = None
 
@@ -256,6 +264,14 @@ def netlist(circuit, capacitors_held, pins_switch):
                      "gain": 1e5, "v_os": 0.0, "i_bias": 0.0, "r_out": 10.0, "supply_plus": vcc, "supply_minus": gnd,
                      "headroom_high": 0.0, "headroom_low": 0.0}]
             carriers[p.name] = ("sum", ((1.0, _inner(p, "iq")), (1.0, amp + ":vp")))
+        elif isinstance(p, P.I2cLcd):                  # its draw and its pull-ups; the display itself is a device
+            vcc, gnd, sda, scl = (_net(n) for n in p.nodes)
+            out.append({"type": "supply_current", "name": _inner(p, "iq"), "plus": vcc, "minus": gnd,
+                        "current": p.amps_drawn})
+            if p.pullups:
+                out += [_resistor(_inner(p, "sda"), sda, vcc, P.I2C_LCD["pullup_ohms"]),
+                        _resistor(_inner(p, "scl"), scl, vcc, P.I2C_LCD["pullup_ohms"])]
+            carriers[p.name] = ("sum", ((1.0, _inner(p, "iq")),))
         elif isinstance(p, P.Regulator):
             out += _regulator(p)
             q, rb, iq = _inner(p, "q"), _inner(p, "rb"), _inner(p, "iq")

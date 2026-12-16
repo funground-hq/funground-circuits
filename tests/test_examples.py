@@ -46,6 +46,16 @@ def test_distance_example_measures_and_shows_the_mistakes(capsys):
     assert "the sketch says 42.2 cm" in out and "lasts 38000 µs" in out and "pulse_in gives 0" in out
 
 
+def test_hello_lcd_example_shows_the_screen_and_the_three_mistakes(capsys):
+    if os.environ.get("FUNGROUND_CIRCUITS_ENGINE") == "native":
+        pytest.skip("the chip and the display are solved by the repath engine only")
+    runpy.run_path(str(EXAMPLES / "21_hello_lcd.py"))
+    out = capsys.readouterr().out
+    assert "|Hello, world!   |" in out and "|funground 1602  |" in out
+    assert "nothing on the bus answered (LCD1 at 0x3F)" in out and "they are swapped" in out
+    assert "together 1.18 kΩ" in out
+
+
 @pytest.mark.parametrize("path", BENCH, ids=lambda p: p.name)
 def test_bench_examples_draw(path):
     funground = pytest.importorskip("funground")

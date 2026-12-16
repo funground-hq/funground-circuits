@@ -132,7 +132,7 @@ A part has one `fidelity`, so the record carries each layer's assumption with it
 
 The part's overall `fidelity` is `simplified`, its least true layer that a learner sees.
 
-## Proposed follow-up: FC-S-038, an I2C LCD from a compiled sketch
+## FC-S-038, an I2C LCD from a compiled sketch: acceptance criteria
 
 Acceptance criteria:
 
@@ -146,6 +146,28 @@ Acceptance criteria:
 5. The bench draws the screen from its dots (a green 16×2 grid; blocks while un-initialised).
 6. Docs: Parts_and_Models, API and a short lesson section. The library's licence (LiquidCrystal_I2C is LGPL-2.1) is
    recorded in the test firmware's NOTICE, as FC-S-026's core is.
+
+## What FC-S-038 built
+
+All six criteria, with these choices (each can be overturned in review):
+
+- **The sketch drives the display with its own few lines**, not LiquidCrystal_I2C: `hello_lcd.ino` sends the same
+  bytes for the backpack's usual wiring. That keeps a third-party library, its pin and its licence out of the test
+  firmware; only ArduinoCore-avr's own Wire library is linked (recorded in the NOTICE). `build_sketch.sh` compiles Wire
+  when a sketch includes `<Wire.h>`.
+- **A provisional runner**, `funground_circuits/firmware.py`: `firmware.run(circuit, hex, seconds)` builds the
+  circuit's netlist without the board's pin parts, adds Repath's `mcu` device with the Uno's port map, bridges D2 to
+  D13 both ways and the L light's buffer, gives A0 to A3 to the converter, and puts every `i2c_lcd` device on A4 and
+  A5's digital nets. Not yet: `INPUT_PULLUP` on the chip's pins, and anything but an Uno.
+- **The checks** (`funground_circuits/i2c.py`) run in every `Result.problems`, so the bench shows them before any run.
+  A run adds `i2c_no_answer` from Repath's I2C notice, which covers the wrong address.
+- **Blocks:** Repath's `overdriven` (the controller still in its power-on 1-line mode) is what "un-initialised"
+  means; the screen's first line is then a row of blocks, as a real one shows.
+- **The draw:** 21 mA (20 mA backlight, 1 mA logic), labelled typical and listed as not known, with measuring a real
+  module on the maintainer's hardware list. No datasheet figure is cited: none could be fetched from here, and
+  modules differ.
+- **The font** for reading dots back as text is generated from Repath's `a00.rs` by `tools/repath/lcd_font.py`, and a
+  test checks it has not drifted.
 
 ## Open questions for review
 

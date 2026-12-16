@@ -262,6 +262,8 @@ class Bench:
         f.fill(*FAINT)
         f.text_size(11)
         f.text(_kind_label(p, self.nano.TITLE if self.nano else "board"), x + 12, y + 35)
+        if isinstance(p, P.I2cLcd):                    # its screen across the card, and one line of readings
+            return self._lcd_card(p, x, y, w, h)
         self._symbol(p, x + 40, y + 74)
         if self.arrows:
             self._arrow(p, x + 40, y + 98)
@@ -278,6 +280,42 @@ class Bench:
             f.fill(*FAINT)
             f.text_size(10)
             f.text("hold to press" if p.momentary else "click to switch", x + 12, y + h - 8)
+
+    def _lcd_card(self, p, x, y, w, h):
+        """A 16x2 display drawn from its dots, as the last sketch run left them; before any run, or if the sketch
+        never reached it, its first line is a row of blocks, as a real one shows at power-on."""
+        state = p.shown
+        lit = state is None or state.get("backlight", False)
+        blocks = state is None or state.get("overdriven", False)
+        pitch = 1.8                                    # a dot and its gap; a character is 5 dots and a 1-dot gap
+        left, top = x + 12, y + 46
+        f.fill(*((120, 190, 60) if lit else (55, 75, 50)))
+        f.rect(left - 4, top - 4, 16 * 6 * pitch + 6, 2 * 9 * pitch + 6, 3)
+        on = (25, 45, 25) if lit else (20, 30, 20)
+        for cell in range(32):
+            row, col = divmod(cell, 16)
+            cx, cy = left + col * 6 * pitch, top + row * 9 * pitch
+            if blocks and row == 0:
+                f.fill(*on)
+                f.rect(cx, cy, 5 * pitch, 8 * pitch)
+                continue
+            if state is None:
+                continue
+            f.fill(*on)
+            for r, bits in enumerate(state["cells"][cell]):
+                for d in range(5):
+                    if bits >> (4 - d) & 1:
+                        f.rect(cx + d * pitch, cy + r * pitch, pitch * 0.9, pitch * 0.9)
+        f.fill(*INK)
+        f.text_size(12)
+        line = "0x%02X" % p.address
+        if self.result and self.result.ok:
+            r = P.report(p, self.result.solution)
+            line += " · %s · %s" % (_si(r["volts"], "V"), _si(r["amps"], "A"))
+        f.text(line, x + 12, y + h - 26)
+        f.fill(*FAINT)
+        f.text_size(10)
+        f.text("run a sketch to fill it" if state is None else "as the last sketch left it", x + 12, y + h - 8)
 
     def _readings(self, p):
         if not self.result or not self.result.ok:
@@ -615,7 +653,7 @@ def _kind_label(p, board="Nano"):
         return "push button"
     return {"led": "LED", "light_sensor": "light sensor (LDR)", "npn": "NPN transistor",
             "nmos": "N-channel MOSFET", "piezo": "piezo buzzer", "tmp36": "temperature sensor",
-            "hcsr04": "distance sensor"}.get(p.kind, p.kind.replace("_", " "))
+            "hcsr04": "distance sensor", "i2c_lcd": "16x2 display (I2C)"}.get(p.kind, p.kind.replace("_", " "))
 
 
 def _value_label(p):
@@ -633,6 +671,8 @@ def _value_label(p):
         return "TMP36 · %g °C" % p.celsius
     if isinstance(p, P.Ultrasonic):
         return "HC-SR04 · %s" % ("nothing" if p.distance_cm is None else "%g cm" % p.distance_cm)
+    if isinstance(p, P.I2cLcd):
+        return "LCD 0x%02X" % p.address
     if isinstance(p, P.Capacitor):
         return _si(p.farads, "F")
     if isinstance(p, P.VoltageSource):

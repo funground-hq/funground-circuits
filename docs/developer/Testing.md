@@ -31,11 +31,28 @@ Optional layers switch on by themselves when their tool is there:
 **Tolerances are not loosened to pass.** Each comes from the spike's bars (written before the solver) or from a
 stated cause (Newton's 1 µV stopping rule).
 
-## In Play's Python (Pyodide)
+## Tests in Pyodide (Play's Python)
 
-The package is pure Python, so it must also pass in Pyodide. Spike FC-01 ran the 19 tests that need neither ngspice
-nor funground inside Pyodide 314.0.8 in Node, with a ten-line stand-in for pytest (lekhagar
-`funground-circuits/spikes/01_backend/work/in_pyodide.mjs`). It is not yet in CI.
+The package is pure Python, and funground's Play runs it in Pyodide in the browser, so the tests also run there:
+the same sources, in the same Python, under Node. A pass on CPython does not promise a pass in Pyodide.
+
+```sh
+cd tools/pyodide
+npm ci --ignore-scripts
+npm test
+```
+
+It takes a few seconds and prints one line per failure and a summary such as `25 passed, 0 failed, 0 skipped`. The
+exit code is 1 if anything fails or if no test ran. In CI it is the `pyodide` job, on pull requests after the Windows job.
+
+Pyodide has no pytest, so `tools/pyodide/run_tests.mjs` installs a small stand-in. It covers what the tests use:
+`pytest.approx` for numbers, `pytest.raises` as a context manager, `mark.skipif` and `mark.parametrize`. It does not
+cover fixtures (a test that asks for one is reported as a failure), `approx` on lists, or any plugin. It runs only
+`test_circuits.py` and `test_board.py`, because the other files need ngspice, funground or a funground checkout, which
+Pyodide does not have. If a new test in those two files needs more of pytest, extend the stand-in in the same change.
+
+The Pyodide version is pinned exactly in `tools/pyodide/package.json` (314.0.8) and in its lock file. It must match the
+version Play loads: when Play moves, move this pin with it.
 
 ## Pictures for the docs
 
@@ -50,5 +67,5 @@ and saves the last frame.
 ## CI
 
 One job on every push that changes code, tests or examples (Windows, the maintainer's system; ngspice and the lesson
-test skip there); a Linux job with ngspice and funground on pull requests to `main`. Path filters, timeouts and
+test skip there); a Linux job with ngspice and funground, and a Pyodide job, on pull requests to `main`. Path filters, timeouts and
 cancel-in-progress as in all funground-hq repositories.

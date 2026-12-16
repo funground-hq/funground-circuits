@@ -140,3 +140,15 @@ the wheel is installed, or when Play provides the WebAssembly.
   tolerances; step counts do not, so the two step-count tests are native-only.
 - **A change rebuilds the live run.** Writing a pin costs a netlist compile and an operating point, not a cheap
   `retune`. This is measured in G-4; `retune` is the optimisation if it is needed.
+- **A diode gets a series resistance** of n·Vt, a few hundredths of an ohm. Without it, a diode straight across an
+  ideal battery is singular in Repath (the native solver's diode has its own limit). It moves no reading the tests
+  can see.
+- **PWM edges take 1 ns.** Repath skips the edges of a pulse whose rise or fall is zero, so the engine gives each edge
+  1 ns and shortens the width by 1 ns, keeping the duty exact.
+- **While pins switch, a step is at most a fiftieth of the period**, so the average has 50 samples a period at least.
+- **PWM into a capacitor is 6 % off in a small current.** Repath does not stop at the pulse's edges, so a step that
+  straddles one carries truncation error (it scales with h²). In the RC filter test, R1's average current comes out
+  6.35 % high; the capacitor's voltage is 0.78 mV off (ngspice at the same step: 1.21 mV). The native solver stops at
+  every edge and passes. The test is `xfail(strict=True)` under Repath (gate bar G-1, FC sprint 02's review).
+- **A PWM frame is slow on both engines**, and not because of the solving: Repath's `advance` is about 5 % of it; the
+  rest is averaging every part's report, sample by sample, in Python. Averaging by columns is the follow-up.

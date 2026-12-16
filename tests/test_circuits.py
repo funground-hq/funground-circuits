@@ -4,10 +4,16 @@ from __future__ import annotations
 
 import json
 import math
+import os
 
 import pytest
 
 import funground_circuits as circuits
+
+# These count the native solver's own time steps (docs/developer/Time_Steps.md). Under another engine there are none to
+# count; S-457's gate bar G-1 names exactly these two, set before any run.
+native_only = pytest.mark.skipif(os.environ.get("FUNGROUND_CIRCUITS_ENGINE", "native") != "native",
+                                 reason="counts the native solver's own steps")
 
 
 def close(value, expected, rel):
@@ -251,6 +257,7 @@ def test_rc_follows_the_exact_curve_at_any_time_scale(ohms, farads):
         assert c.run(tau / 8).v("v") == pytest.approx(5 * (1 - math.exp(-t / tau)), abs=0.05)   # 1 % of 5 V
 
 
+@native_only
 def test_a_settled_circuit_takes_one_step_a_frame():
     c = _rc(10_000, 100e-6)
     c.run(10.0)                                           # ten time constants: settled
@@ -274,6 +281,7 @@ def test_a_switch_flipped_between_runs_does_not_ring():
     assert readings[-1] == pytest.approx(5 * math.exp(-5e-3 / 1e-3), abs=0.05)
 
 
+@native_only
 def test_a_given_step_is_kept():
     c = _rc(1000, 1e-6)
     c.run(1e-3, step=1e-4)

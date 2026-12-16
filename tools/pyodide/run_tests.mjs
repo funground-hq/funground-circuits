@@ -3,7 +3,11 @@
 // pytest is not in Pyodide's base, so a small stand-in covers what test_circuits.py and test_board.py use:
 // approx (numbers), raises, mark.skipif, mark.parametrize. Fixtures are NOT supported: such a test is reported
 // as a failure rather than silently skipped. Needs no network: the package is pure Python.
+// FUNGROUND_CIRCUITS_ENGINE=repath runs them on Repath (S-457): its WebAssembly, built by tools/repath/build_wasm.sh,
+// is loaded from REPATH_WASM_DIR (default build/repath-wasm/node) and registered as the module repath_wasm, which is
+// how Play would hand it to Python.
 import { loadPyodide } from "pyodide";
+import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,6 +15,12 @@ import { fileURLToPath } from "node:url";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, "../..");
 const py = await loadPyodide({ indexURL: path.join(here, "node_modules", "pyodide") });
+const engine = process.env.FUNGROUND_CIRCUITS_ENGINE || "native";
+if (engine === "repath") {
+  const dir = path.resolve(process.env.REPATH_WASM_DIR || path.join(repo, "build", "repath-wasm", "node"));
+  py.registerJsModule("repath_wasm", createRequire(import.meta.url)(path.join(dir, "repath_wasm.js")));
+}
+py.globals.set("engine", engine);
 
 // Pyodide has its own file system: copy the sources in (plain files, no __pycache__).
 function copy(dir, into, only) {
@@ -32,8 +42,9 @@ for (const extra of process.argv.slice(2)) {
 py.globals.set("suites", suites.map((s) => s.replace(/\.py$/, "")));
 
 const code = `
-import sys, types, traceback, itertools, builtins, inspect
+import os, sys, types, traceback, itertools, builtins, inspect
 sys.path[:0] = ["/work", "/work/tests"]
+os.environ["FUNGROUND_CIRCUITS_ENGINE"] = engine
 
 class approx:
     "pytest.approx for numbers: equal within rel (default 1e-6) or abs (default 1e-12), whichever is looser."
@@ -88,7 +99,7 @@ for modname in suites:
                 tb = traceback.extract_tb(e.__traceback__)[-1]
                 failed.append(f"FAIL {label}: {type(e).__name__}: {e} ({tb.filename.split('/')[-1]}:{tb.lineno})")
 [print(line) for line in failed]
-print(f"{passed} passed, {len(failed)} failed, {skipped} skipped")
+print(f"{passed} passed, {len(failed)} failed, {skipped} skipped (engine: {engine})")
 passed + len(failed) > 0 and not failed
 `;
 const ok = await py.runPythonAsync(code);

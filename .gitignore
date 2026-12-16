@@ -6,3 +6,6 @@ build/
 dist/
 .pytest_cache/
 node_modules/
+node_modules
+/third_party/repath/target/
+/rust/funground_circuits_repath/target/

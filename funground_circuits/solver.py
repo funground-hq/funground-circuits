@@ -156,6 +156,11 @@ class Solution:
     def branch_current(self, part):
         return self.x[self._branch[part.name]]
 
+    def part_amps(self, name):
+        """A part's current as the engine measured it, or None when it is to be worked out from the voltages (always
+        None here: the native engine's parts work theirs out; Repath's answers measure some, repath_engine.py)."""
+        return None
+
     @property
     def voltages(self):
         return {net: self.x[row] for net, row in self._index.items()}

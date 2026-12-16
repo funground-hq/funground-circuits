@@ -5,6 +5,7 @@ be saved as a plain dictionary (JSON) and loaded again, and solved by any backen
 """
 from __future__ import annotations
 
+from . import engines
 from . import parts as P
 from .solver import GROUND_NAMES, AveragedSolution, SolveError, solve
 
@@ -32,6 +33,7 @@ class Circuit:
         self.board = None                 # a simulated board wired in (board.Nano), if any
         self.revision = 0                 # counts parts added and removed, so a board knows its answer is stale
         self._stepping = None             # what run() remembers between calls: see _start_or_continue
+        self.engine = engines.make()      # what solves it: native or repath (docs/developer/Repath_Engine.md)
 
     # --- building -----------------------------------------------------------------------------------------------
     def add(self, part, *nodes):
@@ -188,13 +190,16 @@ class Circuit:
         if any(p.kind in ("short", "no_ground") for p in problems):
             return Result(self, None, problems)
         try:
-            sol = self._averaged() if self._switching() else solve(self.parts, None, self._x, self.time,
-                                                                    self._junctions)
+            sol = self.engine.steady(self)
         except SolveError as e:
             return Result(self, None, problems + [Problem(e.kind, None, str(e))])
-        self._x = sol.x
         self.last = Result(self, sol, problems)
         return self.last
+
+    def _native_steady(self):
+        sol = self._averaged() if self._switching() else solve(self.parts, None, self._x, self.time, self._junctions)
+        self._x = sol.x
+        return sol
 
     def now(self):
         """Solve for this instant without moving time: capacitors hold their charge (a 1 ns step), nothing is kept.
@@ -207,15 +212,19 @@ class Circuit:
         problems = self._check_before_solving()
         if any(p.kind in ("short", "no_ground") for p in problems):
             return Result(self, None, problems)
-        for p in self._switching():
-            p.forced = p.high_at(self.time)
         try:
-            sol = solve(self.parts, 1e-9, self._x, self.time, self._junctions)
+            sol = self.engine.instant(self)
         except SolveError as e:
             return Result(self, None, problems + [Problem(e.kind, None, str(e))])
-        self._x = sol.x
         self.last = Result(self, sol, problems)
         return self.last
+
+    def _native_instant(self):
+        for p in self._switching():
+            p.forced = p.high_at(self.time)
+        sol = solve(self.parts, 1e-9, self._x, self.time, self._junctions)
+        self._x = sol.x
+        return sol
 
     def run(self, seconds, step=None):
         """Move the circuit on by ``seconds`` of its own time. Returns the last Result.
@@ -234,6 +243,19 @@ class Circuit:
             return self.solve()
         if seconds <= 0:                               # no time passes: the answer for now, and nothing remembered
             return self.now()
+        try:
+            sol = self.engine.run(self, seconds, step)
+        except SolveError as e:
+            return Result(self, None, problems + [Problem(e.kind, None, str(e))])
+        if sol is None:
+            return self.now()
+        self.last = Result(self, sol, problems)
+        return self.last
+
+    def _native_run(self, seconds, step):
+        """The native engine's ``run``: our own steps (Time_Steps.md) and PWM edges (PWM.md). Returns the Solution for
+        the run (an average with a switching pin), or None when no step was taken."""
+        caps = [p for p in self.parts if hasattr(p, "accept")]
         switching = self._switching()
         st = self._start_or_continue(caps)
         end = self.time + seconds
@@ -243,71 +265,69 @@ class Circuit:
         if fixed:
             count = max(1, round(seconds / step))
             st["h"] = seconds / count
-        try:
-            while end - self.time > 1e-12 * max(1.0, abs(end)):
-                left = end - self.time
-                h = min(st["h"], left, MAX_STEP)
-                if left - h < 1e-3 * h:                # do not leave a sliver for the last step
-                    h = left
-                edge = min((p.next_edge(self.time) for p in switching), default=None)
-                at_edge = edge is not None and edge - self.time <= h * (1 + 1e-9)
-                if at_edge:
-                    h = edge - self.time               # stop exactly at the edge: the pin switches there
-                for p in switching:                    # each pin as it is through this step (taken at its middle)
-                    p.forced = p.high_at(self.time + h / 2)
-                method = "trap" if len(st["history"]) > 1 else "be"
-                sol = solve(self.parts, h, self._x, self.time + h, self._junctions, cache=cache, method=method)
-                volts = [_cap_volts(sol, c) for c in caps]
-                ratio = _error_ratio(st["history"], self.time + h, volts) if method == "trap" and not fixed else None
-                if ratio is not None and ratio > 1.0 and h > MIN_STEP * 1.001:   # at the floor, accept what it gives
-                    st["h"] = max(MIN_STEP, h * max(SHRINK, 0.9 * ratio ** (-1 / 3)))   # too big: try again smaller
-                    continue
-                self.time += h
-                self._x = sol.x
+        while end - self.time > 1e-12 * max(1.0, abs(end)):
+            left = end - self.time
+            h = min(st["h"], left, MAX_STEP)
+            if left - h < 1e-3 * h:                # do not leave a sliver for the last step
+                h = left
+            edge = min((p.next_edge(self.time) for p in switching), default=None)
+            at_edge = edge is not None and edge - self.time <= h * (1 + 1e-9)
+            if at_edge:
+                h = edge - self.time               # stop exactly at the edge: the pin switches there
+            for p in switching:                    # each pin as it is through this step (taken at its middle)
+                p.forced = p.high_at(self.time + h / 2)
+            method = "trap" if len(st["history"]) > 1 else "be"
+            sol = solve(self.parts, h, self._x, self.time + h, self._junctions, cache=cache, method=method)
+            volts = [_cap_volts(sol, c) for c in caps]
+            ratio = _error_ratio(st["history"], self.time + h, volts) if method == "trap" and not fixed else None
+            if ratio is not None and ratio > 1.0 and h > MIN_STEP * 1.001:   # at the floor, accept what it gives
+                st["h"] = max(MIN_STEP, h * max(SHRINK, 0.9 * ratio ** (-1 / 3)))   # too big: try again smaller
+                continue
+            self.time += h
+            self._x = sol.x
+            for c in caps:
+                c.accept(sol)
+            if switching:                          # the step's average: its start and end, as trapezoids do
+                state = tuple(p.forced for p in switching)
+                start = st.get("end")
+                if start is not None and start[1] == state:
+                    pieces += [(h / 2, start[0]), (h / 2, sol)]
+                else:                              # just after an edge: the step is 0.1 µs; its end will do
+                    pieces.append((h, sol))
+                st["end"] = (sol, state)
+            st["steps"] += 1
+            if at_edge:                            # the pin switches: a change, as between runs
+                st["history"] = [(self.time, volts)]
                 for c in caps:
-                    c.accept(sol)
-                if switching:                          # the step's average: its start and end, as trapezoids do
-                    state = tuple(p.forced for p in switching)
-                    start = st.get("end")
-                    if start is not None and start[1] == state:
-                        pieces += [(h / 2, start[0]), (h / 2, sol)]
-                    else:                              # just after an edge: the step is 0.1 µs; its end will do
-                        pieces.append((h, sol))
-                    st["end"] = (sol, state)
-                st["steps"] += 1
-                if at_edge:                            # the pin switches: a change, as between runs
-                    st["history"] = [(self.time, volts)]
-                    for c in caps:
-                        c.amps = 0.0
-                    if not fixed:
-                        st["h"] = FIRST_STEP
-                    continue
-                st["history"] = (st["history"] + [(self.time, volts)])[-3:]
-                if fixed:
-                    continue
-                if len(st["history"]) == 2:            # just after a change: guess the next step from where it is going
-                    st["h"] = self._step_after_change(caps, st["history"], h)
-                elif h >= st["h"]:                     # a step cut short by the end of the run says nothing new
-                    grow = 2.0 if ratio is None else min(GROW, 0.9 * max(ratio, 1e-12) ** (-1 / 3))
-                    st["h"] = min(MAX_STEP, max(MIN_STEP, h * grow))
-        except SolveError as e:
-            return Result(self, None, problems + [Problem(e.kind, None, str(e))])
+                    c.amps = 0.0
+                if not fixed:
+                    st["h"] = FIRST_STEP
+                continue
+            st["history"] = (st["history"] + [(self.time, volts)])[-3:]
+            if fixed:
+                continue
+            if len(st["history"]) == 2:            # just after a change: guess the next step from where it is going
+                st["h"] = self._step_after_change(caps, st["history"], h)
+            elif h >= st["h"]:                     # a step cut short by the end of the run says nothing new
+                grow = 2.0 if ratio is None else min(GROW, 0.9 * max(ratio, 1e-12) ** (-1 / 3))
+                st["h"] = min(MAX_STEP, max(MIN_STEP, h * grow))
         st["signature"] = self._signature()
         if sol is None:
-            return self.now()
+            return None
         if pieces:
             total = sum(w for w, _ in pieces)
             sol = AveragedSolution([(w / total, piece) for w, piece in pieces])
-        self.last = Result(self, sol, problems)
-        return self.last
+        return sol
 
     def _switching(self):
         """Parts that switch by themselves as time passes (a pin doing PWM)."""
         return [p for p in self.parts if getattr(p, "duty", None) is not None]
 
-    def _averaged(self):
+    def _averaged(self, solve_state=None):
         """The steady state averaged over the switching: one solve for each different combination of on and off,
         weighted by how much of the time it holds. Exact when nothing remembers the past.
+
+        ``solve_state(remembered)`` solves one combination (the pins' ``forced`` are set); the native solver's by default.
 
         Pins at the same frequency start each period together (as one timer drives them), so their combinations come
         from walking one period's edges. Pins at different frequencies (a Nano's timers run at 976.5625 and 490.196 Hz,
@@ -336,7 +356,10 @@ class Circuit:
             state = tuple(high for _, high in sorted(combo))
             for p, high in zip(switching, state):
                 p.forced = high
-            sol = solve(self.parts, None, remembered.get(state), self.time, self._junctions)
+            if solve_state is None:
+                sol = solve(self.parts, None, remembered.get(state), self.time, self._junctions)
+            else:
+                sol = solve_state(remembered.get(state))
             x[state] = sol.x
             pieces.append((weight, sol))
         self._x_by_state = x

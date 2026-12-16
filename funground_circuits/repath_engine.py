@@ -1,0 +1,343 @@
+"""The Repath engine: a circuit's parts as Repath's netlist, solved by Repath, answered as this package's Solutions.
+
+Story S-457 (the Repath gate); design note docs/developer/Repath_Engine.md; decision D-221. Repath (MIT) is vendored
+in third_party/repath and reached two ways, with the same calls:
+
+- desktop Python: the wheel ``funground-circuits-repath`` (import ``funground_circuits_repath``);
+- Play (Pyodide): Repath's WebAssembly, which the page registers as the JS module ``repath_wasm``.
+
+Every part keeps its own model numbers; nothing here decides what a part is. The checks before solving, the problems
+and explanations after, stay in circuit.py whichever engine runs.
+"""
+from __future__ import annotations
+
+import json
+import math
+
+from . import parts as P
+from .solver import GROUND_NAMES, AveragedSolution, SolveError, Solution
+
+TEMPERATURE = 300.15          # kelvin: the temperature parts.THERMAL_VOLTAGE is taken at
+LIVE_MAX_STEP = 1.0 / 60      # seconds: Repath's longest step in a run with no step given (one frame)
+INSTANT = 1e-9                # seconds: now() is a step this short, as in the native engine
+SAMPLES_PER_PERIOD = 50      # a switching pin's period over Repath's longest step: the run's average is taken from
+                              # the samples, by trapezoids, so they must follow the curve within each on and off part
+EDGE = 1e-9                   # seconds: a PWM pin's rise and fall in Repath (the native pin's are instant)
+# The native diode is Shockley's law up to about 1 A and a straight line beyond, of slope 1 / (n Vt) (parts.Diode).
+# Repath's is exponential all the way, so a diode straight across an ideal battery has no answer there. A series
+# resistance of n Vt (45 mOhm for a 1N4148, 52 mOhm for an LED) gives Repath's the same slope far past the knee and
+# adds half a millivolt at an LED's 12 mA. See Repath_Engine.md, "Limits".
+GROUND = "gnd"
+
+
+# --- reaching Repath ------------------------------------------------------------------------------------------------
+class _Desktop:
+    """Repath through the wheel."""
+
+    def __init__(self, module):
+        self.module = module
+
+    def simulation(self, netlist):
+        return _Sim(self.module.Simulation(netlist), js=False)
+
+
+class _Play:
+    """Repath's WebAssembly through Pyodide's JS bridge."""
+
+    def __init__(self, module):
+        self.module = module
+
+    def simulation(self, netlist):
+        return _Sim(self.module.Simulation.new(netlist), js=True)
+
+
+class _Sim:
+    """One Repath simulation, with the desktop's names whichever way it is reached."""
+
+    def __init__(self, sim, js):
+        self.sim, self.js = sim, js
+
+    def _list(self, values):
+        return list(values.to_py()) if self.js else values
+
+    def operating_point(self):
+        return json.loads(self.sim.operatingPoint() if self.js else self.sim.operating_point())
+
+    def begin_live(self, max_step):
+        return json.loads(self.sim.beginLive(max_step) if self.js else self.sim.begin_live(max_step))
+
+    def advance(self, until):
+        return json.loads(self.sim.advance(until))
+
+    def time(self):
+        return self._list(self.sim.time())
+
+    def signal(self, index):
+        return self._list(self.sim.signal(index))
+
+    def current(self, index):
+        return self._list(self.sim.current(index))
+
+
+_reached = None
+
+
+def binding():
+    """How Repath is reached here. Raises ValueError, saying what to install, when it cannot be."""
+    global _reached
+    if _reached is None:
+        try:
+            import funground_circuits_repath
+            _reached = _Desktop(funground_circuits_repath)
+        except ImportError:
+            try:
+                import repath_wasm                  # Play: the page registers Repath's WebAssembly under this name
+                _reached = _Play(repath_wasm)
+            except ImportError:
+                raise ValueError("the repath engine needs the funground-circuits-repath wheel (desktop) or Repath's "
+                                 "WebAssembly registered as repath_wasm (Play)") from None
+    return _reached
+
+
+# --- parts to a netlist ---------------------------------------------------------------------------------------------
+def _net(name):
+    return GROUND if name in GROUND_NAMES else name
+
+
+def _inner(part, what):
+    """A net of the part's own, inside it (the node between a source and its series resistance)."""
+    return "%s~%s" % (part.name, what)
+
+
+def _resistor(name, a, b, ohms):
+    return {"type": "resistor", "name": name, "a": _net(a), "b": _net(b), "resistance": ohms}
+
+
+def _source(name, plus, minus, waveform):
+    return {"type": "voltage_source", "name": name, "plus": _net(plus), "minus": _net(minus), "waveform": waveform}
+
+
+def _dc(volts):
+    return {"type": "dc", "value": volts}
+
+
+def _behind(part, plus, minus, waveform, ohms, out):
+    """A source behind a resistance: the source is named as the part (its current is the part's), the resistance
+    ``<part>~r``. ``out`` is the net the part's own end is on."""
+    if ohms:
+        inner = _inner(part, "src")
+        return [_source(part.name, inner, minus, waveform), _resistor(_inner(part, "r"), inner, out, ohms)]
+    return [_source(part.name, plus, minus, waveform)]
+
+
+def netlist(circuit, capacitors_held, pins_switch):
+    """The circuit as Repath's netlist (a dict), and the names of the Repath parts that carry each part's current.
+
+    ``capacitors_held``: capacitors start at their present voltage (a live run, or now()); otherwise each is an open gap
+    with a 1e12 ohm leak, as the native engine stamps it (a steady state). ``pins_switch``: every PWM pin is a pulse
+    source in step with the circuit's own time (a live run); otherwise every pin is steady at its ``forced`` or written
+    level (a steady state, or one instant).
+    """
+    from .board import PIN_MODEL, Pin                  # here: board imports circuit, which imports this lazily
+    out, carriers = [], {}
+    for p in circuit.parts:
+        if isinstance(p, Pin):
+            (n,) = p.nodes
+            th = p._thevenin()
+            if th is None:
+                out.append(_resistor(p.name, n, GROUND, PIN_MODEL["input_ohms"]))
+                carriers[p.name] = ("resistor_from_pin", p.name)
+                continue
+            volts, ohms = th
+            wave = _dc(volts)
+            if pins_switch and p.mode == "output" and p.duty is not None:   # whatever ``forced`` was left at
+                period = p.period
+                # 1 ns edges: with zero-length edges Repath steps over them (S-457, run 4: 3.03 V for 0.79 V). The
+                # width is 1 ns short, so the pulse's area, and so every average, is exactly duty x period.
+                wave = {"type": "pulse", "v1": 0.0, "v2": PIN_MODEL["supply_volts"], "rise": EDGE, "fall": EDGE,
+                        "width": p.duty * period - EDGE, "period": period, "delay": -math.fmod(circuit.time, period)}
+            out += _behind(p, None, GROUND, wave, ohms, n)
+            carriers[p.name] = ("source", p.name)
+        elif isinstance(p, P.Capacitor):
+            a, b = p.nodes
+            if capacitors_held:
+                out.append({"type": "capacitor", "name": p.name, "a": _net(a), "b": _net(b), "capacitance": p.farads,
+                            "initial_voltage": p.volts})
+            else:                                      # a steady state: an open gap with the native engine's leak
+                out.append(_resistor(p.name, a, b, 1.0 / P.GMIN))
+            carriers[p.name] = ("element", p.name)
+        elif isinstance(p, P.VoltageSource):           # a battery, or the board's 5V and 3V3 supplies
+            plus, minus = p.nodes
+            out += _behind(p, plus, minus, _dc(p.volts), p.ohms, plus)
+        elif isinstance(p, P.Diode):                   # and LEDs: their own fitted numbers
+            if isinstance(p, P.LED) and p.forward_volts != p._fitted:
+                p._fit()
+            a, k = p.nodes
+            out.append({"type": "diode", "name": p.name, "anode": _net(a), "cathode": _net(k),
+                        "model": {"is": p.saturation, "n": p.emission, "rs": p.emission * P.THERMAL_VOLTAGE,
+                                  "cj0": 0.0, "tt": 0.0, "temp": TEMPERATURE}})
+            carriers[p.name] = ("element", p.name)
+        elif isinstance(p, P.Potentiometer):
+            a, w, b = p.nodes
+            upper, lower = p._halves()
+            out += [_resistor(_inner(p, "upper"), a, w, upper), _resistor(_inner(p, "lower"), w, b, lower)]
+        elif isinstance(p, P.Switch):
+            out.append(_resistor(p.name, *p.nodes, p.on_ohms if p.closed else 1.0 / P.GMIN))
+        elif isinstance(p, (P.Resistor, P.LightSensor)):
+            out.append(_resistor(p.name, *p.nodes, p.ohms))
+        else:
+            raise ValueError("the repath engine cannot represent %s %r yet" % (p.kind, p.name))
+    return {"components": out, "temperature": TEMPERATURE}, carriers
+
+
+def _error(doing, e):
+    """Repath's refusal as the native engine's: a SolveError of the same kind, with Repath's own words."""
+    words = str(e)
+    kind = "singular" if "singular" in words else "no_convergence"
+    return SolveError("Repath could not %s: %s" % (doing, words), kind)
+
+
+# --- Repath's answers as Solutions ----------------------------------------------------------------------------------
+def _rows(names, kind):
+    """{name: row} for the unknowns of one kind: ``v`` (a net's volts) or ``i`` (a source's current)."""
+    head = kind + "("
+    return {n[2:-1]: i for i, n in enumerate(names) if n.startswith(head)}
+
+
+class RepathSolution(Solution):
+    """One moment of a Repath answer: volts at every net, sources' currents, and the currents Repath measured."""
+
+    def __init__(self, index, branch, values, time, measured):
+        super().__init__(index, branch, values, time, None, 0)
+        self.measured = measured
+
+    def part_amps(self, name):
+        return self.measured.get(name)
+
+
+def _measured(carriers, values, branch_row, element_amps):
+    """Each carrying part's current, the way its own report means it."""
+    out = {}
+    for part, (how, name) in carriers.items():
+        if how == "source":                            # a pin: the current out of the pin into the circuit
+            out[part] = -values[branch_row[name]]
+        elif how == "element":                         # a capacitor or a diode: from its first end to its second
+            out[part] = element_amps[name]
+        elif how == "resistor_from_pin":               # an input pin: the current into the chip's leak, as out of it
+            out[part] = -element_amps[name]
+    return out
+
+
+class RepathEngine:
+    """Repath's engine: operating points for steady states, a live run for time (docs/developer/Repath_Engine.md)."""
+    name = "repath"
+
+    def __init__(self):
+        self._live = None                              # the live run, and what it was built from
+
+    def __deepcopy__(self, memo):                      # a copied circuit starts its own live run
+        return RepathEngine()
+
+    # --- steady states ----------------------------------------------------------------------------------------------
+    def _operating_point(self, circuit):
+        """The steady state: Repath's operating point, carried on by one 1 ns step. Capacitors are open, PWM pins steady
+        at their ``forced``. The step is there for the currents: an operating point alone gives no element currents,
+        and the first sample of a live run gives a diode's from before Newton's last iteration (3 % off with a series
+        resistance; found in S-457, run 3). One step later every current balances (KCL to about 1e-11 A)."""
+        live = self._begin(circuit, INSTANT, pins_switch=False, held=False)
+        return self._advance(live, INSTANT)[-1]
+
+    def steady(self, circuit):
+        if circuit._switching():
+            return circuit._averaged(lambda remembered: self._operating_point(circuit))
+        return self._operating_point(circuit)
+
+    def instant(self, circuit):
+        """This moment with the capacitors holding their charge: a 1 ns step from them, as the native engine takes.
+
+        Without a switching pin the run that took it is kept, so the next ``run`` carries it on instead of starting
+        another (a pin written and then a frame: one netlist, not two). It is 1 ns ahead of the circuit's clock."""
+        switching = circuit._switching()
+        for p in switching:
+            p.forced = p.high_at(circuit.time)
+        try:
+            live = self._begin(circuit, INSTANT if switching else LIVE_MAX_STEP, pins_switch=False)
+            last = self._advance(live, INSTANT)[-1]
+        finally:
+            for p in switching:
+                p.forced = None
+        live["last"] = last
+        self._live = None if switching else live
+        return last
+
+    # --- time -------------------------------------------------------------------------------------------------------
+    def _begin(self, circuit, max_step, pins_switch=True, held=True):
+        nl, carriers = netlist(circuit, capacitors_held=held, pins_switch=pins_switch)
+        sim = binding().simulation(json.dumps(nl))
+        try:
+            meta = sim.begin_live(max_step)
+        except Exception as e:
+            raise _error("start the circuit", e) from None
+        names = meta["unknown_names"]
+        elements = meta["element_names"]
+        wanted = {name for how, name in carriers.values() if how != "source"}
+        live = {"sim": sim, "count": len(names), "carriers": carriers,
+                "index": _rows(names, "v"), "branch": _rows(names, "i"),
+                "element_rows": [(i, n) for i, n in enumerate(elements) if n in wanted],
+                "start": circuit.time, "max_step": max_step, "signature": circuit._signature(),
+                "caps": [p for p in circuit.parts if isinstance(p, P.Capacitor)]}
+        live["last"] = self._samples(live)[-1]
+        return live
+
+    def _samples(self, live, last_only=False):
+        """The samples Repath kept from its last call (or only the last of them), as Solutions on the circuit's own
+        clock."""
+        sim = live["sim"]
+        times = sim.time()
+        if not times:
+            return []
+        columns = [sim.signal(i) for i in range(live["count"])]
+        amps = [(name, sim.current(i)) for i, name in live["element_rows"]]
+        out = []
+        for k in ([len(times) - 1] if last_only else range(len(times))):
+            values = [col[k] for col in columns]
+            measured = _measured(live["carriers"], values, live["branch"], {n: a[k] for n, a in amps})
+            out.append(RepathSolution(live["index"], live["branch"], values, live["start"] + times[k], measured))
+        return out
+
+    def _advance(self, live, until, last_only=False):
+        try:
+            live["sim"].advance(until)
+        except Exception as e:
+            raise _error("carry the circuit on", e) from None
+        before = live["last"]
+        return [before] + [s for s in self._samples(live, last_only) if s.time > before.time]
+
+    def run(self, circuit, seconds, step):
+        max_step = step if step is not None else LIVE_MAX_STEP
+        switching = circuit._switching()
+        if switching:                                  # enough samples in each on and off part for a true average
+            max_step = min(max_step, min(p.period for p in switching) / SAMPLES_PER_PERIOD)
+        live = self._live
+        if (live is None or live["signature"] != circuit._signature() or live["max_step"] != max_step
+                or not -1e-12 <= live["last"].time - circuit.time <= 2 * INSTANT):
+            live = self._live = self._begin(circuit, max_step)
+        end = circuit.time + seconds
+        samples = self._advance(live, end - live["start"], last_only=not switching)
+        last = samples[-1]
+        live["last"] = last
+        circuit.time = end
+        for c in live["caps"]:                         # the parts carry their state, for the document and the bench
+            c.volts = P._voltage(last, *c.nodes)
+            c.amps = last.part_amps(c.name)
+        if not switching or len(samples) < 2:
+            return last
+        # The average over the run: trapezoids between samples, so each sample weighs half of the steps either side.
+        span = samples[-1].time - samples[0].time
+        pieces = []
+        for k, s in enumerate(samples):
+            before = s.time - samples[k - 1].time if k else 0.0
+            after = samples[k + 1].time - s.time if k + 1 < len(samples) else 0.0
+            if before + after > 0:
+                pieces.append(((before + after) / (2 * span), s))
+        return AveragedSolution(pieces)

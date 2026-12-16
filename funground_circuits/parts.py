@@ -294,7 +294,9 @@ class Diode(Part):
 
     def report(self, sol):
         v = _voltage(sol, *self.nodes)
-        i = self.current(v) + GMIN * v
+        i = sol.part_amps(self.name)
+        if i is None:
+            i = self.current(v) + GMIN * v
         return {"volts": v, "amps": i, "watts": v * i}
 
 
@@ -379,6 +381,9 @@ class Capacitor(Part):
 
     def report(self, sol):
         v = _voltage(sol, *self.nodes)
+        measured = sol.part_amps(self.name)
+        if measured is not None:
+            return {"volts": v, "amps": measured, "watts": v * measured}
         if not sol.step:
             return {"volts": v, "amps": 0.0, "watts": 0.0}
         v0, i0 = sol.before.get(self.name, (v, 0.0))

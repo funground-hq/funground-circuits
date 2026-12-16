@@ -14,6 +14,7 @@
 //! | `liveTime()`        | `live_time()`         |
 //! | `sendSerial(n, b, baud, at)` | `send_serial(n, b, baud, at)` |
 //! | `mcuState(n, from)` | `mcu_state(n, from)`  |
+//! | `lcdState(n)`       | `lcd_state(n)`        |
 //!
 //! Results that are records come back as JSON text, as from the WebAssembly; traces as lists of floats.
 //! Story FC-S-011 (the Repath gate); design note `docs/developer/Repath_Engine.md`. The two serial calls: story
@@ -212,6 +213,39 @@ impl Simulation {
             fault: mcu.fault().map(|f| f.to_string()),
             fault_time: mcu.fault().map(|f| f.cycle as f64 / mcu.frequency()),
             listening: mcu.listening(),
+        });
+        serde_json::to_string(&state).map_err(value_error)
+    }
+
+    /// What an I2C character LCD shows, as JSON `{time, version, backlight, cells, cursor, blink, overdriven,
+    /// blink_interval}`, or `null` if there is none by that name. `cells` is the 32 character positions (16 x 2),
+    /// each eight rows of five dots, the top row first and the leftmost dot as bit 4. `overdriven` is a controller
+    /// still in 1-line mode (nobody initialised it), whose first line shows as blocks. `time` is the instant this is
+    /// as of, or `null` for a module on no bus. As `repath-wasm`'s `lcdState`, field for field (FC-S-038).
+    fn lcd_state(&self, name: &str) -> PyResult<String> {
+        #[derive(Serialize)]
+        struct State {
+            time: Option<f64>,
+            version: u64,
+            backlight: bool,
+            cells: Vec<[u8; 8]>,
+            cursor: Option<usize>,
+            blink: Option<usize>,
+            overdriven: bool,
+            blink_interval: f64,
+        }
+        let state = repath_core::i2c::find_lcd(&self.circuit.digital, name).map(|(lcd, time)| {
+            let screen = lcd.screen();
+            State {
+                time,
+                version: lcd.version(),
+                backlight: lcd.backlight(),
+                cells: screen.cells.to_vec(),
+                cursor: screen.cursor,
+                blink: screen.blink,
+                overdriven: screen.overdriven,
+                blink_interval: repath_core::i2c::hd44780::BLINK_INTERVAL,
+            }
         });
         serde_json::to_string(&state).map_err(value_error)
     }

@@ -42,8 +42,8 @@ python -m build -o dist .
 2. **The dependency.** Once `funground-circuits-repath` is on PyPI, `funground-circuits` should depend on it
    (`dependencies = ["funground-circuits-repath>=0.1,<0.2"]`), so `pip install funground-circuits` gives a working
    circuit with no Rust. Not done yet: until the wheel is published, that line would make every install fail.
-3. **The licence.** Both packages say LGPL-2.1-only (FC-D-001, applied provisionally on 15 Dec, still pending).
-   Publishing makes the licence public on PyPI, so decide FC-D-001 first.
+3. **The licence: decided.** LGPL-2.1-only for both, matching funground; Repath keeps its MIT notice (FC-D-001,
+   the maintainer, 16 Dec).
 
 ## Publish (the maintainer)
 

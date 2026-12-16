@@ -33,6 +33,6 @@ circuit simulator it uses on a computer. Publishing waits for the maintainer (`d
 
 **Licences**
 
-- Both packages are LGPL-2.1-only (FC-D-001, pending).
+- Both packages are LGPL-2.1-only, as funground is (FC-D-001).
 - Repath and the Rust crates built into the wheel keep their own licences. Their notices are in each wheel's
   `THIRD_PARTY_NOTICES.txt`.

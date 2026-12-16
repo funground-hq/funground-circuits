@@ -25,6 +25,13 @@ GMIN = 1e-12                     # a tiny leak (siemens) across every junction a
 # Forward voltage at 10 mA for each LED colour: typical 5 mm LEDs, rounded. Used to fit the LED's curve.
 LED_FORWARD_VOLTS = {"red": 2.0, "orange": 2.05, "yellow": 2.1, "green": 2.2, "blue": 3.0, "white": 3.0}
 
+# A battery's typical capacity by its voltage: (what it is, milliamp-hours). Alkaline cells at a low steady draw (about
+# 25 mA), from makers' datasheets, rounded down; a heavy draw gets less out of them. A battery of any other voltage
+# has no typical capacity: give it one with ``mah=``.
+TYPICAL_BATTERIES = {1.5: ("one AA alkaline cell", 2500.0), 3.0: ("two AA alkaline cells", 2500.0),
+                     4.5: ("three AA alkaline cells", 2500.0), 6.0: ("four AA alkaline cells", 2500.0),
+                     9.0: ("a 9 V (PP3) alkaline battery", 550.0)}
+
 
 @dataclass
 class Rating:
@@ -57,6 +64,18 @@ class Part:
     # --- the document -------------------------------------------------------------------------------------------
     def params(self) -> dict:
         return {}
+
+    def record_params(self) -> dict:
+        """The parameters a record shows: ``params()``, and any value the part works out when it is not given."""
+        return self.params()
+
+    def source_of(self, key):
+        """(label, where the default of ``key`` comes from), or (None, None): ``sources``, unless it depends on more."""
+        return self.sources.get(key, (None, None))
+
+    def record_unknowns(self):
+        """What is not known about this part: ``unknowns``, and anything that depends on its values."""
+        return self.unknowns
 
     def record(self):
         """Every value of this part, where each came from, how true its model is and what is not known (CIR-6)."""
@@ -254,18 +273,54 @@ class LightSensor(Part):
 
 @dataclass
 class VoltageSource(Part):
-    """A battery or a supply: holds ``volts`` between ``plus`` and ``minus``, behind ``ohms`` of its own."""
+    """A battery or a supply: holds ``volts`` between ``plus`` and ``minus``, behind ``ohms`` of its own.
+
+    A battery holds ``mah`` milliamp-hours; left out, a typical capacity for its voltage (``TYPICAL_BATTERIES``), if
+    there is one. The simulation never runs it down: ``Result.battery_life`` says how long it would last."""
     volts: float = 5.0
     ohms: float = 0.0                                  # 0: ideal; a short across it is then reported, not solved
+    mah: float | None = None
     kind = "battery"
     terminals = ("plus", "minus")
     branches = 1
-    units = {"volts": ("V", "voltage"), "ohms": ("Ω", "internal resistance")}
+    units = {"volts": ("V", "voltage"), "ohms": ("Ω", "internal resistance"), "mah": ("mAh", "capacity")}
     sources = {"ohms": ("ideal", "funground's default: none, an ideal source")}
-    unknowns = ("How much charge it holds is not known, so it never runs down.",)
+    unknowns = ("Its voltage is taken as steady: in the simulation it never sags or runs down as it empties.",)
 
     def params(self):
-        return {"volts": self.volts, "ohms": self.ohms}
+        if self.mah is None:
+            return {"volts": self.volts, "ohms": self.ohms}
+        return {"volts": self.volts, "ohms": self.ohms, "mah": self.mah}
+
+    def typical(self):
+        """(what it is, mAh) of a common battery of this voltage, or None (a supply has none)."""
+        return TYPICAL_BATTERIES.get(round(self.volts, 2)) if self.kind == "battery" else None
+
+    @property
+    def capacity_mah(self):
+        """Its capacity: ``mah`` when given, else the typical one for its voltage, else None (not known)."""
+        if self.mah is not None:
+            return self.mah
+        typical = self.typical()
+        return typical[1] if typical else None
+
+    def record_params(self):
+        found = self.params()
+        if self.mah is None and self.capacity_mah is not None:
+            found["mah"] = self.capacity_mah
+        return found
+
+    def source_of(self, key):
+        typical = self.typical()
+        if key == "mah" and typical:
+            return "typical", "%s, at a low steady draw" % typical[0]
+        return super().source_of(key)
+
+    def record_unknowns(self):
+        if self.kind == "battery" and self.capacity_mah is None:
+            return ("Its capacity is not known, so how long it lasts cannot be worked out: give it mah=.",
+                    ) + self.unknowns
+        return self.unknowns
 
     def stamp(self, s, x, t):
         p, n = self.nodes

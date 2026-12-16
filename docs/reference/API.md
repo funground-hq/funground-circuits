@@ -20,7 +20,7 @@ before the values are the nets its ends join, in order.
 | `c.resistor(a, b, ohms, name=None)` | a, b | `ohms` |
 | `c.led(anode, cathode, color="red", forward_volts=None, name=None)` | anode (+, long leg), cathode (−, flat side) | `color`: red, orange, yellow, green, blue, white. `forward_volts`: the drop at 10 mA, if your LED's data sheet differs from the colour's usual value. Change `c["LED1"].forward_volts` later and it is fitted again. |
 | `c.diode(anode, cathode, name=None)` | anode, cathode | a 1N4148-like small-signal diode |
-| `c.battery(plus, minus, volts, ohms=0.0, name=None)` | plus, minus | `volts`; `ohms` its internal resistance (0: ideal) |
+| `c.battery(plus, minus, volts, ohms=0.0, name=None, mah=None)` | plus, minus | `volts`; `ohms` its internal resistance (0: ideal); `mah` its capacity (None: typical for its voltage, if any: [Parts_and_Models.md](Parts_and_Models.md#battery-voltage-source--ideal)) |
 | `c.switch(a, b, closed=False, name=None)` | a, b | `closed` |
 | `c.button(a, b, name=None)` | a, b | a switch that is closed only while held on the bench |
 | `c.potentiometer(a, wiper, b, ohms=10000, turn=0.5, name=None)` | end a, wiper, end b | `turn`: 0 puts the wiper at b, 1 at a |
@@ -85,6 +85,7 @@ What `solve()` and `run()` return.
 | `r.explain(name)` | one or two sentences about a part, made from the solved numbers; it ends by saying so when no rating is known for the part |
 | `r.problems` | a list of `Problem`; each has `.kind`, `.part` (a part or net name, or None) and `str(problem)`, the message |
 | `r.assumptions()` | one line per kind of part: every simplification behind the numbers |
+| `r.battery_life(name=None)` | how long a battery lasts at this draw (the only battery when `name` is None): a `BatteryLife` with `.hours` (None when the capacity is not known or nothing is drawn), `.amps`, `.mah`, `.usable`, `.explanation` (an honest `Explanation`), `.assumptions` (labelled honest `Assumption`s), and `str()` to print. Lesson 15 |
 | `r.table()` | every part's volts, amps and watts, and the problems, as text to `print`; a last `?` line names your parts that have no known rating |
 | `r.solution` *(developer)* | the raw solution: `.voltages`, `.time`, `.step`, `.iterations` |
 

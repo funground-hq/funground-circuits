@@ -36,3 +36,10 @@ def test_bench_examples_draw(path):
     bench = namespace["bench"]
     assert bench.result is not None and bench.result.ok
     sys.modules.pop("serial", None)
+
+
+def test_battery_life_example_prints_hours_days_and_problems(capsys):
+    runpy.run_path(str(EXAMPLES / "16_battery_life.py"))
+    out = capsys.readouterr().out
+    assert "lasts about 29.6 hours" in out and "lasts about 5.71 days" in out
+    assert "capacity is not known" in out and "! B1 is shorted" in out and "No rating is known for B1" in out

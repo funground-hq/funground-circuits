@@ -57,7 +57,8 @@ flowchart TB
 | `repath_engine.py` | turning parts into Repath's netlist, Repath's live run, its answers as `Solution`s | words, drawing, problems |
 | `solver.py` | building and solving `A x = b` (the native reference) | what a part *is*, words, drawing |
 | `circuit.py` | parts, nets, the document, problems, explanations | funground, pins, line_link |
-| `board.py` | the Nano's pins and its text protocol | funground, drawing |
+| `board.py` | the Nano's and the Uno's pins, the Uno's L buffer and header list, and the text protocol | funground, drawing |
+| `uno_picture.py` | the Uno seen from above as SVG text, its pins where the R3 has them, leads to the parts | funground, solving |
 | `scope.py` | `(time, volts)` histories | drawing |
 | `instruments.py` | reading a solved answer: current direction, a voltmeter's leads, whether a rating is known ([Instruments.md](Instruments.md)) | drawing, solving |
 | `domain.py` | a circuit as a domain of the shared clock: `advance_to(t)`, `publish()` ([Simulation_Clock.md](Simulation_Clock.md)) | funground, the clock itself |

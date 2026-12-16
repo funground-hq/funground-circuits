@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **An Uno** (FC-S-021, CIR-22): `circuits.Uno(circuit)`, the same chip as the Nano on the bigger board. A0 to A5
+  only, the same PWM pins, 5 V and 3.3 V, and the L light driven through a buffer that follows pin 13, as on the R3.
+  Its headers are listed in order as printed on the board, and `uno_picture.wiring_svg` draws them with a lead from
+  every pin a circuit uses to its parts. Lesson 12 moves the night light onto it. Reading an unwired pin now makes it
+  an input that reads 0, on either board.
+
 ## 0.1.0 (not yet on PyPI)
 
 The first release of **funground-circuits**, circuits you can code with, and **funground-circuits-repath**, the

@@ -43,7 +43,7 @@ A knob on A0 of a Nano, as saved:
 | `parts[].nodes` | object | terminal name → net name; every terminal of the kind must be there |
 | `parts[].params` | object | the part's values, in SI units |
 | `board` | object, optional | the simulated board wired in; its own parts (supplies, the L light) are not listed in `parts` |
-| `board.type` | string | `"nano"` |
+| `board.type` | string | `"nano"` or `"uno"`; a reader refuses any other and names the known ones |
 | `board.onboard_led` | bool | whether the L light on D13 is there |
 | `board.pins` | object | pin net → `{"mode": "input" \| "input_pullup" \| "output", "level": 0 \| 1}` |
 

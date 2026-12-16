@@ -85,8 +85,8 @@ class Bench:
         """Your parts first, then the pins they use, then the board's own light; the voltmeter, if any, last."""
         parts = [p for p in self.circuit.parts if not (isinstance(p, Supply) or p.name == "L resistor")]
         mine = [p for p in parts if not getattr(p, "board_part", False)]
-        pins = sorted((p for p in parts if isinstance(p, Pin)), key=lambda p: (p.nodes[0][0], int(p.nodes[0][1:])))
-        board = [p for p in parts if getattr(p, "board_part", False) and not isinstance(p, Pin)]
+        pins = sorted((p for p in parts if _is_pin(p)), key=lambda p: (p.nodes[0][0], int(p.nodes[0][1:])))
+        board = [p for p in parts if getattr(p, "board_part", False) and not _is_pin(p)]
         return mine + pins + board + ([self.voltmeter] if self.voltmeter else [])
 
     def meter_nets(self):
@@ -260,7 +260,7 @@ class Bench:
         f.text(p.name, x + 12, y + 20)
         f.fill(*FAINT)
         f.text_size(11)
-        f.text(_kind_label(p), x + 12, y + 35)
+        f.text(_kind_label(p, self.nano.TITLE if self.nano else "board"), x + 12, y + 35)
         self._symbol(p, x + 40, y + 74)
         if self.arrows:
             self._arrow(p, x + 40, y + 98)
@@ -550,9 +550,14 @@ def _zigzag(cx, cy):
     f.end_shape()
 
 
-def _kind_label(p):
-    if isinstance(p, Pin):
-        return "Nano pin"
+def _is_pin(p):
+    """One of the board's own pins (not the Uno's L buffer, which is built like one)."""
+    return isinstance(p, Pin) and p.kind == "pin"
+
+
+def _kind_label(p, board="Nano"):
+    if _is_pin(p):
+        return "%s pin" % board
     if getattr(p, "board_part", False):
         return "on the board"
     if isinstance(p, P.Switch) and p.momentary:

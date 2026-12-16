@@ -1,0 +1,91 @@
+# Circuits lesson 18: Sense, sound and move
+
+*Circuits · 20 minutes*
+
+**You will** build a thermometer on an Uno. A **TMP36** measures the temperature, a **servo** points a dial at it, and
+a **piezo buzzer** sounds an alarm above 30 °C. You will see what each part asks of the board.
+
+**Open it:** [the example, `19_project_parts.py`](../../examples/19_project_parts.py)
+
+```
+python examples/19_project_parts.py
+```
+
+These three parts open up more of funground's projects than any others circuits was missing. Of 55 projects, 12
+measure a voltage (this one with a TMP36), 9 play a tone and 4 turn a servo. Every number is simulated by Repath.
+
+## The circuit
+
+```
+   5V ──┬──────────── TMP36 vs                    red    ─┐
+        │             TMP36 out ── A0                     │ SERVO1
+        └──────────────────────────────────────── red    ─┤ (SG90)
+   D9 ───────────────────────────────────────────── orange ┤
+   GND ─┬─ TMP36 gnd ─────────────────────────────── brown ┘
+        │
+   D8 ──100 Ω── p ──[PZ1 piezo]── GND
+```
+
+```python
+c.tmp36("5V", "A0", "GND", celsius=25)     # vs, out, gnd
+c.servo("5V", "GND", "D9")                 # red, brown, orange (the signal)
+c.resistor("D8", "p", 100)
+c.piezo("p", "GND")
+```
+
+## Sense: the TMP36
+
+The TMP36 turns temperature into a voltage: **0.5 V at 0 °C, and 10 mV more for every degree**. At 25 °C that is
+0.75 V, and `analog_read("A0")` gives 153. The sketch turns the reading back into degrees:
+
+```python
+celsius = (reading * 5.0 / 1024 - 0.5) * 100       # 153 → 24.7 °C
+```
+
+24.7 °C, not 25: one step of the converter is 4.9 mV, half a degree. A real TMP36 adds an error of a degree or two of
+its own, which the model leaves out. It needs a supply of 2.7 to 5.5 V; give it less and the solver says its reading
+means nothing.
+
+## Move: the servo
+
+A servo turns its arm to the angle its **signal** asks for. The signal is a pulse every 20 ms, 544 µs long for 0° and
+2400 µs for 180°: Arduino's `Servo.write` sends exactly that, and so does `uno.servo_write(9, degrees)`.
+
+```
+== The room at 25 °C ==
+SERVO1 is moving: pin D9's pulses tell it to turn to 111 degrees. It draws 250 mA from its 4.99 V supply.
+```
+
+The pin only sends the pulses. The servo's motor takes its current from **5V**: 10 mA while it holds still, about
+250 mA while it moves, and 650 mA if it is held so it cannot turn (*stalled*). The last part of the output stalls it:
+
+```
+5V supply carries 650 mA, more than the 500 mA it is rated for (the USB supply's 500 mA fuse).
+```
+
+That is why bigger servo projects give the servos their own supply, with its GND joined to the board's.
+
+## Sound: the piezo buzzer
+
+At 35 °C the sketch calls `uno.tone(8, 880)`: pin 8 switches between 5 V and 0 V 880 times a second.
+
+```
+PZ1 is driven by pin D8 at 880 Hz, so it sounds near A5; each edge charges or empties its 20 nF, a spike of up to 40 mA.
+```
+
+A piezo disc is, to the circuit, a small **capacitor**. Each edge of the tone fills or empties it in well under a
+microsecond, and the disc bends a little each time: that is the click you hear, 880 times a second. Each spike is
+limited only by the pin's 25 Ω and the resistor. Without the 100 Ω it would be 200 mA, past the pin's 40 mA absolute
+maximum, and the solver reports that. Real boards usually survive such short spikes, but a 100 Ω resistor costs
+nothing.
+
+## Explain
+
+1. What does A0 read at 0 °C, and why is the sketch's answer half a degree out at 25 °C?
+2. Where does a moving servo's 250 mA come from, and why does a stalled one cause a problem on USB?
+3. Why does a piezo draw current only at the edges of a tone?
+
+**Done when** you can wire the thermometer on a real Uno from the drawing, and say which part of the board each part
+leans on: A0's converter, the 5V supply, and pin 8's edges.
+
+More: [the parts and their models](../reference/Parts_and_Models.md) (piezo buzzer, servo, TMP36).

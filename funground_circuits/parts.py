@@ -597,5 +597,130 @@ class Regulator(_RepathOnly):
         return {"volts": vout, "amps": iout, "in_volts": vin, "in_amps": iin, "watts": vin * iin - vout * iout}
 
 
+
+# --- parts for projects (FC-S-035, CIR-5): the three the project catalogue says unlock the most --------------------------
+@dataclass
+class Piezo(Capacitor):
+    """A passive piezo buzzer (a 27 mm disc): electrically a small capacitor. Driven by a tone (a square wave), it
+    clicks at every edge, so it sounds at the tone's frequency. The sound itself is not modelled."""
+    farads: float = 20e-9
+    kind = "piezo"
+    fidelity = "simplified"
+    assumptions = ("A piezo disc taken as its capacitance alone, as Repath solves a capacitor: each edge of a tone "
+                   "charges or empties it in a fraction of a microsecond. How loud it is, and its resonance, are not "
+                   "modelled.")
+    units = {"farads": ("F", "capacitance"), "start_volts": ("V", "voltage at the start")}
+    sources = {"farads": ("datasheet", "a 27 mm piezo disc (Murata 7BB-27-4: 20 nF)"),
+               "start_volts": ("ideal", "funground's default: empty")}
+    model_values = ()
+    rating: Rating = field(default_factory=Rating)
+    unknowns = ("How loud it is not known: only the current that drives it.",
+                "Its resonance is not modelled, so every frequency sounds the same to the model.")
+
+
+SERVO_AMPS = {"idle": 0.010, "moving": 0.250, "stalled": 0.650}   # an SG90 micro servo at 5 V, as commonly measured
+SERVO_SIGNAL_OHMS = 10000.0      # ohms: the signal input, from signal to gnd (assumed)
+SERVO_PULSE = (544e-6, 2400e-6)  # seconds: the pulse for 0 and 180 degrees, as Arduino's Servo library sends them
+
+
+@dataclass
+class Servo(_RepathOnly):
+    """A hobby servo (SG90-like) as a load: what it draws from its supply while ``load`` is "idle", "moving" or
+    "stalled", and a signal input. The angle it is told comes from the pulses on its signal (``servo_write``)."""
+    load: str = "moving"
+    kind = "servo"
+    terminals = ("plus", "gnd", "signal")
+    fidelity = "typical"
+    assumptions = ("Its supply current as one figure for each state, at 5 V: 10 mA idle, 250 mA moving, 650 mA "
+                   "stalled (an SG90 as commonly measured, not a datasheet), falling away as its supply falls "
+                   "towards nothing. Its signal input is taken as 10 kilohms to gnd. The motor, its speed and its torque are "
+                   "not modelled.")
+    rating: Rating = field(default_factory=Rating)
+    units = {"load": ("", "what it is doing: idle, moving or stalled")}
+    sources = {"load": ("typical", "funground's default: moving")}
+    model_values = (("idle_amps", 10, "mA", SERVO_AMPS["idle"]), ("moving_amps", 250, "mA", SERVO_AMPS["moving"]),
+                    ("stalled_amps", 650, "mA", SERVO_AMPS["stalled"]), ("supply_volts", 5, "V", 5.0),
+                    ("signal_ohms", 10, "kΩ", SERVO_SIGNAL_OHMS))
+    unknowns = ("This servo's own currents are not known: they differ between makers and with the load on its arm.",
+                "The bursts of current a moving servo really draws are not modelled: only their level.")
+
+    def __post_init__(self):
+        if self.load not in SERVO_AMPS:
+            raise ValueError("a servo's load is idle, moving or stalled, not %r" % (self.load,))
+
+    @property
+    def amps_drawn(self):
+        return SERVO_AMPS[self.load]
+
+    def params(self):
+        return {"load": self.load}
+
+    def dc_paths(self):
+        plus, gnd, signal = self.nodes
+        return [(plus, gnd), (signal, gnd)]
+
+    def report(self, sol):
+        """``volts``: plus to gnd; ``amps``: drawn into plus; ``signal_volts``: signal to gnd."""
+        plus, gnd, signal = self.nodes
+        v = _voltage(sol, plus, gnd)
+        i = self._measured(sol)
+        return {"volts": v, "amps": i, "signal_volts": _voltage(sol, signal, gnd), "watts": v * i}
+
+
+def servo_angle(pin):
+    """The angle a pin's pulses tell a servo, in degrees, or None when they are not servo pulses (50 Hz)."""
+    if pin is None or pin.duty is None or abs(pin.hertz - 50.0) > 1.0:
+        return None
+    low, high = SERVO_PULSE
+    width = pin.duty / pin.hertz
+    return max(0.0, min(180.0, (width - low) / (high - low) * 180.0))
+
+
+TMP36_RANGE = (2.7, 5.5)         # volts: the supply it works from (datasheet)
+
+
+@dataclass
+class TMP36(_RepathOnly):
+    """A TMP36 temperature sensor: its output is 0.5 V plus 10 mV for every degree Celsius, from -40 to 125 °C, while
+    its supply is between 2.7 and 5.5 V."""
+    celsius: float = 25.0
+    kind = "tmp36"
+    terminals = ("vs", "out", "gnd")
+    fidelity = "typical"
+    assumptions = ("The datasheet's line, 0.5 V at 0 °C and 10 mV per degree, held at its output by an amplifier "
+                   "powered from its supply (so what the output gives is drawn from vs, and the output cannot rise "
+                   "above vs), drawing 50 microamps for itself. It answers at once, with no error and no "
+                   "self-heating. Below its supply's 2.7 V it would not work: that is reported, not modelled.")
+    rating: Rating = field(default_factory=lambda: Rating(source="TMP36 datasheet: 2.7 to 5.5 V supply",
+                                                         label="datasheet"))
+    units = {"celsius": ("°C", "temperature")}
+    sources = {"celsius": ("typical", "funground's default: a room")}
+    model_values = (("offset_volts", 0.5, "V", 0.5), ("zero_celsius", 0, "°C", 0.0), ("per_degree", 10, "mV", 0.010),
+                    ("supply_amps", 50, "µA", 50e-6),
+                    ("min_supply", 2.7, "V", TMP36_RANGE[0]))
+    unknowns = ("Its accuracy is not modelled: a real one reads a degree or two off.",
+                "How much current its output can give is not known: the model gives whatever the load takes.",
+                "It warms itself a little and follows the air slowly; the model does neither.")
+
+    @property
+    def out_volts(self):
+        return 0.5 + 0.010 * self.celsius
+
+    def params(self):
+        return {"celsius": self.celsius}
+
+    def dc_paths(self):
+        vs, out, gnd = self.nodes
+        return [(vs, gnd), (out, gnd)]
+
+    def report(self, sol):
+        """``volts``: out to gnd; ``amps``: drawn into vs; ``supply_volts``: vs to gnd; ``out_amps``: out of out."""
+        vs, out, gnd = self.nodes
+        vsup = _voltage(sol, vs, gnd)
+        i, iout = self._measured(sol), self._measured(sol, ":out")
+        return {"volts": _voltage(sol, out, gnd), "amps": i, "supply_volts": vsup, "out_amps": iout,
+                "watts": vsup * i}
+
+
 KINDS = {cls.kind: cls for cls in (Resistor, Switch, Potentiometer, LightSensor, VoltageSource, Diode, LED,
-                                   Capacitor, NPN, NMOS, Regulator)}
+                                   Capacitor, NPN, NMOS, Regulator, Piezo, Servo, TMP36)}

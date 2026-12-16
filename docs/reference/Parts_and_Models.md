@@ -144,7 +144,35 @@ dropout the output follows the input down and a `dropout` problem says so. Rated
 heatsink, so labelled `typical`). Not modelled: the current limit and the thermal shutdown a real 7805 has, reverse
 protection, and how it answers a fast change of load.
 
-These three are solved by Repath only: with `FUNGROUND_CIRCUITS_ENGINE=native` a circuit that has one raises
+## Piezo buzzer · `simplified`
+
+`c.piezo(a, b, farads=20e-9)`, played with `board.tone(pin, hertz)` and stopped with `board.no_tone(pin)`. A passive
+piezo disc taken as its capacitance alone: 20 nF, from a 27 mm disc's datasheet (Murata 7BB-27-4). A tone is a square
+wave, HIGH half of each period, as Arduino's `tone` (any digital pin, 31 Hz and up). Each edge charges or empties the
+disc in a fraction of a microsecond, through the pin's 25 Ω: a spike of 200 mA straight from the pin (past its 40 mA
+absolute maximum, so it is reported), 40 mA through 100 Ω, 20 mA through 220 Ω. `explain()` names the pin, its
+frequency and the nearest note (A4 = 440 Hz). Not modelled: loudness and the disc's resonance. Both engines solve it.
+Its average current over a tone reads a little off zero (tens of µA), because Repath's steps do not stop at the
+pin's edges ([Repath_Engine.md § Limits](../developer/Repath_Engine.md#limits)).
+
+## Servo · `typical` · Repath only
+
+`c.servo(plus, gnd, signal, load="moving")`, turned with `board.servo_write(pin, degrees)`: a pulse every 20 ms,
+544 µs for 0° and 2400 µs for 180°, as Arduino's `Servo` library sends them. As a load: it draws 10 mA `idle`,
+250 mA `moving` and 650 mA `stalled` from its supply (an SG90 as commonly measured, not a datasheet, so `typical`),
+falling away as the supply falls towards nothing; its signal input is 10 kΩ to gnd (assumed). A stalled servo on the
+board's 5V passes the USB supply's 500 mA and is reported. `explain()` gives the angle its pulses ask for. Not
+modelled: the motor, its speed and torque, and the bursts a moving servo really draws.
+
+## TMP36 temperature sensor · `typical` · Repath only
+
+`c.tmp36(vs, out, gnd, celsius=25.0)`. Its output is 0.5 V + 10 mV per °C (the datasheet's line, −40 to 125 °C), so
+25 °C gives 0.75 V and `analog_read` 153. The output is held by an amplifier (Repath's `op_amp`) powered from `vs`, so
+what a load takes from `out` is drawn from `vs`, and the output cannot rise above `vs`; it draws 50 µA itself. A
+supply outside 2.7 to 5.5 V is reported (`unpowered` below, `over_rating` above). Not modelled: its accuracy (±1 to
+2 °C), self-heating, and how slowly it follows the air.
+
+These five are solved by Repath only (the piezo is a capacitor, which both engines solve): with `FUNGROUND_CIRCUITS_ENGINE=native` a circuit that has one raises
 `ValueError` naming the part, rather than solving it wrong.
 
 ## Nano pin · `simplified`

@@ -228,6 +228,23 @@ def netlist(circuit, capacitors_held, pins_switch):
             out.append({"type": "mosfet", "name": p.name, "drain": _net(d), "gate": _net(g), "source": _net(s),
                         "model": p.repath_model()})
             carriers[p.name] = ("element", p.name)
+        elif isinstance(p, P.Servo):                   # what it draws, and its signal input
+            plus, gnd, signal = (_net(n) for n in p.nodes)
+            out += [{"type": "supply_current", "name": _inner(p, "draw"), "plus": plus, "minus": gnd,
+                     "current": p.amps_drawn},
+                    _resistor(_inner(p, "signal"), signal, gnd, P.SERVO_SIGNAL_OHMS)]
+            carriers[p.name] = ("sum", ((1.0, _inner(p, "draw")),))
+        elif isinstance(p, P.TMP36):                   # its line, followed by an amplifier powered from vs
+            vs, o, gnd = (_net(n) for n in p.nodes)
+            line, amp = _inner(p, "line"), _inner(p, "amp")
+            out += [_source(line, line, gnd, _dc(p.out_volts)),
+                    {"type": "op_amp", "name": amp, "output": o, "input_plus": line, "input_minus": o, "gain": 1e5,
+                     "v_os": 0.0, "i_bias": 0.0, "r_out": 10.0, "supply_plus": vs, "supply_minus": gnd,
+                     "headroom_high": 0.0, "headroom_low": 0.0},
+                    {"type": "supply_current", "name": _inner(p, "iq"), "plus": vs, "minus": gnd, "current": 50e-6}]
+            # The amplifier's output current is drawn from its supply (Repath's ``:vp``), as the regulator's is.
+            carriers[p.name] = ("sum", ((1.0, _inner(p, "iq")), (1.0, amp + ":vp")))
+            carriers[p.name + ":out"] = ("sum", ((-1.0, amp),))     # an element's current is into it: out is minus
         elif isinstance(p, P.Regulator):
             out += _regulator(p)
             q, rb, iq = _inner(p, "q"), _inner(p, "rb"), _inner(p, "iq")

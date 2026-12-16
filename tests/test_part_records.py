@@ -30,6 +30,9 @@ def everything():
     c.npn("V+", "q", "GND")
     c.nmos("V+", "g", "GND")
     c.regulator("V+", "GND", "out")
+    c.piezo("a", "GND")
+    c.servo("V+", "GND", "w")
+    c.tmp36("V+", "t", "GND")
     uno, nano = Uno(), Nano()
     for board in (uno, nano):
         pwm = board.pin("D9")

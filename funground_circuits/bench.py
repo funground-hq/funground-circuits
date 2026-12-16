@@ -391,6 +391,23 @@ class Bench:
             f.line(cx + 4, cy + 10, cx, cy + 6)
         elif isinstance(p, P.Resistor):
             _zigzag(cx, cy)
+        elif isinstance(p, P.Piezo):                   # a disc between two plates, with sound coming off it
+            f.rect(cx - 14, cy - 6, 20, 12)
+            f.line(cx - 24, cy, cx - 14, cy)
+            f.line(cx + 6, cy, cx + 14, cy)
+            for k in (1, 2):
+                f.arc(cx + 10, cy, 10 * k + 6, 10 * k + 6, -40, 40)    # degrees, as funground takes them
+        elif isinstance(p, P.Servo):                   # a box with its arm, turned to the angle it is told
+            angle = P.servo_angle(self._signal_pin(p))
+            f.rect(cx - 18, cy - 10, 36, 22, 3)
+            f.circle(cx + 6, cy - 2, 8)
+            turn = math.radians(180 - (90 if angle is None else angle))
+            f.line(cx + 6, cy - 2, cx + 6 + 16 * math.cos(turn), cy - 2 - 16 * math.sin(turn))
+        elif isinstance(p, P.TMP36):                   # the TO-92 package: a flat front, three legs
+            f.arc(cx, cy - 2, 24, 24, 180, 360)
+            f.line(cx - 12, cy - 2, cx + 12, cy - 2)
+            for x in (-7, 0, 7):
+                f.line(cx + x, cy - 2, cx + x, cy + 14)
         elif isinstance(p, P.Capacitor):
             f.line(cx - 4, cy - 14, cx - 4, cy + 14)
             f.line(cx + 4, cy - 14, cx + 4, cy + 14)
@@ -440,6 +457,9 @@ class Bench:
             f.text_align("center", "center")
             f.text(p.nodes[0], cx, cy)
             f.text_align("left", "baseline")
+
+    def _signal_pin(self, servo):
+        return next((q for q in self.circuit.parts if q.kind == "pin" and q.nodes[0] == servo.nodes[2]), None)
 
     def _scope(self, x, y, w, h):
         self._scope_box = (x, y, w, h)
@@ -590,7 +610,7 @@ def _kind_label(p, board="Nano"):
     if isinstance(p, P.Switch) and p.momentary:
         return "push button"
     return {"led": "LED", "light_sensor": "light sensor (LDR)", "npn": "NPN transistor",
-            "nmos": "N-channel MOSFET"}.get(p.kind, p.kind.replace("_", " "))
+            "nmos": "N-channel MOSFET", "piezo": "piezo buzzer", "tmp36": "temperature sensor"}.get(p.kind, p.kind.replace("_", " "))
 
 
 def _value_label(p):
@@ -600,6 +620,12 @@ def _value_label(p):
         return _si(p.ohms, "Ω")
     if isinstance(p, (P.Resistor, P.Potentiometer)):
         return _si(p.ohms, "Ω")
+    if isinstance(p, P.Piezo):
+        return "piezo %s" % _si(p.farads, "F")
+    if isinstance(p, P.Servo):
+        return "SG90 · %s" % p.load
+    if isinstance(p, P.TMP36):
+        return "TMP36 · %g °C" % p.celsius
     if isinstance(p, P.Capacitor):
         return _si(p.farads, "F")
     if isinstance(p, P.VoltageSource):

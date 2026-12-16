@@ -62,6 +62,9 @@ A knob on A0 of a Nano, as saved:
 | `npn` | `collector`, `base`, `emitter` | `saturation` (A), `beta`, `beta_reverse`, `early_volts` (V) |
 | `nmos` | `drain`, `gate`, `source` | `threshold` (V), `gain` (A/V²) |
 | `regulator` | `in`, `gnd`, `out` | `volts`, `dropout` (V), `quiescent` (A) |
+| `piezo` | `a`, `b` | `farads`, `start_volts` |
+| `servo` | `plus`, `gnd`, `signal` | `load` (`idle`, `moving` or `stalled`) |
+| `tmp36` | `vs`, `out`, `gnd` | `celsius` |
 
 ## Rules
 

@@ -30,6 +30,14 @@ def test_transistor_switches_print_what_each_does_to_the_pin(capsys):
     assert "pin D9 gives 0.50 mA" in out and "part-way on" in out and "becomes heat" in out
 
 
+def test_project_parts_example_reads_points_and_warns(capsys):
+    if os.environ.get("FUNGROUND_CIRCUITS_ENGINE") == "native":
+        pytest.skip("the servo and the TMP36 are solved by the repath engine only")
+    runpy.run_path(str(EXAMPLES / "19_project_parts.py"))
+    out = capsys.readouterr().out
+    assert "A0 reads 153" in out and "near A5" in out and "500 mA" in out
+
+
 @pytest.mark.parametrize("path", BENCH, ids=lambda p: p.name)
 def test_bench_examples_draw(path):
     funground = pytest.importorskip("funground")

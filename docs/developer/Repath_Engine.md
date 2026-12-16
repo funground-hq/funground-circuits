@@ -77,6 +77,9 @@ Every part keeps its own model numbers. Repath is given exactly them, as the spi
 | NPN | `bjt`, `polarity: npn`, `is`, `bf`, `br`, `vaf`, 300.15 K | its currents are Repath's terminal currents `Q1` (collector) and `Q1:b` |
 | N-channel MOSFET | `mosfet`, `channel: n`, `vto`, `kp`, `lambda = 0`, W = L = 1 | its current is Repath's `M1` (the drain) |
 | Regulator | five parts, `U1~ref`, `~amp`, `~rb`, `~q`, `~iq` (`_regulator`) | see below |
+| Piezo | `capacitor`, as a capacitor | |
+| Servo | `supply_current` `~draw` (its state's amps) from plus to gnd, and a 10 kΩ `resistor` `~signal` to gnd | its current is `~draw`'s |
+| TMP36 | `voltage_source` `~line` at its output volts, an `op_amp` `~amp` following it, powered from vs, and a 50 µA `supply_current` `~iq` | into vs: `~iq` + `~amp:vp` (the amplifier's supply current); out of out: minus `~amp` |
 
 **A regulator** is made of Repath's own parts, on three nets of its own (`U1~ref`, `U1~drive`, `U1~base`): a
 `voltage_source` `U1~ref` at `volts` above gnd; an `op_amp` `U1~amp` (gain 1e5, no offset, no bias current, 1 Ω out)

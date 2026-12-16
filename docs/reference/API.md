@@ -29,6 +29,9 @@ before the values are the nets its ends join, in order.
 | `c.npn(collector, base, emitter, name=None)` | collector, base, emitter | a 2N3904-like NPN transistor (`Q1`, ...); Repath only |
 | `c.nmos(drain, gate, source, threshold=2.1, name=None)` | drain, gate, source | a 2N7000-like N-channel MOSFET (`M1`, ...); Repath only |
 | `c.regulator(inp, gnd, out, volts=5.0, name=None)` | in, gnd, out | a 7805-like linear regulator (`U1`, ...); Repath only |
+| `c.piezo(a, b, farads=20e-9, name=None)` | a, b | a passive piezo buzzer (`PZ1`, ...); play it with `board.tone` |
+| `c.servo(plus, gnd, signal, load="moving", name=None)` | plus (red), gnd (brown), signal (orange) | an SG90-like servo as a load: `load` is idle, moving or stalled; Repath only |
+| `c.tmp36(vs, out, gnd, celsius=25.0, name=None)` | vs, out, gnd | a TMP36 temperature sensor (`TEMP1`, ...); Repath only |
 | `c.add(part, *nets)` *(developer)* | | any `Part` object |
 
 ```python
@@ -104,6 +107,8 @@ with `onboard_led`, the L light on D13.
 |---|---|
 | `nano.write(pin, level)` | make a pin an output, HIGH (1) or LOW (0); solves at once. `pin` is `9`, `"9"` or `"D9"` |
 | `nano.analog_write(pin, value)` | PWM, as Arduino's `analogWrite`: HIGH for value/255 of each period, 0 to 255, on pins 3, 5, 6, 9, 10, 11 (any other is a `ValueError`). 0 is LOW and 255 HIGH; `write` stops it. Every `Result` is then an average over the switching ([PWM.md](../developer/PWM.md)) |
+| `nano.tone(pin, hertz)` / `nano.no_tone(pin)` | A square wave, HIGH half of each period, as Arduino's `tone`: any digital pin, 31 Hz and up. For a piezo buzzer. `no_tone` leaves the pin LOW |
+| `nano.servo_write(pin, degrees)` | Servo pulses, as Arduino's `Servo.write`: 50 Hz, 544 µs for 0° to 2400 µs for 180°. A servo on that pin reports the angle |
 | `nano.mode(pin, mode)` | `"input"`, `"input_pullup"` or `"output"` |
 | `nano.digital_read(pin)` | 1 or 0 from the pin's voltage (thresholds 3.0 V and 1.5 V; in between, the last reading) |
 | `nano.analog_read(pin)` | 0 to 1023 from the pin's voltage (10 bits, 5 V reference) |

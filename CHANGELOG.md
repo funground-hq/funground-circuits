@@ -22,6 +22,12 @@
   rating, a bench card and an explanation that says off, fully on or part-way on. A regulator below its dropout is a
   `dropout` problem; a gate joined to nothing is reported. The transistor and the MOSFET agree with ngspice to 2 mV.
   Repath only: the native engine refuses them by name. Lesson 17 switches five LEDs from one pin with each.
+- **A piezo buzzer, a servo and a TMP36** (FC-S-035, CIR-5), the three parts that unlock the most projects in
+  funground's catalogue of 55 (a tone: 9 projects; an analogue sensor: 12; a servo: 4). `c.piezo` with
+  `board.tone` / `no_tone`; `c.servo` (a load of 10, 250 or 650 mA) with `board.servo_write`; `c.tmp36` (0.5 V and
+  10 mV a degree, from an amplifier powered by its own supply). Each has a record; the explanations name the note, the
+  angle and the temperature; a stalled servo on USB and a TMP36 below 2.7 V are reported. Lesson 18 and
+  `examples/19_project_parts.py`: a thermometer with a dial and an alarm.
 
 ## 0.1.0 (not yet on PyPI)
 

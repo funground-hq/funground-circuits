@@ -278,6 +278,28 @@ class Nano:
         p.mode, p.level, p.duty, p.hertz = "output", 0, value / 255.0, PWM_HERTZ[number]
         self._solve()
 
+    def tone(self, name, hertz):
+        """A square wave of ``hertz`` on a pin, HIGH for half of each period, as Arduino's ``tone``: any digital pin,
+        31 Hz and up. For a piezo buzzer or a small speaker. ``no_tone`` stops it."""
+        if hertz < 31:
+            raise ValueError("tone needs 31 Hz or more (the chip's timer cannot go slower), not %g" % hertz)
+        p = self.pin(name)
+        p.mode, p.level, p.duty, p.hertz = "output", 0, 0.5, float(hertz)
+        self._solve()
+
+    def no_tone(self, name):
+        """Stop a tone: the pin stays an output, LOW, as Arduino's ``noTone`` leaves it."""
+        self.write(name, 0)
+
+    def servo_write(self, name, degrees):
+        """Tell a servo on a pin to turn to ``degrees`` (0 to 180), as Arduino's ``Servo.write``: a pulse every 20 ms
+        (50 Hz), 544 µs long for 0 degrees and 2400 µs for 180."""
+        low, high = P.SERVO_PULSE
+        degrees = min(180.0, max(0.0, float(degrees)))
+        p = self.pin(name)
+        p.mode, p.level, p.duty, p.hertz = "output", 0, (low + (high - low) * degrees / 180.0) * 50.0, 50.0
+        self._solve()
+
     def digital_read(self, name):
         """1 or 0 from the pin's voltage, with the chip's thresholds. In between, the last reading stays."""
         name = self.pin(name).nodes[0]                     # an unwired pin becomes an input, read as it floats to 0

@@ -45,6 +45,9 @@ c.resistor("m", "GND", 2000)
 | `c.parts` | the parts, in the order added |
 | `c.time` | the circuit's own clock, in seconds |
 | `c.board` | the `Nano` or `Uno` wired in, or None |
+| `c.records(board=False)` | every part's record (below); the board's own parts too with `board=True` |
+| `c.card(board=False)` | the records as text, to `print`: each value, where it came from, and what is not known |
+| `c["R1"].record()` | one part's record: a `Record` with `.name`, `.kind`, `.fidelity`, `.values` (honest `Value`s: name, value and unit as shown, `source`, `si`), `.lines` (`Assumption`s, each labelled `ideal`, `simplified`, `typical` or `datasheet`), `.unknowns` (`Explanation`s of kind `unknown`), `.untraced()` (`[]`: every number is one of its values) and `str(record)`. See [Parts_and_Models.md](Parts_and_Models.md#every-part-s-record) |
 
 ### Solving
 
@@ -193,8 +196,10 @@ shared clock steps (ADR-P2). `domain.advance_to(t)` moves the circuit to the clo
 ## Parts *(developer)*
 
 The classes behind the helpers: `Resistor`, `LED`, `Diode`, `Capacitor`, `Switch`, `Potentiometer`, `LightSensor`,
-`VoltageSource`, `Pin`, all subclasses of `Part`, each with a `Rating`. Every part has `name`, `nodes`, `kind`,
-`terminals`, `fidelity` (`ideal`, `simplified` or `typical`), `assumptions`, `rating`, `params()`, `report(solution)`.
+`VoltageSource`, `Pin`, all subclasses of `Part`, each with a `Rating` (limits, `source`, and `label`: `typical` or
+`datasheet`). Every part has `name`, `nodes`, `kind`, `terminals`, `fidelity` (`ideal`, `simplified` or `typical`),
+`assumptions`, `rating`, `params()`, `report(solution)`, `record()`, and for its record `units`, `sources`,
+`model_values` and `unknowns` ([Part_Records.md](../developer/Part_Records.md)).
 Models and their numbers: [Parts_and_Models.md](Parts_and_Models.md). Adding one: [Adding_a_part.md](../developer/Adding_a_part.md).
 
 ## Backends *(developer)*

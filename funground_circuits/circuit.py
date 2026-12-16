@@ -85,6 +85,14 @@ class Circuit:
     def capacitor(self, a, b, farads, start_volts=0.0, name=None):
         return self.add(P.Capacitor(name or self._auto("C"), farads=farads, start_volts=start_volts), a, b)
 
+    def records(self, board=False):
+        """Every part's record (``Part.record``); the board's own parts too with ``board=True``."""
+        return [p.record() for p in self.parts if board or not getattr(p, "board_part", False)]
+
+    def card(self, board=False):
+        """The parts' records as text, for printing: each value, where it came from, and what is not known."""
+        return "\n\n".join(str(r) for r in self.records(board))
+
     def __getitem__(self, name):
         for p in self.parts:
             if p.name == name:

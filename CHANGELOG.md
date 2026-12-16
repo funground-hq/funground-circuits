@@ -11,6 +11,11 @@
   generator whose `yield` is `delay`, or a `loop(board, t)`) in the circuit's time and judges checks on pin levels,
   blink timing, PWM duty and currents, with events (the room goes dark, a button is pressed). The report names the
   first failed check and its time. Lesson 13 and `docs/reference/Checks.md`.
+- **Every part has a record** (FC-S-030, CIR-6): `part.record()`, `circuit.records()` and `circuit.card()` list
+  each value with its unit and where it came from (your circuit, the board, or a default and its source), the
+  model's assumptions with their numbers, the rating labelled `typical` or `datasheet`, and what is not known. Made
+  of funground's honest model (ADR-014): funground's own when it ships `core_contracts`, a copy otherwise. Every
+  number in every line is traced. Lesson 9 shows it.
 
 ## 0.1.0 (not yet on PyPI)
 

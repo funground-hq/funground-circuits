@@ -1,0 +1,97 @@
+# Release builds (FC-S-014): every file that would go to PyPI, built and tested, but **not published**. Publishing is
+# the maintainer's step (docs/developer/Releasing.md). Run by hand (Actions, "wheels", Run workflow; GitHub offers
+# that only once this file is on main), and on a pull request that changes the release tooling itself. It costs
+# nothing otherwise; macOS minutes cost about 10 times Linux's.
+#
+#   funground-circuits          one pure-Python wheel and its sdist
+#   funground-circuits-repath   abi3 wheels (one per platform serves CPython 3.10 and later):
+#                               Linux x86_64 and aarch64 (manylinux2014, built with zig), Windows x64,
+#                               macOS universal2 (Intel and Apple silicon); and its sdist (needs Rust to install)
+#
+# Each wheel is installed with funground-circuits on its own platform and the suite runs on it. The notices of every
+# crate built in must be up to date (tools/release/notices.py --check).
+
+name: wheels
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths: [".github/workflows/wheels.yml", "tools/release/**", "rust/funground_circuits_repath/pyproject.toml",
+            "rust/funground_circuits_repath/Cargo.toml", "rust/funground_circuits_repath/Cargo.lock"]
+
+concurrency:
+  group: wheels-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  notices:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install
+      - run: cargo fetch --locked --manifest-path rust/funground_circuits_repath/Cargo.toml
+      - run: python3 tools/release/notices.py --check
+
+  repath:
+    needs: notices
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, name: linux-x86_64, args: "--zig --compatibility manylinux2014"}
+          - {os: ubuntu-24.04-arm, name: linux-aarch64, args: "--zig --compatibility manylinux2014"}
+          - {os: windows-latest, name: windows-x64, args: ""}
+          - {os: macos-latest, name: macos-universal2, args: "--target universal2-apple-darwin"}
+    name: repath (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: rustup toolchain install
+      - if: runner.os == 'macOS'
+        run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
+      - run: python -m pip install maturin==1.16.0 ziglang==0.17.1
+      - run: maturin build --release --locked ${{ matrix.args }} -m rust/funground_circuits_repath/Cargo.toml -o dist
+      - name: the wheel, with funground-circuits, passes the suite on this platform
+        run: |
+          python -m pip install --no-index --find-links dist funground-circuits-repath
+          python -m pip install ".[dev]" pytest-timeout
+          python -m pytest -q --timeout=60 -p no:cacheprovider --import-mode=importlib tests
+      - uses: actions/upload-artifact@v4
+        with:
+          name: repath-${{ matrix.name }}
+          path: dist/*.whl
+          if-no-files-found: error
+
+  sdists:
+    needs: notices
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: rustup toolchain install
+      - run: python -m pip install maturin==1.16.0 build==1.6.1
+      - run: maturin sdist -m rust/funground_circuits_repath/Cargo.toml -o dist
+      - run: python -m build -o dist .
+      - name: the Repath sdist builds a working wheel from source
+        run: |
+          python -m pip wheel --no-deps dist/funground_circuits_repath-*.tar.gz -w built
+          python -m pip install --no-index --find-links built funground-circuits-repath
+          python -m pip install dist/funground_circuits-*.whl pytest pytest-timeout
+          python -m pytest -q --timeout=60 -p no:cacheprovider --import-mode=importlib tests
+      - uses: actions/upload-artifact@v4
+        with:
+          name: funground-circuits-and-sdists
+          path: dist/*
+          if-no-files-found: error

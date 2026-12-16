@@ -29,11 +29,10 @@ EDGE = 1e-9                   # seconds: a PWM pin's rise and fall in Repath (th
 # resistance of n Vt (45 mOhm for a 1N4148, 52 mOhm for an LED) gives Repath's the same slope far past the knee and
 # adds half a millivolt at an LED's 12 mA. See Repath_Engine.md, "Limits".
 GROUND = "gnd"
-# In a circuit with a coil, a pin that changes level does so over this long at the start of the next run, not at once
-# (FC-S-040). With no capacitance in the model, an instant change would leave a coil's current nowhere to go for even
-# a moment, and the run could not start. 250 ns is about how long a small transistor takes to switch off (a 2N2222's
-# datasheet: 225 ns storage time and 60 ns fall time at most).
-COIL_EDGE = 250e-9            # seconds
+# In a circuit with a coil, a pin that changes level does so over P.COIL_EDGE (250 ns) at the start of the next run, not
+# at once (FC-S-040). With no capacitance in the model, an instant change would leave a coil's current nowhere to go
+# for even a moment, and the run could not start. The inductor's record says so.
+COIL_EDGE = P.COIL_EDGE
 # A regulator (parts.Regulator) inside: the pass transistor's base-emitter drop and its base resistor take about this
 # much of the dropout; the error amplifier's output stops the rest short of the input.
 REGULATOR_VBE = 0.8           # volts

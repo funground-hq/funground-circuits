@@ -497,6 +497,11 @@ def native_refusal(part):
     return ("%s %r is solved by the repath engine only: the spike's native solver has no model for it (unset "
             "FUNGROUND_CIRCUITS_ENGINE, or set it to repath)" % (part.kind, part.name))
 
+# In a circuit with a coil, a pin that changes level ramps over this long (FC-S-040): about a small transistor's
+# switch-off time (a 2N2222's datasheet: 225 ns storage and 60 ns fall at most). See repath_engine.
+COIL_EDGE = 250e-9            # seconds
+
+
 @dataclass
 class Inductor(_RepathOnly):
     """An inductor (a coil): it resists a change in the current through it. Steady, it is a plain wire; switched off,
@@ -510,8 +515,9 @@ class Inductor(_RepathOnly):
     units = {"henries": ("H", "inductance"), "start_amps": ("A", "current at the start (a to b)")}
     sources = {"henries": ("typical", "funground's default: a small relay's or motor's coil"),
                "start_amps": ("ideal", "funground's default: no current")}
-    model_values = (("step_error", 0.1, "%", 0.001),)
-    assumptions = ("An ideal coil: no resistance in its wire (add a resistor for that), no saturation of its core, no "
+    model_values = (("step_error", 0.1, "%", 0.001), ("pin_edge", 250, "ns", COIL_EDGE))
+    assumptions = ("Simplified: pin edges ramp over 250 ns when a coil is present, about a small transistor's "
+                   "switch-off time, so switching it off happens within a run. An ideal coil: no resistance in its wire (add a resistor for that), no saturation of its core, no "
                    "losses and no capacitance between its turns. Repath sizes the time steps so the error in each "
                    "stays under about 0.1 %. Switched off with nothing to take its current, the model's voltage "
                    "climbs as far as the coil's energy pushes it; a real circuit stops much lower, where something "

@@ -151,3 +151,42 @@ def test_it_goes_into_and_comes_out_of_a_document():
 def test_the_native_engine_refuses_it_by_name():
     with pytest.raises(ValueError, match="inductor 'L1' is solved by the repath engine only"):
         rl().solve()
+
+
+# --- without a coil, nothing changes (FC-S-040 review) ----------------------------------------------------------------
+@repath
+def test_without_a_coil_a_pin_still_changes_at_once_and_no_peak_is_kept():
+    """The 250 ns ramp and the peak-keeping are for circuits with a coil only: the same circuit without one gets the
+    pin's new level as a steady source, keeps only each run's last sample, and keeps no peak."""
+    from funground_circuits import repath_engine as R
+
+    c = Circuit("no coil")
+    uno = circuits.Uno(c, onboard_led=False)
+    c.resistor("D9", "b", 1000)
+    c.npn("k", "b", "GND", model="2N2222", name="Q1")
+    c.resistor("5V", "k", 100)
+    c.capacitor("k", "GND", 1e-6)                      # something that remembers, so runs are live
+    uno.write(9, 1)
+    uno.advance(0.01)
+    c["pin D9"].level = 0
+    net, _ = R.netlist(c, capacitors_held=True, pins_switch=False)
+    pin = next(x for x in net["components"] if x["name"] == "pin D9")
+    assert pin["waveform"] == {"type": "dc", "value": 0.0}     # at once, as before FC-S-040
+    uno.write(9, 0)
+    uno.advance(0.01)
+    assert c["Q1"].peak_volts is None
+    assert not any(isinstance(p, P.Inductor) for p in c.parts)
+
+
+@repath
+def test_with_a_coil_the_pin_ramps_over_250_ns():
+    from funground_circuits import repath_engine as R
+
+    c, uno = relay(flyback=True)
+    uno.write(9, 1)
+    uno.advance(0.001)
+    c["pin D9"].level = 0                              # as write() does, before the board builds its next run
+    net, _ = R.netlist(c, capacitors_held=True, pins_switch=False)
+    pin = next(x for x in net["components"] if x["name"] == "pin D9")
+    assert pin["waveform"] == {"type": "pwl", "points": [[0.0, 5.0], [250e-9, 0.0]]}
+    assert "pin edges ramp over 250 ns when a coil is present" in str(P.Inductor("L1").record())

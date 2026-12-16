@@ -4,16 +4,26 @@
 #   a pull request to main                        that, then Linux 3.11 and 3.14 with ngspice and funground,
 #                                                 and the tests again inside Pyodide (Play's Python) under Node
 #   a push of docs only                           nothing (the path filters)
+#
+# FC-S-011 (the Repath gate, FC sprint 02) adds, on the same triggers:
+#   repath-windows   a push: the Repath wheel built from third_party/repath with the pinned toolchain, and the suite
+#                    under FUNGROUND_CIRCUITS_ENGINE=repath (gate bar G-5)
+#   repath-linux     a pull request: the same on Linux 3.11 with ngspice and the board lessons
+#   repath-pyodide   a pull request: Repath's WebAssembly built from the vendored copy, and the tests inside Pyodide
+#                    with it (G-7, G-8)
+# Rust comes from rust-toolchain.toml (1.97.0, FC-D-013); wasm-bindgen and maturin are pinned here.
 
 name: ci
 
 on:
   push:
     branches: ["**"]
-    paths: ["funground_circuits/**", "tests/**", "examples/**", "tools/**", "pyproject.toml", ".github/workflows/**"]
+    paths: ["funground_circuits/**", "tests/**", "examples/**", "tools/**", "pyproject.toml", ".github/workflows/**",
+            "rust/**", "third_party/**", "rust-toolchain.toml"]
   pull_request:
     branches: [main]
-    paths: ["funground_circuits/**", "tests/**", "examples/**", "tools/**", "pyproject.toml", ".github/workflows/**"]
+    paths: ["funground_circuits/**", "tests/**", "examples/**", "tools/**", "pyproject.toml", ".github/workflows/**",
+            "rust/**", "third_party/**", "rust-toolchain.toml"]
   workflow_dispatch:
 
 concurrency:
@@ -77,3 +87,66 @@ jobs:
           cache-dependency-path: tools/pyodide/package-lock.json
       - run: npm ci --ignore-scripts
       - run: npm test
+
+  repath-windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      FUNGROUND_CIRCUITS_ENGINE: repath
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: rustup toolchain install
+      - run: python -m pip install -e ".[dev]" pytest-timeout maturin==1.16.0
+      - run: maturin build --release --locked -m rust/funground_circuits_repath/Cargo.toml -o dist
+      - run: python -m pip install --no-index --find-links dist funground-circuits-repath
+      - run: python -m pytest -q --timeout=60
+
+  repath-linux:
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    needs: repath-windows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      FUNGROUND_CIRCUITS_ENGINE: repath
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: funground-hq/funground
+          path: funground-checkout
+          sparse-checkout: examples/lessons/board
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: sudo apt-get update && sudo apt-get install -y ngspice libcairo2-dev pkg-config
+      - run: rustup toolchain install
+      - run: python -m pip install -e ".[dev,bench]" pytest-timeout maturin==1.16.0
+      - run: maturin build --release --locked -m rust/funground_circuits_repath/Cargo.toml -o dist
+      - run: python -m pip install --no-index --find-links dist funground-circuits-repath
+      - run: python -m pytest -q --timeout=120
+        env:
+          FUNGROUND_HEADLESS: "1"
+          FUNGROUND_EXAMPLES: ${{ github.workspace }}/funground-checkout/examples/lessons/board
+
+  repath-pyodide:
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    needs: repath-windows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: tools/pyodide/package-lock.json
+      - run: rustup toolchain install
+      - run: cargo install wasm-bindgen-cli --version 0.2.126 --locked
+      - run: tools/repath/build_wasm.sh
+      - run: npm ci --ignore-scripts && npm test
+        working-directory: tools/pyodide
+        env:
+          FUNGROUND_CIRCUITS_ENGINE: repath

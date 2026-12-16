@@ -1,0 +1,13 @@
+[build-system]
+requires = ["maturin==1.16.0"]
+build-backend = "maturin"
+
+[project]
+name = "funground-circuits-repath"
+version = "0.0.1"
+description = "Repath (MIT, vendored at 748c75f) for funground-circuits on the desktop: the same calls as its WebAssembly"
+license = "LGPL-2.1-only"
+requires-python = ">=3.10"
+
+[tool.maturin]
+module-name = "funground_circuits_repath"

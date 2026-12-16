@@ -1,9 +1,13 @@
 // Runs the package's tests inside Pyodide (Play's Python) under Node.
 //   node run_tests.mjs [extra_test_file.py ...]     (extra files are for checking the runner itself)
 // pytest is not in Pyodide's base, so a small stand-in covers what test_circuits.py and test_board.py use:
-// approx (numbers), raises, mark.skipif, mark.parametrize. Fixtures are NOT supported: such a test is reported
+// approx (numbers), raises, mark.skipif, mark.xfail, mark.parametrize. Fixtures are NOT supported: such a test is reported
 // as a failure rather than silently skipped. Needs no network: the package is pure Python.
+// FUNGROUND_CIRCUITS_ENGINE=repath runs them on Repath (FC-S-011): its WebAssembly, built by tools/repath/build_wasm.sh,
+// is loaded from REPATH_WASM_DIR (default build/repath-wasm/node) and registered as the module repath_wasm, which is
+// how Play would hand it to Python.
 import { loadPyodide } from "pyodide";
+import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,6 +15,12 @@ import { fileURLToPath } from "node:url";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, "../..");
 const py = await loadPyodide({ indexURL: path.join(here, "node_modules", "pyodide") });
+const engine = process.env.FUNGROUND_CIRCUITS_ENGINE || "native";
+if (engine === "repath") {
+  const dir = path.resolve(process.env.REPATH_WASM_DIR || path.join(repo, "build", "repath-wasm", "node"));
+  py.registerJsModule("repath_wasm", createRequire(import.meta.url)(path.join(dir, "repath_wasm.js")));
+}
+py.globals.set("engine", engine);
 
 // Pyodide has its own file system: copy the sources in (plain files, no __pycache__).
 function copy(dir, into, only) {
@@ -32,8 +42,9 @@ for (const extra of process.argv.slice(2)) {
 py.globals.set("suites", suites.map((s) => s.replace(/\.py$/, "")));
 
 const code = `
-import sys, types, traceback, itertools, builtins, inspect
+import os, sys, types, traceback, itertools, builtins, inspect
 sys.path[:0] = ["/work", "/work/tests"]
+os.environ["FUNGROUND_CIRCUITS_ENGINE"] = engine
 
 class approx:
     "pytest.approx for numbers: equal within rel (default 1e-6) or abs (default 1e-12), whichever is looser."
@@ -60,6 +71,10 @@ class raises:
 def skipif(cond, reason=""):
     return lambda f: (setattr(f, "_skip", reason or "skipif") if cond else None) or f
 
+def xfail(cond=True, reason="", strict=False):
+    "pytest.mark.xfail(condition, reason, strict): expected to fail; strict means a pass is a failure."
+    return lambda f: (setattr(f, "_xfail", (reason or "xfail", strict)) if cond else None) or f
+
 def parametrize(names, values):
     names = [n.strip() for n in names.split(",")] if isinstance(names, str) else list(names)
     def deco(f):
@@ -69,10 +84,10 @@ def parametrize(names, values):
 
 pytest = types.ModuleType("pytest")
 pytest.approx, pytest.raises = approx, raises
-pytest.mark = types.SimpleNamespace(skipif=skipif, parametrize=parametrize)
+pytest.mark = types.SimpleNamespace(skipif=skipif, parametrize=parametrize, xfail=xfail)
 sys.modules["pytest"] = pytest
 
-passed, skipped, failed = 0, 0, []
+passed, skipped, xfailed, failed = 0, 0, 0, []
 for modname in suites:
     mod = __import__(modname)
     for name, fn in [(k, v) for k, v in vars(mod).items() if k.startswith("test_") and callable(v)]:
@@ -83,12 +98,19 @@ for modname in suites:
             try:
                 missing = [p for p in inspect.signature(fn).parameters if p not in kw]
                 if missing: raise TypeError(f"fixtures not supported by the stand-in: {missing}")
-                fn(**kw); passed += 1
+                fn(**kw)
+                if hasattr(fn, "_xfail") and fn._xfail[1]:
+                    failed.append(f"FAIL {label}: passed, but marked xfail(strict): {fn._xfail[0]}")
+                else:
+                    passed += 1
             except BaseException as e:
+                if hasattr(fn, "_xfail") and isinstance(e, AssertionError):
+                    xfailed += 1
+                    continue
                 tb = traceback.extract_tb(e.__traceback__)[-1]
                 failed.append(f"FAIL {label}: {type(e).__name__}: {e} ({tb.filename.split('/')[-1]}:{tb.lineno})")
 [print(line) for line in failed]
-print(f"{passed} passed, {len(failed)} failed, {skipped} skipped")
+print(f"{passed} passed, {len(failed)} failed, {skipped} skipped, {xfailed} xfailed (engine: {engine})")
 passed + len(failed) > 0 and not failed
 `;
 const ok = await py.runPythonAsync(code);

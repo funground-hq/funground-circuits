@@ -115,6 +115,9 @@ class Pin(P.Part):
 
     def report(self, sol):
         v = sol.v(self.nodes[0])
+        measured = sol.part_amps(self.name)
+        if measured is not None:
+            return {"volts": v, "amps": measured, "watts": v * measured}
         th = self._thevenin(sol.switched.get(self.name))
         if th is None:
             i = -v / PIN_MODEL["input_ohms"]

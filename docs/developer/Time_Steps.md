@@ -1,8 +1,8 @@
-# Time steps (design note, S-451)
+# Time steps (design note, FC-S-005)
 
 How `Circuit.run(seconds)` moves a circuit with capacitors through time: what a step is, how long each one is, and
-why. Story S-451 (a time step from the circuit); decision FC-D-009 (how the time step is chosen). Tests:
-`tests/test_circuits.py` (the S-451 block) and `tests/test_ngspice.py` (R7, the RC charge against ngspice).
+why. Story FC-S-005 (a time step from the circuit); decision FC-D-009 (how the time step is chosen). Tests:
+`tests/test_circuits.py` (the FC-S-005 block) and `tests/test_ngspice.py` (R7, the RC charge against ngspice).
 
 ## The problem
 
@@ -109,7 +109,7 @@ A later story can start that solve from the last answer with the LED already on.
 ## Limits
 
 - The error estimate watches capacitor voltages only. With no capacitor, `run()` is one steady-state solve.
-- A part that switches by itself (a PWM pin, S-449) gives the run its next edge; a step never crosses one, and each
+- A part that switches by itself (a PWM pin, FC-S-003) gives the run its next edge; a step never crosses one, and each
   edge is a change like any other ([PWM.md](PWM.md)).
 - Steps never go below 1 ns (`MIN_STEP`) or above 1 s (`MAX_STEP`). At the floor a step is accepted whatever its
   error estimate says, so a far-too-fast RC (τ well under 1 ns) cannot stall a run (`test_a_far_too_fast_rc_does_not_hang`).

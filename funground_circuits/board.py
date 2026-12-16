@@ -198,7 +198,10 @@ class Nano:
 
     # --- what code does to the board ----------------------------------------------------------------------------
     def mode(self, name, mode):
-        self.pin(name).mode = mode
+        p = self.pin(name)
+        p.mode = mode
+        if mode != "output":
+            p.duty = None                              # an input drives nothing: no switching to follow
         self._solve()
 
     def write(self, name, level):

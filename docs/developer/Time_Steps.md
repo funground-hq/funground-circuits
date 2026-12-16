@@ -111,4 +111,9 @@ A later story can start that solve from the last answer with the LED already on.
 - The error estimate watches capacitor voltages only. With no capacitor, `run()` is one steady-state solve.
 - A part that switches by itself (a PWM pin, S-449) gives the run its next edge; a step never crosses one, and each
   edge is a change like any other ([PWM.md](PWM.md)).
-- Steps never go below 1 ns (`MIN_STEP`) or above 1 s (`MAX_STEP`).
+- Steps never go below 1 ns (`MIN_STEP`) or above 1 s (`MAX_STEP`). At the floor a step is accepted whatever its
+  error estimate says, so a far-too-fast RC (τ well under 1 ns) cannot stall a run (`test_a_far_too_fast_rc_does_not_hang`).
+- When a step is far longer than a capacitor's τ, trapezoidal steps can leave a tiny offset that flips sign each
+  step instead of dying away (found by review: −48 µV where +5 µV is right, on a 1 nF debounce capacitor). It stays
+  under `ABS_TOL` (0.1 mV), below anything the bench shows.
+- `run(0)` or a negative time is `now()`: nothing is stepped or remembered.

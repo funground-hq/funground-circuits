@@ -148,3 +148,22 @@ def test_pwm_pins_on_one_timer_overlap_and_on_two_timers_are_independent():
     pieces = c.solve().solution.pieces
     assert sum(w for w, _ in pieces) == pytest.approx(1.0)
     assert len(pieces) == 6                                # (9 and 10 on, only 10 on, both off) x (5 on, 5 off)
+
+
+def test_pwm_run_average_with_a_capacitor_matches_fine_equal_steps():
+    def build():
+        c = circuits.Circuit()
+        nano = circuits.Nano(c, onboard_led=False)
+        c.resistor("D9", "n", 1000)
+        c.capacitor("n", "GND", 10e-6)
+        c.resistor("n", "GND", 100_000)
+        nano.analog_write(9, 64)
+        c.run(0.3)                                         # settled into its ripple
+        return c
+    period = 64 * 510 / 16e6
+    chosen = build().run(4 * period)                       # steps the solver picks (long ones, up to an edge)
+    fine = build().run(4 * period, step=5e-6)              # equal 5 µs steps: the reference
+    assert chosen.v("n") == pytest.approx(fine.v("n"), rel=0.005)                 # the averages, not the ends
+    # Settled, the capacitor's average current is 0, so all of R1's average current goes on through 100 kΩ.
+    assert chosen.amps("R1") == pytest.approx(chosen.v("n") / 100_000, rel=0.01)
+    assert abs(chosen.amps("C1")) < 0.01 * chosen.amps("R1")

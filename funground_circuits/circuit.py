@@ -230,8 +230,10 @@ class Circuit:
             return Result(self, None, problems)
         caps = [p for p in self.parts if hasattr(p, "accept")]
         if not caps:                                   # nothing remembers the past: one steady state is the answer
-            self.time += seconds
+            self.time += max(0.0, seconds)
             return self.solve()
+        if seconds <= 0:                               # no time passes: the answer for now, and nothing remembered
+            return self.now()
         switching = self._switching()
         st = self._start_or_continue(caps)
         end = self.time + seconds
@@ -257,15 +259,21 @@ class Circuit:
                 sol = solve(self.parts, h, self._x, self.time + h, self._junctions, cache=cache, method=method)
                 volts = [_cap_volts(sol, c) for c in caps]
                 ratio = _error_ratio(st["history"], self.time + h, volts) if method == "trap" and not fixed else None
-                if ratio is not None and ratio > 1.0 and h > MIN_STEP:
+                if ratio is not None and ratio > 1.0 and h > MIN_STEP * 1.001:   # at the floor, accept what it gives
                     st["h"] = max(MIN_STEP, h * max(SHRINK, 0.9 * ratio ** (-1 / 3)))   # too big: try again smaller
                     continue
                 self.time += h
                 self._x = sol.x
                 for c in caps:
                     c.accept(sol)
-                if switching:
-                    pieces.append((h, sol))
+                if switching:                          # the step's average: its start and end, as trapezoids do
+                    state = tuple(p.forced for p in switching)
+                    start = st.get("end")
+                    if start is not None and start[1] == state:
+                        pieces += [(h / 2, start[0]), (h / 2, sol)]
+                    else:                              # just after an edge: the step is 0.1 µs; its end will do
+                        pieces.append((h, sol))
+                    st["end"] = (sol, state)
                 st["steps"] += 1
                 if at_edge:                            # the pin switches: a change, as between runs
                     st["history"] = [(self.time, volts)]
@@ -361,7 +369,7 @@ class Circuit:
         """The stepping state, kept between runs while nothing changes; started afresh when anything has changed."""
         st = self._stepping
         if st is None or st["signature"] != self._signature():
-            st = self._stepping = {"signature": None, "h": FIRST_STEP, "steps": 0,
+            st = self._stepping = {"signature": None, "h": FIRST_STEP, "steps": 0, "end": None,
                                    "history": [(self.time, [c.volts for c in caps])]}
             for c in caps:
                 c.amps = 0.0                           # the old current is not the new one: backward Euler first

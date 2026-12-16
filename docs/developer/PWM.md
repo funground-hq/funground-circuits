@@ -51,7 +51,10 @@ checks it to 1 part in a million.
 With a capacitor, the past matters, so `run()` follows the switching: a step never crosses an edge, and each step
 is solved with each pin as it is in the step's middle. An edge is a change like any other (Time_Steps.md): one tiny
 backward Euler step, then a step guessed from the time constant, then trapezoidal steps until the next edge. The
-run's Result is the time-weighted average of all its steps, as a meter shows it; `Capacitor.volts` and the board's
+run's Result is the time average of all its steps, as a meter shows it: each step counts as the mean of its start
+and end (a trapezoid), the 0.1 µs step after an edge by its end alone. (The first version weighted each step by its
+end only; steps can be half a period long, so a review found the averages biased, a capacitor's average current far
+from 0 in a settled ripple. `test_pwm_run_average_with_a_capacitor_matches_fine_equal_steps` holds it.) `Capacitor.volts` and the board's
 reads (`now()`) give the value at the instant.
 
 ### What the learner sees

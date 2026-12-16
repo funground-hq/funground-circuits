@@ -103,6 +103,7 @@ with `onboard_led`, the L light on D13.
 | `nano.analog_read(pin)` | 0 to 1023 from the pin's voltage (10 bits, 5 V reference) |
 | `nano.volts(net)` | the voltage at any net now |
 | `nano.advance(seconds)` | move the circuit's time on (capacitors charge) |
+| `nano.now()` | solve for this moment without moving time; returns the Result (also `nano.result`) |
 | `nano.result` | the last `Result` |
 | `nano.pin(pin)` *(developer)* | the `Pin` part for a pin |
 | `circuits.PIN_MODEL` | the numbers behind every pin (output resistance, pull-up, thresholds, ratings) and where they come from |
@@ -120,7 +121,7 @@ of the circuit ([Simulation_Clock.md](../developer/Simulation_Clock.md); for bui
 |---|---|
 | `bench.update(seconds=None)` | in `draw()`, before drawing: works the controls with the mouse, then moves time on by `seconds` (default: the frame's own `f.delta_time`, at most 0.1 s) |
 | `bench.draw()` | draws the cards, the scope, the explanation of the part under the mouse and every problem |
-| `bench.paused` | True stops the circuit's time (Space toggles it) |
+| `bench.paused` | True stops the circuit's time (Space toggles it). With a clock, it is the clock's own pause, whoever set it |
 | `bench.frame_seconds` | None for real time; a number to move time on by exactly that each frame |
 | `bench.scope` | the `Scope`, or None |
 | `bench.voltmeter` | the `Voltmeter`, or None |

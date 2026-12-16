@@ -64,7 +64,7 @@ class Bench:
         self.marker = None                              # a circuit time clicked on the scope, to measure from
         self._scope_box = None
         self._was_arrows_key = False
-        self.paused = False
+        self._paused = False
         self.frame_seconds = None                       # None: real time (f.delta_time); a number: that much a frame
         self.hover = None
         self._dragging = None
@@ -108,9 +108,7 @@ class Bench:
         self._mouse()
         space = f.key_down(" ")
         if space and not self._was_space:
-            self.paused = not self.paused
-            if self.clock is not None:
-                self.clock.pause() if self.paused else self.clock.resume()
+            self.paused = not self.paused               # with a clock, this pauses or resumes the clock itself
         self._was_space = space
         arrows_key = f.key_down("a")
         if arrows_key and not self._was_arrows_key:
@@ -123,13 +121,26 @@ class Bench:
         dt = seconds if seconds is not None else self.frame_seconds if self.frame_seconds else f.delta_time
         dt = min(max(dt, 0.0), 0.1)                     # a long pause (a window dragged) is not a long jump
         if self.nano:
-            self.nano.advance(dt) if dt > 0 else self.nano._solve()
+            self.nano.advance(dt) if dt > 0 else self.nano.now()
             self.result = self.nano.result
         else:
             self.result = self.circuit.run(dt) if dt > 0 else self.circuit.solve()
         if self.scope:
             self.scope.sample(self.result)
         return self.result
+
+    @property
+    def paused(self):
+        """Whether the circuit's time stands still. With a clock it is the clock's own state: the clock is shared, so
+        physics or a step button may pause it too, and the bench shows what the clock does."""
+        return self.clock.paused if self.clock is not None else self._paused
+
+    @paused.setter
+    def paused(self, value):
+        if self.clock is None:
+            self._paused = bool(value)
+        elif value != self.clock.paused:
+            self.clock.pause() if value else self.clock.resume()
 
     def _tick(self, seconds):
         """With the shared clock: the frame's time goes to the clock, which runs 0 to 8 fixed steps of the circuit

@@ -161,3 +161,17 @@ def test_without_a_clock_the_bench_is_as_before():
     assert bench.clock is None and bench.domain is None
     with pytest.raises(ValueError, match="shared clock"):
         bench.step()
+
+
+def test_with_a_clock_the_bench_shows_the_clock_s_pause_whoever_set_it():
+    pytest.importorskip("funground")
+    from funground_circuits.bench import Bench
+
+    clock = FakeClock(H)
+    bench = Bench(rc(), clock=clock)
+    clock.pause()                                      # paused elsewhere: physics, or a step button
+    assert bench.paused
+    bench.paused = False                               # what Space does: it resumes the clock itself
+    assert not clock.paused
+    bench.update(1 / 20)
+    assert clock.n == 3

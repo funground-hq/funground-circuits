@@ -44,8 +44,7 @@ class CircuitDomain:
                 self.result = self.circuit.run(seconds)
         else:
             if self.nano:
-                self.nano._solve()
-                self.result = self.nano.result
+                self.result = self.nano.now()
             else:
                 self.result = self.circuit.solve()
         # t = n × h is the clock's, never a sum of steps: the circuit takes it, so no rounding builds up over a run.

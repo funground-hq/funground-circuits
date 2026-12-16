@@ -60,6 +60,7 @@ flowchart TB
 | `board.py` | the Nano's pins and its text protocol | funground, drawing |
 | `scope.py` | `(time, volts)` histories | drawing |
 | `instruments.py` | reading a solved answer: current direction, a voltmeter's leads, whether a rating is known ([Instruments.md](Instruments.md)) | drawing, solving |
+| `domain.py` | a circuit as a domain of the shared clock: `advance_to(t)`, `publish()` ([Simulation_Clock.md](Simulation_Clock.md)) | funground, the clock itself |
 | `bench.py` | funground's drawing calls and the mouse | how anything is solved |
 | `backends.py`, `ngspice.py` | the document and an external engine | drawing, the board's protocol |
 

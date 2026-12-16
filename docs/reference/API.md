@@ -111,9 +111,10 @@ Every read solves the circuit again first, so a knob turned or a switch clicked 
 
 ## Bench
 
-`circuits.Bench(nano_or_circuit, scope=(), scope_seconds=5.0, x=0, y=0, columns=3, title=None, voltmeter=None)`: draws
-the circuit with funground (needs funground installed). `voltmeter=("a", "GND")` adds a voltmeter card, + lead on `a`
-and − lead on GND.
+`circuits.Bench(nano_or_circuit, scope=(), scope_seconds=5.0, x=0, y=0, columns=3, title=None, voltmeter=None,
+clock=None)`: draws the circuit with funground (needs funground installed). `voltmeter=("a", "GND")` adds a voltmeter
+card, + lead on `a` and − lead on GND. `clock=` hands time to the shared simulation clock, which then runs fixed steps
+of the circuit ([Simulation_Clock.md](../developer/Simulation_Clock.md); for builders, ADR-P2).
 
 | | |
 |---|---|
@@ -124,12 +125,20 @@ and − lead on GND.
 | `bench.scope` | the `Scope`, or None |
 | `bench.voltmeter` | the `Voltmeter`, or None |
 | `bench.arrows` | True draws an arrow under each part the way its current flows (A toggles it) |
+| `bench.step()` | with a clock: one step of it, paused or not |
 | `bench.cursor`, `bench.marker` | the circuit times the mouse points at on the scope, and that was last clicked there; None when there is none |
 
 Mouse: click a switch; hold a button; drag the slider at the bottom of a knob's or a light sensor's card; click the
 left or right half of the voltmeter's card to move its + or − lead to the next net; point at the scope to read it at
 that moment, and click there to leave a marker (Δt and ΔV are measured from it). Keys: Space pauses, A shows or hides
 the current arrows.
+
+## The circuit as a clock domain
+
+`from funground_circuits.domain import CircuitDomain`: `CircuitDomain(nano_or_circuit, on_step=None)` is what the
+shared clock steps (ADR-P2). `domain.advance_to(t)` moves the circuit to the clock's time `t` exactly;
+`domain.publish()` gives this step's values in SI units (`time`, `<part>.volts`/`.amps`/`.watts`, `net.<net>.volts`);
+`domain.result` is the step's Result. See [Simulation_Clock.md](../developer/Simulation_Clock.md).
 
 ## Scope
 

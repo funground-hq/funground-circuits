@@ -57,6 +57,7 @@ Take them in order. Each one adds one idea.
 | 7 | [When things go wrong](07_when_things_go_wrong.md) | The six kinds of problem the solver reports | 20 |
 | 8 | [Board lessons without a board](08_board_lessons_without_a_board.md) | funground's board lessons on a simulated Nano | 20 |
 | 9 | [How true is it?](09_how_true_is_it.md) | What the models leave out, and why that is fine | 15 |
+| 10 | [Dimming with PWM](10_dimming_with_pwm.md) | Switching fast to dim an LED; averages and peaks | 20 |
 
 ## Words you will meet
 

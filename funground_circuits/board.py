@@ -37,6 +37,11 @@ PIN_MODEL = {
     "source": "ATmega328P datasheet: typical values, simplified",
 }
 
+# Arduino's analogWrite pins on a Nano (ATmega328P) and their PWM frequencies: timer 0 runs pins 5 and 6 at
+# 16 MHz / 64 / 256 = 976.5625 Hz; timers 1 and 2 run pins 9, 10, 3 and 11 at 16 MHz / 64 / 510 = 490.196 Hz.
+PWM_HERTZ = {3: 16e6 / 64 / 510, 5: 16e6 / 64 / 256, 6: 16e6 / 64 / 256, 9: 16e6 / 64 / 510, 10: 16e6 / 64 / 510,
+             11: 16e6 / 64 / 510}
+
 DIGITAL = ["D%d" % n for n in range(2, 14)]
 ANALOG = ["A%d" % n for n in range(8)]
 
@@ -46,6 +51,8 @@ class Pin(P.Part):
     """One of the board's pins, as a part with one end. Its other side is the chip, tied to GND and 5 V."""
     mode: str = "input"           # "output", "input" or "input_pullup"
     level: int = 0                # for an output: 1 drives 5 V, 0 drives 0 V
+    duty: float | None = None     # PWM: the share of each period the output is HIGH (0 to 1); None for a steady pin
+    hertz: float = 16e6 / 64 / 510  # PWM: periods a second (490.196, as Arduino's on pins 3, 9, 10, 11)
     kind = "pin"
     terminals = ("pin",)
     fidelity = "simplified"
@@ -56,14 +63,39 @@ class Pin(P.Part):
         max_current=PIN_MODEL["pin_max_amps"], absolute_current=PIN_MODEL["pin_absolute_amps"],
         source="the ATmega328P datasheet"))
 
-    def params(self):
-        return {"mode": self.mode, "level": self.level}
+    def __post_init__(self):
+        self.forced = None        # while switching: whether it is HIGH for the solve at hand (set by the Circuit)
 
-    def _thevenin(self):
-        """(volts, ohms) of what the chip puts behind this pin, or None for a bare input."""
+    def params(self):
+        if self.duty is None:
+            return {"mode": self.mode, "level": self.level}
+        return {"mode": self.mode, "level": self.level, "duty": self.duty, "hertz": self.hertz}
+
+    # --- PWM: a pin that switches by itself, HIGH at the start of each period for duty × period ---------------------
+    @property
+    def period(self):
+        return 1.0 / self.hertz
+
+    def high_at(self, t):
+        return (t * self.hertz) % 1.0 < self.duty
+
+    def next_edge(self, t):
+        """The first time after ``t`` at which the pin switches."""
+        k = int(t * self.hertz)
+        for when in ((k + self.duty) / self.hertz, (k + 1) / self.hertz, (k + 1 + self.duty) / self.hertz):
+            if when > t + 1e-12 * max(1.0, t):
+                return when
+        return (k + 2) / self.hertz
+
+    def _thevenin(self, forced=None):
+        """(volts, ohms) of what the chip puts behind this pin, or None for a bare input. ``forced``: for a switching
+        pin, whether it was HIGH in the answer being reported (the Solution keeps that)."""
         m = PIN_MODEL
         if self.mode == "output":
-            return (m["supply_volts"] if self.level else 0.0), m["output_ohms"]
+            if forced is None:
+                forced = self.forced
+            high = forced if self.duty is not None and forced is not None else self.level
+            return (m["supply_volts"] if high else 0.0), m["output_ohms"]
         if self.mode == "input_pullup":
             return m["supply_volts"], m["pullup_ohms"]
         return None
@@ -83,7 +115,7 @@ class Pin(P.Part):
 
     def report(self, sol):
         v = sol.v(self.nodes[0])
-        th = self._thevenin()
+        th = self._thevenin(sol.switched.get(self.name))
         if th is None:
             i = -v / PIN_MODEL["input_ohms"]
         else:
@@ -103,7 +135,7 @@ class Supply(P.VoltageSource):
 class Nano:
     """A simulated Arduino Nano wired into ``circuit``. Nets named D2..D13, A0..A7, 5V, 3V3 and GND are its pins."""
 
-    def __init__(self, circuit: Circuit | None = None, onboard_led=True, step=1e-3):
+    def __init__(self, circuit: Circuit | None = None, onboard_led=True, step=None):
         self.circuit = circuit or Circuit("nano")
         self.step = step
         self._last_read = {}
@@ -136,7 +168,7 @@ class Nano:
         self._solved_revision = self.circuit.revision
 
     def to_dict(self):
-        pins = {p.nodes[0]: {"mode": p.mode, "level": p.level} for p in self.circuit.parts if isinstance(p, Pin)}
+        pins = {p.nodes[0]: p.params() for p in self.circuit.parts if isinstance(p, Pin)}
         return {"type": "nano", "onboard_led": self.onboard_led, "pins": pins}
 
     @classmethod
@@ -145,6 +177,7 @@ class Nano:
         for net, state in data.get("pins", {}).items():
             pin = nano.pin(net)
             pin.mode, pin.level = state["mode"], state["level"]
+            pin.duty, pin.hertz = state.get("duty"), state.get("hertz", pin.hertz)
         nano._solve()
         return nano
 
@@ -165,13 +198,31 @@ class Nano:
 
     # --- what code does to the board ----------------------------------------------------------------------------
     def mode(self, name, mode):
-        self.pin(name).mode = mode
+        p = self.pin(name)
+        p.mode = mode
+        if mode != "output":
+            p.duty = None                              # an input drives nothing: no switching to follow
         self._solve()
 
     def write(self, name, level):
         """Drive a pin HIGH (1) or LOW (0). The pin becomes an output, and the circuit is solved again."""
         p = self.pin(name)
-        p.mode, p.level = "output", 1 if level else 0
+        p.mode, p.level, p.duty = "output", 1 if level else 0, None    # as on an Arduino, a write stops PWM
+        self._solve()
+
+    def analog_write(self, name, value):
+        """PWM, as Arduino's ``analogWrite``: the pin switches between 5 V and 0 V hundreds of times a second, HIGH
+        for value/255 of each period. Only pins 3, 5, 6, 9, 10 and 11 can. 0 is plain LOW and 255 plain HIGH."""
+        net = _pin_name(name)
+        number = int(net[1:]) if net[0] == "D" else None
+        if number not in PWM_HERTZ:
+            raise ValueError("%s cannot do PWM on a Nano: use pin 3, 5, 6, 9, 10 or 11" % net)
+        value = min(255, max(0, int(value)))
+        if value in (0, 255):
+            self.write(net, value == 255)
+            return
+        p = self.pin(net)
+        p.mode, p.level, p.duty, p.hertz = "output", 0, value / 255.0, PWM_HERTZ[number]
         self._solve()
 
     def digital_read(self, name):
@@ -200,7 +251,7 @@ class Nano:
             self.result = self.circuit.run(seconds, self.step)
 
     def _solve(self):
-        """Solve for this moment. Capacitors keep their charge: a 1 µs step holds each one at its voltage."""
+        """Solve for this moment. Capacitors keep their charge: a 1 ns step holds each one at its voltage."""
         self.sync()
         self.result = self.circuit.now()
 

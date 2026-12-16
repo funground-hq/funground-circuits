@@ -39,8 +39,15 @@ calls it).
 Between 1.5 V and 3.0 V a real input's reading is uncertain; the simulation keeps the last reading (as hysteresis
 would) rather than inventing noise.
 
+**PWM** (`nano.analog_write(pin, value)`, as Arduino's `analogWrite`): an output HIGH for value/255 of each period
+from the period's start, on pins 3, 9, 10, 11 at 16 MHz / 64 / 510 = 490.196 Hz and 5, 6 at 16 MHz / 64 / 256 =
+976.5625 Hz (`PWM_HERTZ`). 0 is plain LOW, 255 plain HIGH; `nano.write` stops it. Readings are averages over the
+switching; ratings are checked against the current while on. Design: [PWM.md](../developer/PWM.md). line_link has
+no PWM command, so PWM is in the Python API only.
+
 **Not modelled:** the total current limit of the chip (200 mA across all pins), the output sagging more steeply at
-high current, the converter's own noise and its sample time, PWM, timers, interrupts, the 3.3 V pins' current limit.
+high current, the converter's own noise and its sample time, phase-correct PWM's centred pulses (pins 3, 9, 10, 11:
+same average), timers, interrupts, the 3.3 V pins' current limit.
 
 ## line_link
 

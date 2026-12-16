@@ -65,7 +65,7 @@ python -m pip install "funground-circuits[bench] @ git+https://github.com/fungro
 
 | You are | Read |
 |---|---|
-| learning electronics, or teaching it | [The circuits lessons](docs/learn/README.md): nine short lessons, from Ohm's law to capacitors and mistakes |
+| learning electronics, or teaching it | [The circuits lessons](docs/learn/README.md): ten short lessons, from Ohm's law to capacitors, mistakes and PWM |
 | writing sketches | [API reference](docs/reference/API.md) · [Parts and their models](docs/reference/Parts_and_Models.md) · [The Nano and line_link](docs/reference/Nano_and_line_link.md) |
 | building on it, or reviewing it | [Architecture](docs/developer/Architecture.md) · [Backends](docs/developer/Backends.md) · [Adding a part](docs/developer/Adding_a_part.md) · [Testing](docs/developer/Testing.md) · [The circuit document](docs/reference/Circuit_Document.md) |
 
@@ -81,6 +81,7 @@ python -m pip install "funground-circuits[bench] @ git+https://github.com/fungro
 | 6 | [`06_capacitor_scope.py`](examples/06_capacitor_scope.py) | a capacitor charging and emptying on the scope |
 | 7 | [`07_mistakes.py`](examples/07_mistakes.py) | no resistor, an LED backwards, a loose wire: found and explained |
 | 8 | [`08_board_lesson_simulated.py`](examples/08_board_lesson_simulated.py) | funground's board lesson 4 on a simulated Nano |
+| 9 | [`09_fade.py`](examples/09_fade.py) | a knob dimming an LED with PWM (`analog_write`) |
 
 | | |
 |---|---|
@@ -89,7 +90,7 @@ python -m pip install "funground-circuits[bench] @ git+https://github.com/fungro
 
 ## What it does not do (yet)
 
-PWM, inductors, transistors, motors and op-amps; breadboard or schematic drawing (the bench shows cards); Arduino C
+Inductors, transistors, motors and op-amps; breadboard or schematic drawing (the bench shows cards); Arduino C
 programs. See [Architecture § 9](docs/developer/Architecture.md#9-what-is-deliberately-not-here-yet).
 
 ## Licence and credits

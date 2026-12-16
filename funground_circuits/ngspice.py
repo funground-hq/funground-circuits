@@ -39,6 +39,13 @@ def netlist(circuit, analysis):
     for p in circuit.parts:
         k += 1
         if isinstance(p, Pin):
+            if p.mode == "output" and p.duty is not None:     # PWM: HIGH for duty x period from each period's start
+                period = 1.0 / p.hertz
+                edge = period * 1e-6                           # switching takes 1 ns-ish; the native model is instant
+                lines += ["V%d x%d 0 PULSE(0 %.12g 0 %.12g %.12g %.12g %.12g)"
+                          % (k, k, PIN_MODEL["supply_volts"], edge, edge, p.duty * period - edge, period),
+                          "R%d x%d %s %.12g" % (k, k, nm(p.nodes[0]), PIN_MODEL["output_ohms"])]
+                continue
             if p.mode == "output":
                 v, r = (PIN_MODEL["supply_volts"] if p.level else 0.0), PIN_MODEL["output_ohms"]
             elif p.mode == "input_pullup":

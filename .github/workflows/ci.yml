@@ -1,7 +1,8 @@
 # CI, spent as funground's is (D-095): the full suite runs locally before a push; GitHub adds what that cannot.
 #
 #   a push that changes code, tests or examples   Windows, Python 3.11: one job (ngspice and the lesson test skip)
-#   a pull request to main                        that, then Linux 3.11 and 3.14 with ngspice and funground
+#   a pull request to main                        that, then Linux 3.11 and 3.14 with ngspice and funground,
+#                                                 and the tests again inside Pyodide (Play's Python) under Node
 #   a push of docs only                           nothing (the path filters)
 
 name: ci
@@ -58,3 +59,21 @@ jobs:
         env:
           FUNGROUND_HEADLESS: "1"
           FUNGROUND_EXAMPLES: ${{ github.workspace }}/funground-checkout/examples/lessons/board
+
+  pyodide:
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    needs: windows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: tools/pyodide
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: tools/pyodide/package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npm test

@@ -53,7 +53,7 @@ A **datasheet** is the maker's document about a part. "Typical" means a middle v
 | Diode | simplified | Shockley's law, the standard curve for a diode | Series resistance, breakdown when reversed hard, heating |
 | LED | simplified | A diode curve fitted to its colour's forward voltage at 10 mA | Its light: brightness is taken as current ÷ 20 mA. Differences between LEDs |
 | Light sensor | typical | R = 10 kΩ × (lux ÷ 10)^−0.7, between 100 Ω and 1 MΩ | Real ones take tens of milliseconds to respond, and vary a lot from one to the next |
-| Capacitor | ideal | Charges in steps of 1 ms (by a method called backward Euler) | Leaking, and its own small resistance |
+| Capacitor | ideal | Charges in small steps of time; the solver picks each step's length so it is off by less than 0.1 % | Leaking, and its own small resistance |
 | Nano pin | simplified | Output: 5 V or 0 V behind 25 Ω. Input: 100 MΩ to GND. Pull-up: 35 kΩ | The real sag is a curve, not a straight line, and every chip differs a little |
 | Nano 5V and 3V3 | simplified | A steady supply with a fraction of an ohm inside | Any limit on how much current they can give |
 
@@ -75,8 +75,6 @@ The pin's numbers are all in one place, `circuits.PIN_MODEL`:
 - **Damage.** A part past its absolute maximum gets a warning. It keeps working in the model. A real one might not.
 - **Light.** An LED's brightness is a guess from its current. How much light really comes out, and what colour
   exactly, is not worked out.
-- **PWM, yet.** Real boards dim LEDs by switching a pin on and off very fast (`analogWrite`). The simulated Nano
-  cannot do that yet.
 - **Motors, transistors, speakers,** and many other parts. They are not in the package.
 - **Noise.** No stray electricity, no wobble in readings. A floating pin reads 0, not random numbers.
 - **Your own Arduino programs.** The simulated board answers line_link's commands. It does not run C++ code.

@@ -6,9 +6,17 @@ be saved as a plain dictionary (JSON) and loaded again, and solved by any backen
 from __future__ import annotations
 
 from . import parts as P
-from .solver import GROUND_NAMES, SolveError, solve
+from .solver import GROUND_NAMES, AveragedSolution, SolveError, solve
 
 SCHEMA = "funground-circuits/1"
+
+# Time steps (docs/developer/Time_Steps.md). After anything changes, a tiny backward Euler step, then trapezoidal
+# steps sized so each one's error estimate stays under REL_TOL of the voltage plus ABS_TOL.
+FIRST_STEP = 1e-7        # seconds: the first step after a change, far shorter than any hobby circuit's time constant
+MIN_STEP = 1e-9          # a step is never rejected below this
+MAX_STEP = 1.0           # seconds
+REL_TOL, ABS_TOL = 1e-3, 1e-4
+GROW, SHRINK = 4.0, 0.25 # the most a step may grow or shrink at once
 
 
 class Circuit:
@@ -23,6 +31,7 @@ class Circuit:
         self.last = None
         self.board = None                 # a simulated board wired in (board.Nano), if any
         self.revision = 0                 # counts parts added and removed, so a board knows its answer is stale
+        self._stepping = None             # what run() remembers between calls: see _start_or_continue
 
     # --- building -----------------------------------------------------------------------------------------------
     def add(self, part, *nodes):
@@ -171,12 +180,16 @@ class Circuit:
         return [n for n in self.nets if n not in reached and n not in GROUND_NAMES]
 
     def solve(self):
-        """The steady state (what the meters settle on, with capacitors fully charged or left as they are)."""
+        """The steady state (what the meters settle on, with capacitors fully charged or left as they are).
+
+        With a switching pin (PWM) it is the average over one period, as a meter shows it.
+        """
         problems = self._check_before_solving()
         if any(p.kind in ("short", "no_ground") for p in problems):
             return Result(self, None, problems)
         try:
-            sol = solve(self.parts, None, self._x, self.time, self._junctions)
+            sol = self._averaged() if self._switching() else solve(self.parts, None, self._x, self.time,
+                                                                    self._junctions)
         except SolveError as e:
             return Result(self, None, problems + [Problem(e.kind, None, str(e))])
         self._x = sol.x
@@ -184,12 +197,18 @@ class Circuit:
         return self.last
 
     def now(self):
-        """Solve for this instant without moving time: capacitors hold their charge (a 1 ns step), nothing is kept."""
+        """Solve for this instant without moving time: capacitors hold their charge (a 1 ns step), nothing is kept.
+
+        A switching pin is taken as it is at this instant when capacitors remember the past; without capacitors
+        nothing does, and the answer is the average over a period, as for ``solve()``.
+        """
         if not any(hasattr(p, "accept") for p in self.parts):
             return self.solve()
         problems = self._check_before_solving()
         if any(p.kind in ("short", "no_ground") for p in problems):
             return Result(self, None, problems)
+        for p in self._switching():
+            p.forced = p.high_at(self.time)
         try:
             sol = solve(self.parts, 1e-9, self._x, self.time, self._junctions)
         except SolveError as e:
@@ -198,30 +217,163 @@ class Circuit:
         self.last = Result(self, sol, problems)
         return self.last
 
-    def run(self, seconds, step=1e-3):
-        """Move the circuit on by ``seconds`` of its own time, in steps of ``step`` seconds. Returns the last Result."""
+    def run(self, seconds, step=None):
+        """Move the circuit on by ``seconds`` of its own time. Returns the last Result.
+
+        Capacitors charge. With no capacitor it is the same as ``solve()``. The steps are chosen from the circuit
+        (short while things change fast, long once they settle; docs/developer/Time_Steps.md). Give ``step`` to force
+        equal steps of that size instead. With a switching pin (PWM) the run stops at every edge, and the Result is
+        the average over the run, as a meter shows it.
+        """
         problems = self._check_before_solving()
         if any(p.kind in ("short", "no_ground") for p in problems):
             return Result(self, None, problems)
         caps = [p for p in self.parts if hasattr(p, "accept")]
         if not caps:                                   # nothing remembers the past: one steady state is the answer
-            self.time += seconds
+            self.time += max(0.0, seconds)
             return self.solve()
-        steps = max(1, round(seconds / step))
-        h = seconds / steps
-        sol = None
+        if seconds <= 0:                               # no time passes: the answer for now, and nothing remembered
+            return self.now()
+        switching = self._switching()
+        st = self._start_or_continue(caps)
+        end = self.time + seconds
         cache = {}                                     # nothing is rewired during one run: reuse the fixed equations
+        sol, pieces = None, []
+        fixed = step is not None
+        if fixed:
+            count = max(1, round(seconds / step))
+            st["h"] = seconds / count
         try:
-            for _ in range(steps):
+            while end - self.time > 1e-12 * max(1.0, abs(end)):
+                left = end - self.time
+                h = min(st["h"], left, MAX_STEP)
+                if left - h < 1e-3 * h:                # do not leave a sliver for the last step
+                    h = left
+                edge = min((p.next_edge(self.time) for p in switching), default=None)
+                at_edge = edge is not None and edge - self.time <= h * (1 + 1e-9)
+                if at_edge:
+                    h = edge - self.time               # stop exactly at the edge: the pin switches there
+                for p in switching:                    # each pin as it is through this step (taken at its middle)
+                    p.forced = p.high_at(self.time + h / 2)
+                method = "trap" if len(st["history"]) > 1 else "be"
+                sol = solve(self.parts, h, self._x, self.time + h, self._junctions, cache=cache, method=method)
+                volts = [_cap_volts(sol, c) for c in caps]
+                ratio = _error_ratio(st["history"], self.time + h, volts) if method == "trap" and not fixed else None
+                if ratio is not None and ratio > 1.0 and h > MIN_STEP * 1.001:   # at the floor, accept what it gives
+                    st["h"] = max(MIN_STEP, h * max(SHRINK, 0.9 * ratio ** (-1 / 3)))   # too big: try again smaller
+                    continue
                 self.time += h
-                sol = solve(self.parts, h, self._x, self.time, self._junctions, cache=cache)
                 self._x = sol.x
                 for c in caps:
                     c.accept(sol)
+                if switching:                          # the step's average: its start and end, as trapezoids do
+                    state = tuple(p.forced for p in switching)
+                    start = st.get("end")
+                    if start is not None and start[1] == state:
+                        pieces += [(h / 2, start[0]), (h / 2, sol)]
+                    else:                              # just after an edge: the step is 0.1 µs; its end will do
+                        pieces.append((h, sol))
+                    st["end"] = (sol, state)
+                st["steps"] += 1
+                if at_edge:                            # the pin switches: a change, as between runs
+                    st["history"] = [(self.time, volts)]
+                    for c in caps:
+                        c.amps = 0.0
+                    if not fixed:
+                        st["h"] = FIRST_STEP
+                    continue
+                st["history"] = (st["history"] + [(self.time, volts)])[-3:]
+                if fixed:
+                    continue
+                if len(st["history"]) == 2:            # just after a change: guess the next step from where it is going
+                    st["h"] = self._step_after_change(caps, st["history"], h)
+                elif h >= st["h"]:                     # a step cut short by the end of the run says nothing new
+                    grow = 2.0 if ratio is None else min(GROW, 0.9 * max(ratio, 1e-12) ** (-1 / 3))
+                    st["h"] = min(MAX_STEP, max(MIN_STEP, h * grow))
         except SolveError as e:
             return Result(self, None, problems + [Problem(e.kind, None, str(e))])
+        st["signature"] = self._signature()
+        if sol is None:
+            return self.now()
+        if pieces:
+            total = sum(w for w, _ in pieces)
+            sol = AveragedSolution([(w / total, piece) for w, piece in pieces])
         self.last = Result(self, sol, problems)
         return self.last
+
+    def _switching(self):
+        """Parts that switch by themselves as time passes (a pin doing PWM)."""
+        return [p for p in self.parts if getattr(p, "duty", None) is not None]
+
+    def _averaged(self):
+        """The steady state averaged over the switching: one solve for each different combination of on and off,
+        weighted by how much of the time it holds. Exact when nothing remembers the past.
+
+        Pins at the same frequency start each period together (as one timer drives them), so their combinations come
+        from walking one period's edges. Pins at different frequencies (a Nano's timers run at 976.5625 and 490.196 Hz,
+        255 : 128) drift past each other, so they are taken as independent: the weights multiply.
+        """
+        switching = self._switching()
+        groups = {}
+        for i, p in enumerate(switching):
+            groups.setdefault(round(p.hertz, 6), []).append(i)
+        weights = {(): 1.0}
+        for members in groups.values():
+            pins = [switching[i] for i in members]
+            period = pins[0].period
+            cuts = sorted({0.0, period, *[p.duty * period for p in pins]})
+            local = {}
+            for a, b in zip(cuts, cuts[1:]):
+                state = tuple(p.high_at((a + b) / 2) for p in pins)
+                local[state] = local.get(state, 0.0) + (b - a) / period
+            weights = {old + tuple(zip(members, state)): w * v for old, w in weights.items()
+                       for state, v in local.items()}
+        pieces, x = [], {}
+        remembered = getattr(self, "_x_by_state", {})
+        for combo, weight in weights.items():
+            if weight <= 0:
+                continue
+            state = tuple(high for _, high in sorted(combo))
+            for p, high in zip(switching, state):
+                p.forced = high
+            sol = solve(self.parts, None, remembered.get(state), self.time, self._junctions)
+            x[state] = sol.x
+            pieces.append((weight, sol))
+        self._x_by_state = x
+        for p in switching:
+            p.forced = None
+        return AveragedSolution(pieces)
+
+    def _step_after_change(self, caps, history, h):
+        """The step after the first tiny one: a tenth of the shortest time constant, estimated as how far each
+        capacitor still has to go (to the steady state) over how fast it is moving now. Trapezoidal steps of a tenth
+        of a time constant err by about 0.01 % each; the error estimate takes over two steps later."""
+        (t0, v0), (t1, v1) = history
+        try:
+            settled = solve(self.parts, None, self._x, self.time, self._junctions)
+        except SolveError:
+            return 2.0 * h
+        tau = MAX_STEP * 10
+        for c, a, b in zip(caps, v0, v1):
+            to_go = abs(_cap_volts(settled, c) - b)
+            speed = abs(b - a) / (t1 - t0)
+            if to_go > ABS_TOL and speed > 0:
+                tau = min(tau, to_go / speed)
+        return min(MAX_STEP, max(2.0 * h, tau / 10))
+
+    def _signature(self):
+        """Everything a learner or a sketch can change: when it differs from the last run's, a step starts afresh."""
+        return (self.revision, tuple((p.name, p.nodes, repr(sorted(p.params().items()))) for p in self.parts))
+
+    def _start_or_continue(self, caps):
+        """The stepping state, kept between runs while nothing changes; started afresh when anything has changed."""
+        st = self._stepping
+        if st is None or st["signature"] != self._signature():
+            st = self._stepping = {"signature": None, "h": FIRST_STEP, "steps": 0, "end": None,
+                                   "history": [(self.time, [c.volts for c in caps])]}
+            for c in caps:
+                c.amps = 0.0                           # the old current is not the new one: backward Euler first
+        return st
 
 
 class Problem:
@@ -268,7 +420,7 @@ class Result:
 
     def part(self, name):
         """The volts across, amps through and watts in one part."""
-        return self.circuit[name].report(self.solution)
+        return P.report(self.circuit[name], self.solution)
 
     def amps(self, name):
         """An ammeter in series with one part (an ideal one: no resistance of its own)."""
@@ -289,13 +441,20 @@ class Result:
         for n in sorted(floating):
             found.append(Problem("floating", n, "%s is not joined to anything that sets its voltage (an open "
                                                 "circuit). A meter there reads whatever it picks up." % n))
+        switching = hasattr(self.solution, "pieces")
         for p in self.circuit.parts:
-            r = p.report(self.solution)
+            r = P.report(p, self.solution)
             if not r:
                 continue
             amps, watts = abs(r["amps"]), abs(r["watts"])
             rt = p.rating
-            if rt.absolute_current and amps > rt.absolute_current:
+            peak = P.peak_amps(p, self.solution) if switching else amps
+            if switching and rt.absolute_current and peak > rt.absolute_current >= amps:
+                found.append(Problem("over_rating", p.name, "%s carries %s while a switching pin is on (%s on "
+                                     "average), more than its absolute maximum of %s (%s). Ratings are for the "
+                                     "current at any moment, not the average." % (p.name, _si(peak, "A"),
+                                     _si(amps, "A"), _si(rt.absolute_current, "A"), rt.source)))
+            elif rt.absolute_current and amps > rt.absolute_current:
                 rated = " the %s it is rated for and" % _si(rt.max_current, "A") if rt.max_current else ""
                 found.append(Problem("over_rating", p.name, "%s carries %s, more than%s its absolute maximum of %s "
                                      "(%s). A real one would likely be damaged; this model does not show the damage."
@@ -316,7 +475,7 @@ class Result:
     def explain(self, name):
         """One or two sentences about a part, made from the numbers in this result."""
         p = self.circuit[name]
-        r = p.report(self.solution)
+        r = P.report(p, self.solution)
         if isinstance(p, P.Resistor):
             text = ("%s (%s) has %s across it, so %s flows through it (I = V / R), turning %s into heat."
                     % (name, _si(p.ohms, "Ω"), _si(r["volts"], "V"), _si(r["amps"], "A"), _si(r["watts"], "W")))
@@ -346,7 +505,7 @@ class Result:
         for p in self.circuit.parts:
             if getattr(p, "board_part", False) and not p.kind == "pin":
                 continue
-            r = p.report(self.solution)
+            r = P.report(p, self.solution)
             rows.append((p.name, p.kind, _si(r["volts"], "V"), _si(r["amps"], "A"), _si(r["watts"], "W")))
         widths = [max(len(row[k]) for row in rows) for k in range(5)]
         lines = ["  ".join(cell.ljust(w) for cell, w in zip(row, widths)).rstrip() for row in rows]
@@ -361,3 +520,31 @@ class Result:
             if p.assumptions and p.kind not in seen:
                 seen[p.kind] = "%s (%s): %s" % (p.kind, p.fidelity, p.assumptions)
         return list(seen.values())
+
+
+def _cap_volts(sol, cap):
+    a, b = cap.nodes
+    return (0.0 if a in GROUND_NAMES else sol.v(a)) - (0.0 if b in GROUND_NAMES else sol.v(b))
+
+
+def _error_ratio(history, t, volts):
+    """The trapezoidal step's error estimate over what is allowed (above 1: too big), or None without four points.
+
+    The error of a trapezoidal step of length h is about h³/12 times the third derivative of the voltage; the third
+    divided difference of the last four points is about a sixth of that derivative, so the error is h³ · |dd3| / 2.
+    """
+    if len(history) < 3:
+        return None
+    points = history[-3:] + [(t, volts)]
+    h = t - points[-2][0]
+    worst = 0.0
+    for k in range(len(volts)):
+        ts = [p[0] for p in points]
+        vs = [p[1][k] for p in points]
+        d1 = [(vs[i + 1] - vs[i]) / (ts[i + 1] - ts[i]) for i in range(3)]
+        d2 = [(d1[i + 1] - d1[i]) / (ts[i + 2] - ts[i]) for i in range(2)]
+        d3 = (d2[1] - d2[0]) / (ts[3] - ts[0])
+        error = h ** 3 * abs(d3) / 2.0
+        allowed = REL_TOL * max(abs(vs[-1]), abs(vs[-2])) + ABS_TOL
+        worst = max(worst, error / allowed)
+    return worst

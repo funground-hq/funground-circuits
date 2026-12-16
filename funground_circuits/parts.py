@@ -71,6 +71,24 @@ def _voltage(sol, a, b):
     return sol.v(a) - sol.v(b)
 
 
+def report(part, sol):
+    """``part.report(sol)``; for an averaged answer (a switching pin), the time-weighted average of each piece's."""
+    pieces = getattr(sol, "pieces", None)
+    if not pieces:
+        return part.report(sol)
+    total = {}
+    for weight, piece in pieces:
+        for key, value in part.report(piece).items():
+            total[key] = total.get(key, 0.0) + weight * value
+    return total
+
+
+def peak_amps(part, sol):
+    """The largest current through ``part`` at any moment of ``sol`` (for an averaged answer, of any piece)."""
+    pieces = getattr(sol, "pieces", None) or [(1.0, sol)]
+    return max((abs(part.report(piece).get("amps", 0.0)) for _, piece in pieces), default=0.0)
+
+
 @dataclass
 class Resistor(Part):
     ohms: float = 1000.0
@@ -312,21 +330,23 @@ class LED(Diode):
 
     def brightness(self, sol):
         """0 for dark, 1 at the rated current; more than 1 means it is driven past its rating."""
-        return max(0.0, self.report(sol)["amps"]) / self.rating.max_current
+        return max(0.0, report(self, sol)["amps"]) / self.rating.max_current
 
 
 @dataclass
 class Capacitor(Part):
-    """A capacitor. For a steady state it is an open gap; over time it charges (backward Euler steps)."""
+    """A capacitor. For a steady state it is an open gap; over time it charges (trapezoidal steps, see Time_Steps.md)."""
     farads: float = 1e-6
     start_volts: float = 0.0
     kind = "capacitor"
     terminals = ("a", "b")
     fidelity = "ideal"
-    assumptions = "An ideal capacitor with no leak and no series resistance; time steps by backward Euler."
+    assumptions = ("An ideal capacitor with no leak and no series resistance; time steps are trapezoidal, sized so "
+                   "the error in each stays under about 0.1 %.")
 
     def __post_init__(self):
         self.volts = self.start_volts                  # the voltage at the end of the last accepted time step
+        self.amps = 0.0                                # and the current into it (a to b) then
 
     def params(self):
         return {"farads": self.farads, "start_volts": self.start_volts}
@@ -336,16 +356,34 @@ class Capacitor(Part):
         if s.step is None:                             # steady state: an open gap, with a leak
             s.conductance(a, b, GMIN)
             return
-        g = self.farads / s.step
+        g, held = self.companion(s.step, s.method, self.volts, self.amps)
         s.conductance(a, b, g)
-        s.current(a, b, -g * self.volts)
+        s.current(a, b, -held)
+
+    def companion(self, step, method, volts, amps):
+        """The step as a conductance g and a held current: the current into the capacitor is g·v − held.
+
+        Backward Euler: i = C (v − v0) / h. Trapezoidal: i = 2C (v − v0) / h − i0 (the average of the old and new
+        currents carries the charge), which is second-order accurate.
+        """
+        if method == "trap":
+            g = 2.0 * self.farads / step
+            return g, g * volts + amps
+        g = self.farads / step
+        return g, g * volts
 
     def accept(self, sol):
-        self.volts = _voltage(sol, *self.nodes)
+        v = _voltage(sol, *self.nodes)
+        g, held = self.companion(sol.step, sol.method, self.volts, self.amps)
+        self.volts, self.amps = v, g * v - held
 
     def report(self, sol):
         v = _voltage(sol, *self.nodes)
-        i = self.farads * (v - sol.before.get(self.name, v)) / sol.step if sol.step else 0.0
+        if not sol.step:
+            return {"volts": v, "amps": 0.0, "watts": 0.0}
+        v0, i0 = sol.before.get(self.name, (v, 0.0))
+        g, held = self.companion(sol.step, sol.method, v0, i0)
+        i = g * v - held
         return {"volts": v, "amps": i, "watts": v * i}
 
 

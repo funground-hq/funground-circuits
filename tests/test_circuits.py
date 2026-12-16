@@ -231,3 +231,70 @@ def test_board_result_is_fresh_after_adding_a_part():
     n = Nano(c)
     c.potentiometer("5V", "A0", "GND", turn=0.5)
     assert n.result.v("A0") == pytest.approx(2.5, abs=0.01)
+
+
+# S-451 (a time step from the circuit): trapezoidal steps sized by an error estimate --------------------------------
+
+def _rc(ohms, farads):
+    c = circuits.Circuit()
+    c.battery("a", "GND", 5)
+    c.resistor("a", "v", ohms)
+    c.capacitor("v", "GND", farads)
+    return c
+
+
+@pytest.mark.parametrize("ohms, farads", [(1000, 10e-9), (10_000, 100e-6)])
+def test_rc_follows_the_exact_curve_at_any_time_scale(ohms, farads):
+    tau, c, t = ohms * farads, _rc(ohms, farads), 0.0
+    for _ in range(40):                                   # five time constants, read every eighth of one
+        t += tau / 8
+        assert c.run(tau / 8).v("v") == pytest.approx(5 * (1 - math.exp(-t / tau)), abs=0.05)   # 1 % of 5 V
+
+
+def test_a_settled_circuit_takes_one_step_a_frame():
+    c = _rc(10_000, 100e-6)
+    c.run(10.0)                                           # ten time constants: settled
+    before = c._stepping["steps"]
+    for _ in range(60):
+        c.run(1 / 60)
+    assert c._stepping["steps"] - before <= 61
+
+
+def test_a_switch_flipped_between_runs_does_not_ring():
+    c = circuits.Circuit()
+    c.battery("a", "GND", 5)
+    c.switch("a", "s", closed=True)
+    c.resistor("s", "v", 1000)
+    c.capacitor("v", "GND", 1e-6)
+    c.run(0.01)                                           # charged to 5 V
+    c["S1"].closed = False
+    c.resistor("v", "GND", 1000)                          # now it empties through 1 kΩ
+    readings = [c.run(1e-4).v("v") for _ in range(50)]
+    assert all(b <= a + 1e-9 for a, b in zip(readings, readings[1:]))   # only ever falls: no trapezoidal ringing
+    assert readings[-1] == pytest.approx(5 * math.exp(-5e-3 / 1e-3), abs=0.05)
+
+
+def test_a_given_step_is_kept():
+    c = _rc(1000, 1e-6)
+    c.run(1e-3, step=1e-4)
+    assert c._stepping["steps"] == 10
+
+
+def test_a_run_of_no_time_changes_nothing():
+    c = _rc(1000, 1e-6)
+    c.run(1e-3)
+    v = c["C1"].volts
+    assert c.run(0, step=1e-4).v("v") == pytest.approx(v, abs=1e-5)   # now(): a 1 ns step moves it by µV
+    assert c.run(-1.0).v("v") == pytest.approx(v, abs=1e-5)
+    c.run(1e-3)                                           # and the next run still works
+    assert c["C1"].volts > v
+
+
+def test_a_far_too_fast_rc_does_not_hang():
+    c = circuits.Circuit()                                # tau = 0.1 ps: every step is far longer than it
+    c.battery("a", "GND", 5)
+    c.resistor("a", "v", 1)
+    c.capacitor("v", "GND", 0.1e-12)
+    for _ in range(3):
+        c.run(1e-9)
+    assert c["C1"].volts == pytest.approx(5, abs=0.01)

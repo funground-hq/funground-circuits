@@ -1,0 +1,8 @@
+{
+  "name": "funground-circuits-pyodide-tests",
+  "private": true,
+  "description": "Runs the funground-circuits tests inside Pyodide (Play's Python) under Node",
+  "type": "module",
+  "scripts": { "test": "node run_tests.mjs" },
+  "devDependencies": { "pyodide": "314.0.8" }
+}

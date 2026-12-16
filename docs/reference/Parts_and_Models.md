@@ -75,8 +75,8 @@ the light's colour shift, efficiency, heating, reverse breakdown (about 5 V on a
 
 ## Capacitor · `ideal`
 
-I = C × dV/dt. In a steady state (`solve()`), an open gap with a 1e-12 S leak. Over time (`run()`), backward Euler
-steps (see [Architecture § 4.3](../developer/Architecture.md#43-time-capacitors-and-backward-euler)). No leakage, no
+I = C × dV/dt. In a steady state (`solve()`), an open gap with a 1e-12 S leak. Over time (`run()`), trapezoidal
+steps sized by an error estimate, each within about 0.1 % (see [Time_Steps.md](../developer/Time_Steps.md)). No leakage, no
 series resistance, no polarity (electrolytic capacitors are polarised in life; here either way round works).
 
 ## Battery (voltage source) · `ideal`
@@ -88,7 +88,8 @@ some `ohms` (a 9 V battery is roughly 1 to 2 Ω) to see what a real short does.
 ## Nano pin · `simplified`
 
 See [Nano_and_line_link.md](Nano_and_line_link.md): an output is 5 V or 0 V behind 25 Ω; an input leaks 100 MΩ; a
-pull-up is 35 kΩ; rated 20 mA, 40 mA absolute maximum, from the ATmega328P datasheet.
+pull-up is 35 kΩ; rated 20 mA, 40 mA absolute maximum, from the ATmega328P datasheet. A PWM output switches between
+HIGH and LOW at 490 or 977 Hz; readings are averaged exactly over the switching ([PWM.md](../developer/PWM.md)).
 
 ## Board supply (5V, 3V3) · `simplified`
 

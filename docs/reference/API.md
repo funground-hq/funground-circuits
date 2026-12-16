@@ -51,7 +51,7 @@ c.resistor("m", "GND", 2000)
 | | Returns |
 |---|---|
 | `c.solve()` | a `Result` for the steady state: what the meters settle on. Capacitors are open gaps. |
-| `c.run(seconds, step=0.001)` | a `Result` after moving the circuit's time on by `seconds`, in steps of `step`. Capacitors charge. With no capacitor it is the same as `solve()`. |
+| `c.run(seconds, step=None)` | a `Result` after moving the circuit's time on by `seconds`. The steps are chosen from the circuit: short while things change fast, one a frame once settled ([Time_Steps.md](../developer/Time_Steps.md)). Give `step` for equal steps of that size. Capacitors charge. With no capacitor it is the same as `solve()`. |
 | `c.now()` | a `Result` for this instant, without moving time: capacitors keep the charge they have. This is what a board's `digital_read` and `analog_read` use. With no capacitor it is the same as `solve()`. |
 
 `c.revision` counts parts added and removed. A `Nano` compares it with the revision it last solved, so
@@ -89,13 +89,14 @@ Problem kinds: `no_ground`, `short`, `open`, `floating`, `reversed`, `over_ratin
 
 ## Nano
 
-`circuits.Nano(circuit=None, onboard_led=True, step=0.001)`: a simulated Arduino Nano wired into `circuit` (a new one
+`circuits.Nano(circuit=None, onboard_led=True, step=None)`: a simulated Arduino Nano wired into `circuit` (a new one
 if None). Nets named `D2`…`D13`, `A0`…`A7`, `5V`, `3V3` and `GND` are its pins. It adds its 5V and 3V3 supplies and,
 with `onboard_led`, the L light on D13.
 
 | | |
 |---|---|
 | `nano.write(pin, level)` | make a pin an output, HIGH (1) or LOW (0); solves at once. `pin` is `9`, `"9"` or `"D9"` |
+| `nano.analog_write(pin, value)` | PWM, as Arduino's `analogWrite`: HIGH for value/255 of each period, 0 to 255, on pins 3, 5, 6, 9, 10, 11 (any other is a `ValueError`). 0 is LOW and 255 HIGH; `write` stops it. Every `Result` is then an average over the switching ([PWM.md](../developer/PWM.md)) |
 | `nano.mode(pin, mode)` | `"input"`, `"input_pullup"` or `"output"` |
 | `nano.digital_read(pin)` | 1 or 0 from the pin's voltage (thresholds 3.0 V and 1.5 V; in between, the last reading) |
 | `nano.analog_read(pin)` | 0 to 1023 from the pin's voltage (10 bits, 5 V reference) |

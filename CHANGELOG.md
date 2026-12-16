@@ -1,9 +1,9 @@
 # Changelog
 
-## 0.1.0 (proposed, not released)
+## 0.1.0 (not yet on PyPI)
 
 The first release of **funground-circuits**, circuits you can code with, and **funground-circuits-repath**, the
-circuit simulator it uses on a computer. Publishing waits for the maintainer (`docs/developer/Releasing.md`).
+circuit simulator it uses on a computer. Publishing needs the maintainer's PyPI set-up (`docs/developer/Releasing.md`).
 
 **For learners and hobbyists**
 
@@ -27,7 +27,8 @@ circuit simulator it uses on a computer. Publishing waits for the maintainer (`d
 
 **Install**
 
-- `pip install funground-circuits funground-circuits-repath`; add `funground` to draw the bench.
+- `pip install funground-circuits`, which brings funground-circuits-repath; `pip install "funground-circuits[bench]"`
+  adds funground to draw the bench.
 - Wheels for Windows x64, macOS (Intel and Apple silicon), and Linux x86_64 and aarch64, for Python 3.10 and later
   (funground-circuits itself needs 3.11). No Rust is needed unless your platform has no wheel.
 

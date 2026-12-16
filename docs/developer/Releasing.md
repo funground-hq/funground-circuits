@@ -1,7 +1,7 @@
 # Releasing to PyPI
 
-*FC-S-014. Prepared 16 Dec 2026; **nothing is published**. Publishing is the maintainer's step (funground-sdlc § 6:
-publishing is never done without the maintainer).*
+*FC-S-014. Prepared 16 Dec 2026; the maintainer asked for 0.1.0 to be published ("Publish and merge", 16 Dec). An
+upload still needs the maintainer's one-time set-up on PyPI and their approval of each run (below).*
 
 ## What a release publishes
 
@@ -36,32 +36,38 @@ maturin sdist -m rust/funground_circuits_repath/Cargo.toml -o dist
 python -m build -o dist .
 ```
 
-## Before the first release (decisions)
+## Decided for 0.1.0
 
-1. **Versions.** Proposed: both packages `0.1.0` (today `0.1.0.dev0` and `0.0.1`).
-2. **The dependency.** Once `funground-circuits-repath` is on PyPI, `funground-circuits` should depend on it
-   (`dependencies = ["funground-circuits-repath>=0.1,<0.2"]`), so `pip install funground-circuits` gives a working
-   circuit with no Rust. Not done yet: until the wheel is published, that line would make every install fail.
-3. **The licence: decided.** LGPL-2.1-only for both, matching funground; Repath keeps its MIT notice (FC-D-001,
+1. **Versions.** Both packages `0.1.0`. `tests/test_packaging.py` checks that the two `pyproject.toml` files and
+   `Cargo.toml` agree.
+2. **The dependency.** `funground-circuits` depends on `funground-circuits-repath>=0.1,<0.2`, so
+   `pip install funground-circuits` gives a working circuit with no Rust. CI builds Repath from the same commit and
+   installs it first, so this never waits on PyPI.
+3. **The licence.** LGPL-2.1-only for both, matching funground; Repath keeps its MIT notice (FC-D-001,
    the maintainer, 16 Dec).
 
-## Publish (the maintainer)
+## Publish
 
-**Credentials missing today:** this repository has no PyPI credential of any kind. Either of these is enough:
+`wheels.yml` has a `publish` job. It runs only for a run started by hand, after every build and test job has
+passed, and only once approved in the GitHub environment `pypi`. It downloads all the files and uploads them with
+`pypa/gh-action-pypi-publish` (pinned by commit, v1.14.3), using **PyPI trusted publishing**: PyPI trusts this
+repository, this workflow file and that environment, and gives the run a short-lived token. No secret is stored.
 
-- **Recommended: PyPI trusted publishing** (no secret stored anywhere). On pypi.org, under the account that owns
-  `funground`, add a *pending publisher* for each name: owner `funground-hq`, repository `funground-circuits`,
-  workflow `wheels.yml`, environment `pypi`. On GitHub, create the environment `pypi` in this repository's settings,
-  with the maintainer as required reviewer. Then a `publish` job is added to `wheels.yml`: it downloads the artifacts
-  and runs `pypa/gh-action-pypi-publish` (pinned by commit) with `id-token: write`, only for a run started by hand
-  and approved in the `pypi` environment.
-- An API token per project, kept as a GitHub secret `PYPI_API_TOKEN` in the same `pypi` environment. It works, but
-  is a long-lived secret to rotate.
+**Set up once, by the maintainer** (this cannot be done from a coding session):
 
-Optionally, first publish to TestPyPI (the same steps on test.pypi.org) and install from there on a clean Windows
-machine.
+1. On pypi.org, signed in as the account that owns `funground`: Account settings, Publishing, *Add a new pending
+   publisher*, once for each name, `funground-circuits` and `funground-circuits-repath`:
+   owner `funground-hq`, repository `funground-circuits`, workflow `wheels.yml`, environment `pypi`.
+2. On GitHub, in this repository: Settings, Environments, New environment `pypi`. Add yourself as a required
+   reviewer, so that every upload waits for your approval.
+
+**Each release:** Actions, "wheels", Run workflow on `main`. When the builds pass, approve the `publish` job.
+PyPI never takes the same version twice, so a new release first raises both versions.
+
+An API token kept as a secret in the `pypi` environment would also work, but it is a long-lived secret to rotate.
+Optionally, try it first on TestPyPI (the same steps on test.pypi.org, with `repository-url` set on the publish step).
 
 ## After publishing
 
 - The README's install section loses the `maturin build` lines: `pip install funground-circuits` is enough.
-- The parked copies in funground are cleaned up on 6 Jan 2027 as planned (lekhagar `handoff-fc-circuits.md`).
+- The learners' install (`docs/learn/README.md`) becomes `pip install "funground-circuits[bench]"`.

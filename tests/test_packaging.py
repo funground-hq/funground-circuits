@@ -5,6 +5,8 @@ from __future__ import annotations
 import tomllib
 from pathlib import Path
 
+import pytest
+
 REPO = Path(__file__).resolve().parent.parent
 REPATH = REPO / "rust" / "funground_circuits_repath"
 
@@ -27,3 +29,13 @@ def test_both_packages_say_the_same_licence_and_where_the_source_is():
     repath = tomllib.loads((REPATH / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     assert ours["license"] == repath["license"]
     assert ours["urls"]["Source"] == repath["urls"]["Source"]
+
+
+def test_funground_circuits_depends_on_the_repath_wheel_it_is_released_with():
+    Requirement = pytest.importorskip("packaging.requirements").Requirement  # the parser pip uses
+    ours = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    repath = tomllib.loads((REPATH / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    cargo = tomllib.loads((REPATH / "Cargo.toml").read_text(encoding="utf-8"))["package"]
+    assert ours["version"] == repath["version"] == cargo["version"]
+    (need,) = [Requirement(d) for d in ours["dependencies"] if d.startswith("funground-circuits-repath")]
+    assert need.specifier.contains(repath["version"])

@@ -17,19 +17,10 @@ When you have a real board later, the ideas are the same.
 
 ## Install it
 
-funground-circuits is **not on PyPI yet**, so you install it straight from its repository. In a terminal:
-
-```
-python -m pip install funground
-python -m pip install "funground-circuits @ git+https://github.com/funground-hq/funground-circuits"
-```
-
-The lessons use the example files, so get a copy of the repository too:
-
-```
-git clone https://github.com/funground-hq/funground-circuits
-cd funground-circuits
-```
+funground-circuits is **not on PyPI yet**, so for now you install it from a copy of its repository, which the
+lessons need anyway for their example files. Its simulator, Repath, is built on your computer first, which needs
+[Rust](https://rustup.rs). Follow the steps under **Install** in the [project README](../../README.md#install).
+Once it is on PyPI, `python -m pip install "funground-circuits[bench]"` will be enough, with no Rust.
 
 ## Run an example
 

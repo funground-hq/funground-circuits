@@ -1,15 +1,16 @@
-# Release builds (FC-S-014): every file that would go to PyPI, built and tested, but **not published**. Publishing is
-# the maintainer's step (docs/developer/Releasing.md). Run by hand (Actions, "wheels", Run workflow; GitHub offers
-# that only once this file is on main), and on a pull request that changes the release tooling itself. It costs
-# nothing otherwise; macOS minutes cost about 10 times Linux's.
+# Release builds and publishing (FC-S-014). Every file that goes to PyPI is built and tested here; a run started by
+# hand (Actions, "wheels", Run workflow) then publishes them, once approved in the `pypi` environment. A pull request
+# that changes the release tooling itself builds and tests, and never publishes. macOS minutes cost about 10 times
+# Linux's, so nothing else runs this.
 #
-#   funground-circuits          one pure-Python wheel and its sdist
+#   funground-circuits          one pure-Python wheel and its sdist; it depends on funground-circuits-repath
 #   funground-circuits-repath   abi3 wheels (one per platform serves CPython 3.10 and later):
 #                               Linux x86_64 and aarch64 (manylinux2014, built with zig), Windows x64,
 #                               macOS universal2 (Intel and Apple silicon); and its sdist (needs Rust to install)
 #
 # Each wheel is installed with funground-circuits on its own platform and the suite runs on it. The notices of every
-# crate built in must be up to date (tools/release/notices.py --check).
+# crate built in must be up to date (tools/release/notices.py --check). Publishing uses PyPI trusted publishing: no
+# secret is stored; PyPI trusts this repository, this file and the `pypi` environment (docs/developer/Releasing.md).
 
 name: wheels
 
@@ -95,3 +96,23 @@ jobs:
           name: funground-circuits-and-sdists
           path: dist/*
           if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'workflow_dispatch'
+    needs: [repath, sdists]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/project/funground-circuits/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - run: ls -l dist
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3
+        with:
+          packages-dir: dist

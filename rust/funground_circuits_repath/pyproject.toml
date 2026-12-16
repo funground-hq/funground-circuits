@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "funground-circuits-repath"
-version = "0.0.1"
+version = "0.1.0"
 description = "Repath (MIT, vendored at 748c75f) for funground-circuits on the desktop: the same calls as its WebAssembly"
 license = "LGPL-2.1-only"
 # Our licence, and the notices of every crate built in (Repath's MIT among them): their licences ask that the

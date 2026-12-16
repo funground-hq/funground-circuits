@@ -4,9 +4,10 @@
 
 ```sh
 python -m venv .venv
-.venv/bin/python -m pip install -e ".[dev]" maturin==1.16.0      # Windows: .venv\Scripts\python
+.venv/bin/python -m pip install maturin==1.16.0                   # Windows: .venv\Scripts\python
 .venv/bin/maturin build --release --locked -m rust/funground_circuits_repath/Cargo.toml -o dist
 .venv/bin/python -m pip install --no-index --find-links dist funground-circuits-repath
+.venv/bin/python -m pip install -e ".[dev]"                        # depends on the Repath wheel just installed
 .venv/bin/python -m pytest -q                                       # on Repath, the default
 FUNGROUND_CIRCUITS_ENGINE=native .venv/bin/python -m pytest -q      # on the native reference
 ```

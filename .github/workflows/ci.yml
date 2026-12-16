@@ -41,9 +41,10 @@ jobs:
         with:
           python-version: "3.11"
       - run: rustup toolchain install
-      - run: python -m pip install -e ".[dev]" pytest-timeout maturin==1.16.0
+      - run: python -m pip install maturin==1.16.0
       - run: maturin build --release --locked -m rust/funground_circuits_repath/Cargo.toml -o dist
       - run: python -m pip install --no-index --find-links dist funground-circuits-repath
+      - run: python -m pip install -e ".[dev]" pytest-timeout
       - run: python -m pytest -q --timeout=60
 
   linux:
@@ -71,12 +72,14 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: sudo apt-get update && sudo apt-get install -y ngspice libcairo2-dev pkg-config
-      - run: python -m pip install -e ".[dev,bench]" pytest-timeout maturin==1.16.0
-      - if: matrix.engine == 'repath'
-        run: |
+      # Repath is built from this commit for both engines: funground-circuits depends on it, and this wheel,
+      # installed first, meets that dependency, whatever PyPI holds. The native row then chooses the spike's solver.
+      - run: |
           rustup toolchain install
+          python -m pip install maturin==1.16.0
           maturin build --release --locked -m rust/funground_circuits_repath/Cargo.toml -o dist
           python -m pip install --no-index --find-links dist funground-circuits-repath
+          python -m pip install -e ".[dev,bench]" pytest-timeout
       - run: python -m pytest -q --timeout=120
         env:
           FUNGROUND_HEADLESS: "1"

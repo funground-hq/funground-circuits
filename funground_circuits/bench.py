@@ -391,6 +391,11 @@ class Bench:
             f.line(cx + 4, cy + 10, cx, cy + 6)
         elif isinstance(p, P.Resistor):
             _zigzag(cx, cy)
+        elif isinstance(p, P.Inductor):                # a coil: four loops on a line
+            f.line(cx - 24, cy, cx - 16, cy)
+            f.line(cx + 16, cy, cx + 24, cy)
+            for k in range(4):
+                f.arc(cx - 12 + 8 * k, cy, 8, 10, 180, 360)
         elif isinstance(p, P.Capacitor):
             f.line(cx - 4, cy - 14, cx - 4, cy + 14)
             f.line(cx + 4, cy - 14, cx + 4, cy + 14)
@@ -590,7 +595,7 @@ def _kind_label(p, board="Nano"):
     if isinstance(p, P.Switch) and p.momentary:
         return "push button"
     return {"led": "LED", "light_sensor": "light sensor (LDR)", "npn": "NPN transistor", "2n2222": "NPN transistor",
-            "tip120": "Darlington transistor", "1n4007": "rectifier diode",
+            "tip120": "Darlington transistor", "1n4007": "rectifier diode", "inductor": "inductor (coil)",
             "nmos": "N-channel MOSFET"}.get(p.kind, p.kind.replace("_", " "))
 
 
@@ -601,6 +606,8 @@ def _value_label(p):
         return _si(p.ohms, "Ω")
     if isinstance(p, (P.Resistor, P.Potentiometer)):
         return _si(p.ohms, "Ω")
+    if isinstance(p, P.Inductor):
+        return _si(p.henries, "H")
     if isinstance(p, P.Capacitor):
         return _si(p.farads, "F")
     if isinstance(p, P.VoltageSource):

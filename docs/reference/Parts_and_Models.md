@@ -104,6 +104,26 @@ sized by its error estimate to about 0.1 % each (SPICE's usual tolerance; see
 pin's edges, so a small average current can be a few % off ([Repath_Engine.md § Limits](../developer/Repath_Engine.md#limits)). No leakage, no
 series resistance, no polarity (electrolytic capacitors are polarised in life; here either way round works).
 
+## Inductor (coil) · `simplified` · Repath only
+
+`c.inductor(a, b, henries)`: V = L × dI/dt. Steady (`solve()`), a plain wire. Over time (`run()`, `advance()`),
+Repath's `inductor`, its current carried from one run to the next as a capacitor's charge is (`part.amps`, a to b).
+Ideal: no winding resistance (add a resistor: a relay coil is about 10 mH and tens of ohms), no core saturation, no
+losses, no capacitance between turns.
+
+**Switched off.** A coil's current cannot stop at once. In a circuit with a coil, a pin that changes level does so
+over 250 ns at the start of the next run (about a small transistor's switch-off time), so the switch-off happens
+inside the run. With a flyback diode across the coil, its current flows on through the diode and dies away; the
+switch sees the supply plus one diode drop. With nothing, the model's voltage climbs as far as the coil's energy
+pushes it (kilovolts, since the model has no capacitance and no breakdown). While a coil is in the circuit, each part
+with a voltage rating keeps the highest voltage it saw since the circuit last changed (`part.peak_volts`), and an
+`over_voltage` problem gives both numbers: what the simplified model computes, and the voltage a real part breaks
+down at, which it never gets past.
+
+**Voltage ratings** (`Rating.max_volts`, from each datasheet): 2N3904 and 2N2222 40 V, TIP120 and 2N7000 60 V,
+1N4148 100 V, 1N4007 1000 V. A part past its rating steadily (a diode backwards on too high a supply) is an
+`over_voltage` problem too.
+
 ## Battery (voltage source) · `ideal`
 
 V(plus) − V(minus) = volts, with `ohms` of internal resistance (0 by default: ideal). An ideal source shorted by wire

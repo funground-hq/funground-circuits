@@ -94,6 +94,7 @@ def _source(part, key, value, default):
 
 
 _LIMITS = (("max_current", "A", "at most %s for long"), ("absolute_current", "A", "damage likely beyond %s"),
+           ("max_volts", "V", "breaks down beyond %s"),
            ("max_power", "W", "at most %s"))
 
 

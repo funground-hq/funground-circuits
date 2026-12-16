@@ -74,6 +74,8 @@ def netlist(circuit, analysis):
             model = "dm%d" % k
             models[model] = ".model %s D(IS=%.12g N=%.12g RS=0)" % (model, p.saturation, p.emission)
             lines.append("D%d %s %s %s" % (k, nm(p.nodes[0]), nm(p.nodes[1]), model))
+        elif isinstance(p, P.Inductor):
+            lines.append("L%d %s %s %.12g IC=%.12g" % (k, nm(p.nodes[0]), nm(p.nodes[1]), p.henries, p.amps))
         elif isinstance(p, P.Capacitor):
             lines.append("C%d %s %s %.12g IC=%.12g" % (k, nm(p.nodes[0]), nm(p.nodes[1]), p.farads, p.start_volts))
         elif isinstance(p, P.NPN):

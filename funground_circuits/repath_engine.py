@@ -29,6 +29,11 @@ EDGE = 1e-9                   # seconds: a PWM pin's rise and fall in Repath (th
 # resistance of n Vt (45 mOhm for a 1N4148, 52 mOhm for an LED) gives Repath's the same slope far past the knee and
 # adds half a millivolt at an LED's 12 mA. See Repath_Engine.md, "Limits".
 GROUND = "gnd"
+# In a circuit with a coil, a pin that changes level does so over this long at the start of the next run, not at once
+# (FC-S-040). With no capacitance in the model, an instant change would leave a coil's current nowhere to go for even
+# a moment, and the run could not start. 250 ns is about how long a small transistor takes to switch off (a 2N2222's
+# datasheet: 225 ns storage time and 60 ns fall time at most).
+COIL_EDGE = 250e-9            # seconds
 # A regulator (parts.Regulator) inside: the pass transistor's base-emitter drop and its base resistor take about this
 # much of the dropout; the error amplifier's output stops the rest short of the input.
 REGULATOR_VBE = 0.8           # volts
@@ -171,6 +176,7 @@ def netlist(circuit, capacitors_held, pins_switch):
     """
     from .board import PIN_MODEL, Pin                  # here: board imports circuit, which imports this lazily
     out, carriers = [], {}
+    coils = any(isinstance(p, P.Inductor) for p in circuit.parts)
     for p in circuit.parts:
         if isinstance(p, Pin):
             (n,) = p.nodes
@@ -181,6 +187,11 @@ def netlist(circuit, capacitors_held, pins_switch):
                 continue
             volts, ohms = th
             wave = _dc(volts)
+            if capacitors_held and coils:              # a pin written while a coil carries current: see COIL_EDGE
+                before = getattr(p, "_held_volts", volts)
+                if before != volts:
+                    wave = {"type": "pwl", "points": [[0.0, before], [COIL_EDGE, volts]]}
+                p._held_volts = volts
             if pins_switch and p.mode == "output" and p.duty is not None:   # whatever ``forced`` was left at
                 period = p.period
                 # 1 ns edges: with zero-length edges Repath steps over them (FC-S-011, run 4: 3.03 V for 0.79 V). The
@@ -198,6 +209,13 @@ def netlist(circuit, capacitors_held, pins_switch):
             else:                                      # a steady state: an open gap with the native engine's leak,
                 out.append(_resistor(p.name, a, b, 1.0 / P.GMIN))   # carrying nothing, as the native engine reports
                 carriers[p.name] = ("zero", None)
+        elif isinstance(p, P.Inductor):                # held: carrying on with its current; steady: a plain wire
+            a, b = p.nodes
+            coil = {"type": "inductor", "name": p.name, "a": _net(a), "b": _net(b), "inductance": p.henries}
+            if capacitors_held:
+                coil["initial_current"] = p.amps
+            out.append(coil)
+            carriers[p.name] = ("element", p.name)
         elif isinstance(p, P.VoltageSource):           # a battery, or the board's 5V and 3V3 supplies
             plus, minus = p.nodes
             out += _behind(p, plus, minus, _dc(p.volts), p.ohms, plus)
@@ -257,6 +275,15 @@ def netlist(circuit, capacitors_held, pins_switch):
         if how == "capacitor":
             carriers[part] = _kcl_plan(name, out)
     return {"components": out, "temperature": TEMPERATURE}, carriers
+
+
+def _keep_peaks(parts, samples):
+    """Each part's highest voltage across it over ``samples`` (its report's ``volts``, either way round), kept with the
+    highest so far in the run."""
+    for p in parts:
+        peak = max(abs(P.report(p, s)["volts"]) for s in samples)
+        if p.peak_volts is None or peak > p.peak_volts:
+            p.peak_volts = peak
 
 
 # Repath's terminal currents for parts with more than two ends: the netlist's field, and the suffix on the part's name.
@@ -412,7 +439,8 @@ class RepathEngine:
         slack = 1e-12 + 4e-16 * abs(circuit.time)     # float rounding on a clock far from zero
         if not -slack <= last.time - circuit.time <= 2 * INSTANT + slack:
             return False
-        return all(abs(c.volts - P._voltage(last, *c.nodes)) <= 1e-9 * (1 + abs(c.volts)) for c in live["caps"])
+        return (all(abs(c.volts - P._voltage(last, *c.nodes)) <= 1e-9 * (1 + abs(c.volts)) for c in live["caps"])
+                and all(abs(c.amps - last.part_amps(c.name)) <= 1e-9 * (1 + abs(c.amps)) for c in live["coils"]))
 
     # --- time -------------------------------------------------------------------------------------------------------
     def _begin(self, circuit, max_step, pins_switch=True, held=True):
@@ -440,7 +468,13 @@ class RepathEngine:
                 "index": _rows(names, "v"), "branch": _rows(names, "i"),
                 "element_rows": [(i, n) for i, n in enumerate(elements) if n in wanted],
                 "start": circuit.time, "max_step": max_step, "signature": circuit._signature(),
-                "caps": [p for p in circuit.parts if isinstance(p, P.Capacitor)]}
+                "caps": [p for p in circuit.parts if isinstance(p, P.Capacitor)],
+                "coils": [p for p in circuit.parts if isinstance(p, P.Inductor)],
+                # With a coil, a switch can see a spike between samples a frame apart: each part with a voltage rating
+                # keeps the highest it saw in this run (FC-S-040), for the over_voltage check.
+                "rated": [p for p in circuit.parts if p.rating.max_volts and not getattr(p, "board_part", False)]}
+        for p in live["rated"]:
+            p.peak_volts = None
         live["last"] = self._samples(live)[-1]
         return live
 
@@ -480,12 +514,16 @@ class RepathEngine:
             live["sim"].set_live_max_step(max_step)
             live["max_step"] = max_step
         end = circuit.time + seconds
-        samples = self._advance(live, end - live["start"], last_only=not switching)
+        samples = self._advance(live, end - live["start"], last_only=not (switching or live["coils"]))
+        if live["coils"]:
+            _keep_peaks(live["rated"], samples)
         last = samples[-1]
         live["last"] = last
         circuit.time = end
         for c in live["caps"]:                         # the parts carry their state, for the document and the bench
             c.volts = P._voltage(last, *c.nodes)
+            c.amps = last.part_amps(c.name)
+        for c in live["coils"]:
             c.amps = last.part_amps(c.name)
         if not switching or len(samples) < 2:
             return last

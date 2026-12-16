@@ -32,6 +32,8 @@ class Rating:
     max_current: float | None = None      # amps, the most it should carry for long
     absolute_current: float | None = None  # amps, beyond which damage is likely
     max_power: float | None = None        # watts
+    max_volts: float | None = None        # volts across it (collector to emitter, drain to source, backwards for a
+                                          # diode) beyond which it breaks down
     source: str = ""                      # where the numbers come from
     label: str = "typical"                # how true they are: "typical" (a common part) or "datasheet" (this part's)
 
@@ -42,6 +44,8 @@ class Part:
     name: str
     nodes: tuple = ()                     # the net each terminal is joined to, in the order of ``terminals``
     kind = "part"
+    model_name = ""                       # the type it is modelled on, for words ("2N2222"); "" for none
+    peak_volts = None                     # the highest voltage across it in the last run with a coil (FC-S-040)
     terminals = ()
     fidelity = "ideal"
     assumptions = ""
@@ -285,6 +289,7 @@ class Diode(Part):
     """A diode: Shockley's law I = Is (e^(V / n Vt) - 1), with a tiny leak. ``anode`` to ``cathode`` conducts."""
     saturation: float = 2.52e-9                        # Is, amps (1N4148-like)
     emission: float = 1.752                            # n
+    model_name = "1N4148"
     kind = "diode"
     terminals = ("anode", "cathode")
     fidelity = "simplified"
@@ -292,8 +297,8 @@ class Diode(Part):
                    "breakdown, no heating and no capacitance. (The spike's native solver makes it straight beyond 1 A "
                    "instead.)")
     nonlinear = True
-    rating: Rating = field(default_factory=lambda: Rating(max_current=0.2, absolute_current=0.3,
-                                                         source="1N4148-like small-signal diode"))
+    rating: Rating = field(default_factory=lambda: Rating(max_current=0.2, absolute_current=0.3, max_volts=100.0,
+                                                         source="1N4148-like small-signal diode, 100 V backwards"))
     units = {"saturation": ("A", "saturation current Is"), "emission": ("", "emission coefficient n")}
     sources = {"saturation": ("typical", "a 1N4148-like diode"), "emission": ("typical", "a 1N4148-like diode")}
     model_values = (("thermal_volts", 26, "mV", THERMAL_VOLTAGE), ("native_knee_amps", 1, "A", 1.0))
@@ -352,8 +357,9 @@ class Rectifier(Diode):
     where a 1N4148 carries 0.2 A, and holds off 1000 V backwards. CIR-21 (FC-S-039)."""
     saturation: float = 7.02767e-9                     # Is, amps
     emission: float = 1.80803                          # n
+    model_name = "1N4007"
     kind = "1n4007"
-    rating: Rating = field(default_factory=lambda: Rating(max_current=1.0, absolute_current=30.0,
+    rating: Rating = field(default_factory=lambda: Rating(max_current=1.0, absolute_current=30.0, max_volts=1000.0,
                                                          source="1N4007 datasheet: 1 A average, 30 A for one 8.3 ms "
                                                                 "surge, 1000 V backwards", label="datasheet"))
     sources = {"saturation": ("typical", "the 1N4007's published SPICE model"),
@@ -469,6 +475,7 @@ class Capacitor(Part):
 
 
 # --- active parts (FC-S-034, CIR-21): solved by Repath only ------------------------------------------------------------
+
 @dataclass
 class _RepathOnly(Part):
     """A part only the Repath engine solves: the spike's native solver has no model for it, and says so."""
@@ -490,6 +497,45 @@ def native_refusal(part):
     return ("%s %r is solved by the repath engine only: the spike's native solver has no model for it (unset "
             "FUNGROUND_CIRCUITS_ENGINE, or set it to repath)" % (part.kind, part.name))
 
+@dataclass
+class Inductor(_RepathOnly):
+    """An inductor (a coil): it resists a change in the current through it. Steady, it is a plain wire; switched off,
+    its current carries on for a moment and forces the voltage as high as that takes. A motor's or a relay's winding
+    is one. FC-S-040 (CIR-12)."""
+    henries: float = 10e-3
+    start_amps: float = 0.0
+    kind = "inductor"
+    terminals = ("a", "b")
+    fidelity = "simplified"
+    units = {"henries": ("H", "inductance"), "start_amps": ("A", "current at the start (a to b)")}
+    sources = {"henries": ("typical", "funground's default: a small relay's or motor's coil"),
+               "start_amps": ("ideal", "funground's default: no current")}
+    model_values = (("step_error", 0.1, "%", 0.001),)
+    assumptions = ("An ideal coil: no resistance in its wire (add a resistor for that), no saturation of its core, no "
+                   "losses and no capacitance between its turns. Repath sizes the time steps so the error in each "
+                   "stays under about 0.1 %. Switched off with nothing to take its current, the model's voltage "
+                   "climbs as far as the coil's energy pushes it; a real circuit stops much lower, where something "
+                   "breaks down.")
+    unknowns = ("Its winding resistance and the capacitance between its turns are not known: the model has neither, "
+                "so the spike when it is switched off is higher and faster than a real one.",)
+
+    def __post_init__(self):
+        self.amps = self.start_amps                    # the current through it (a to b) at the end of the last step
+
+    def params(self):
+        return {"henries": self.henries, "start_amps": self.start_amps}
+
+    def dc_paths(self):
+        return [tuple(self.nodes)]
+
+    def report(self, sol):
+        """``volts``: a to b; ``amps``: a to b."""
+        a, b = self.nodes
+        v = _voltage(sol, a, b)
+        i = self._measured(sol)
+        return {"volts": v, "amps": i, "watts": v * i}
+
+
 
 @dataclass
 class NPN(_RepathOnly):
@@ -499,14 +545,16 @@ class NPN(_RepathOnly):
     beta: float = 416.4                                # forward current gain (BF)
     beta_reverse: float = 0.7371                       # reverse current gain (BR)
     early_volts: float = 74.03                         # Early voltage (VAF)
+    model_name = "2N3904"
     kind = "npn"
     terminals = ("collector", "base", "emitter")
     fidelity = "typical"
     assumptions = ("The Ebers-Moll model with the Early effect, from the 2N3904's published SPICE numbers: the "
                    "collector current is set by the base-emitter voltage, about beta times the base current while "
                    "the transistor is not saturated. No junction capacitance, no series resistances, no heating.")
-    rating: Rating = field(default_factory=lambda: Rating(max_current=0.2, max_power=0.625,
-                                                         source="2N3904 datasheet: 200 mA, 625 mW", label="datasheet"))
+    rating: Rating = field(default_factory=lambda: Rating(max_current=0.2, max_power=0.625, max_volts=40.0,
+                                                         source="2N3904 datasheet: 200 mA, 625 mW, 40 V",
+                                                         label="datasheet"))
     units = {"saturation": ("A", "saturation current Is"), "beta": ("", "forward current gain BF"),
              "beta_reverse": ("", "reverse current gain BR"), "early_volts": ("V", "Early voltage VAF")}
     sources = {k: ("typical", "the 2N3904's published SPICE model") for k in ("saturation", "beta", "beta_reverse",
@@ -544,12 +592,13 @@ class NPN2N2222(NPN):
     beta: float = 255.9
     beta_reverse: float = 6.092
     early_volts: float = 74.03
+    model_name = "2N2222"
     kind = "2n2222"
     assumptions = ("The Ebers-Moll model with the Early effect, from the 2N2222's published SPICE numbers: the "
                    "collector current is set by the base-emitter voltage, about beta times the base current while "
                    "the transistor is not saturated. No junction capacitance, no series resistances, no heating.")
-    rating: Rating = field(default_factory=lambda: Rating(max_current=0.6, max_power=0.625,
-                                                         source="P2N2222A datasheet: 600 mA, 625 mW",
+    rating: Rating = field(default_factory=lambda: Rating(max_current=0.6, max_power=0.625, max_volts=40.0,
+                                                         source="P2N2222A datasheet: 600 mA, 625 mW, 40 V",
                                                          label="datasheet"))
     sources = {k: ("typical", "the 2N2222's published SPICE model") for k in ("saturation", "beta", "beta_reverse",
                                                                               "early_volts")}
@@ -568,6 +617,7 @@ class Darlington(_RepathOnly):
     the datasheet. CIR-21 (FC-S-039)."""
     beta: float = 50.0                 # forward current gain of each of its two transistors (BF)
     saturation: float = 1e-12          # Is of the first transistor, amps; the second's is ten times larger
+    model_name = "TIP120"
     kind = "tip120"
     terminals = ("collector", "base", "emitter")
     fidelity = "simplified"
@@ -578,8 +628,10 @@ class Darlington(_RepathOnly):
                    "a single transistor leaves 0.1 V; the datasheet allows up to 2 V at 3 A. No capacitance, no "
                    "heating.")
     rating: Rating = field(default_factory=lambda: Rating(max_current=5.0, absolute_current=8.0, max_power=2.0,
+                                                         max_volts=60.0,
                                                          source="TIP120 datasheet: 5 A, 8 A peak, 2 W in free air "
-                                                                "(65 W only on a heatsink)", label="datasheet"))
+                                                                "(65 W only on a heatsink), 60 V",
+                                                         label="datasheet"))
     units = {"beta": ("", "each transistor's forward current gain BF"),
              "saturation": ("A", "saturation current Is (first transistor)")}
     sources = {"beta": ("typical", "chosen to give the datasheet's gain of 1000 or more"),
@@ -618,14 +670,16 @@ class NMOS(_RepathOnly):
     source. The gate takes no current. The square-law (Shichman-Hodges) model, as Repath solves it."""
     threshold: float = 2.1                             # Vto, volts
     gain: float = 0.2                                  # Kp, amps per volt squared (W = L = 1)
+    model_name = "2N7000"
     kind = "nmos"
     terminals = ("drain", "gate", "source")
     fidelity = "simplified"
     assumptions = ("The square-law model: no current below the threshold, then (Kp / 2)(Vgs - Vth)^2 when fully "
                    "on, and a resistance of about 1.7 ohms with 5 V on the gate. Its gate capacitance is Repath's "
                    "default; no body diode, no heating.")
-    rating: Rating = field(default_factory=lambda: Rating(max_current=0.2, max_power=0.4,
-                                                         source="2N7000 datasheet: 200 mA, 400 mW", label="datasheet"))
+    rating: Rating = field(default_factory=lambda: Rating(max_current=0.2, max_power=0.4, max_volts=60.0,
+                                                         source="2N7000 datasheet: 200 mA, 400 mW, 60 V",
+                                                         label="datasheet"))
     units = {"threshold": ("V", "gate threshold voltage Vth"), "gain": ("A/V²", "transconductance Kp")}
     sources = {"threshold": ("typical", "a 2N7000 (datasheet: 0.8 to 3 V)"),
                "gain": ("typical", "fitted to a 2N7000's on-resistance with 5 V on the gate")}
@@ -693,7 +747,7 @@ class Regulator(_RepathOnly):
 
 
 KINDS = {cls.kind: cls for cls in (Resistor, Switch, Potentiometer, LightSensor, VoltageSource, Diode, Rectifier, LED,
-                                   Capacitor, NPN, NPN2N2222, Darlington, NMOS, Regulator)}
+                                   Capacitor, Inductor, NPN, NPN2N2222, Darlington, NMOS, Regulator)}
 
 
 NPN_MODELS = {"2N3904": NPN, "2N2222": NPN2N2222, "TIP120": Darlington}   # c.npn(..., model=...)

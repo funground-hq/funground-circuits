@@ -171,6 +171,11 @@ the wheel is installed, or when Play provides the WebAssembly.
 - **A diode gets a series resistance** of n·Vt, a few hundredths of an ohm. Without it, a diode straight across an
   ideal battery is singular in Repath (the native solver's diode has its own limit). It moves no reading the tests
   can see.
+- **With a coil, a pin's change takes 250 ns** (`COIL_EDGE`, FC-S-040). A change rebuilds the run, and a new run
+  starts from a consistent state: with the switch already off, a coil's carried current (`initial_current`) has
+  nowhere to go and the start does not converge. So the pin's source is a ramp from its old volts to its new over
+  250 ns (about a 2N2222's storage and fall time), and the switch-off happens inside the run. The engine also keeps
+  every sample of such a run (not just the last), so each voltage-rated part's peak is seen (`peak_volts`).
 - **PWM edges take 1 ns.** Repath skips the edges of a pulse whose rise or fall is zero, so the engine gives each edge
   1 ns and shortens the width by 1 ns, keeping the duty exact.
 - **While pins switch, a step is at most a fiftieth of the period**, so the average has 50 samples a period at least.

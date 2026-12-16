@@ -63,6 +63,10 @@ class Circuit:
     def led(self, anode, cathode, color="red", forward_volts=None, name=None):
         return self.add(P.LED(name or self._auto("LED"), color=color, forward_volts=forward_volts), anode, cathode)
 
+    def inductor(self, a, b, henries, start_amps=0.0, name=None):
+        """A coil: steady it is a wire; switched off, its current carries on and forces a spike. Repath only."""
+        return self.add(P.Inductor(name or self._auto("L"), henries=henries, start_amps=start_amps), a, b)
+
     def diode(self, anode, cathode, model="1N4148", name=None):
         """A diode: a 1N4148 for small signals, or a 1N4007 (1 A) across a motor's or a relay's coil."""
         return self.add(_model(P.DIODE_MODELS, model, "diode")(name or self._auto("D")), anode, cathode)
@@ -232,7 +236,7 @@ class Circuit:
         A switching pin is taken as it is at this instant when capacitors remember the past; without capacitors
         nothing does, and the answer is the average over a period, as for ``solve()``.
         """
-        if not any(hasattr(p, "accept") for p in self.parts):
+        if not any(_remembers(p) for p in self.parts):
             return self.solve()
         problems = self._check_before_solving()
         if any(p.kind in ("short", "no_ground") for p in problems):
@@ -262,7 +266,7 @@ class Circuit:
         problems = self._check_before_solving()
         if any(p.kind in ("short", "no_ground") for p in problems):
             return Result(self, None, problems)
-        caps = [p for p in self.parts if hasattr(p, "accept")]
+        caps = [p for p in self.parts if _remembers(p)]
         if not caps:                                   # nothing remembers the past: one steady state is the answer
             self.time += max(0.0, seconds)
             return self.solve()
@@ -433,6 +437,32 @@ class Circuit:
 DROPOUT_SAG = 0.05     # volts: a regulator whose output is this far below its own is said to have dropped out
 
 
+def _remembers(p):
+    """Whether a part carries something from one moment to the next: a capacitor its charge, a coil its current."""
+    return hasattr(p, "accept") or isinstance(p, P.Inductor)
+
+
+def _over_voltage(p, r, circuit):
+    """A part pushed past the voltage it breaks down at: now, or in a spike since the circuit last changed (a coil
+    switched off). The spike is the simplified model's own number; the words say why a real part never reaches it."""
+    rt = p.rating
+    steady, peak = abs(r["volts"]), p.peak_volts or 0.0
+    if peak > rt.max_volts and peak > steady * 1.01:
+        coils = [q.name for q in circuit.parts if isinstance(q, P.Inductor)]
+        return [Problem("over_voltage", p.name, "%s saw %s across it when the current in %s was cut off. That is what "
+                        "this simplified model computes, with nothing in the circuit to stop it: a coil's current "
+                        "carries on and forces the voltage up as far as its stored energy takes it. A real %s never "
+                        "gets there: at about %s it breaks down (%s), and the coil's energy goes into it instead, "
+                        "which can destroy it. A flyback diode across %s gives that current a way round: this is why "
+                        "the diode is there." % (p.name, _si(peak, "V"), " and ".join(coils) or "a coil",
+                                                 p.model_name or p.kind,
+                                                 _si(rt.max_volts, "V"), rt.source, " and ".join(coils) or "the coil"))]
+    if steady > rt.max_volts:
+        return [Problem("over_voltage", p.name, "%s has %s across it, more than the %s it breaks down at (%s)."
+                        % (p.name, _si(steady, "V"), _si(rt.max_volts, "V"), rt.source))]
+    return []
+
+
 def _across_a_load(diode, circuit):
     """Whether a plain diode sits across another part, cathode to the supply side: a flyback diode across a motor's or
     a relay's coil, reverse biased on purpose until the coil is switched off. An LED is never one."""
@@ -575,6 +605,8 @@ class Result:
             if rt.max_power and watts > rt.max_power:
                 found.append(Problem("over_rating", p.name, "%s turns %s into heat, more than its %s rating (%s)."
                                      % (p.name, _si(watts, "W"), _si(rt.max_power, "W"), rt.source)))
+            if rt.max_volts and not getattr(p, "board_part", False):
+                found += _over_voltage(p, r, self.circuit)
             if (isinstance(p, P.Diode) and r["volts"] < -1.0 and not (set(p.nodes) & floating)
                     and not _across_a_load(p, self.circuit)):
                 found.append(Problem("reversed", p.name, "%s is reverse biased: its cathode is %s above its anode, "

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Coils over time** (FC-S-040, CIR-12 slice): `c.inductor(a, b, henries)`, Repath only, its current carried from
+  run to run. Switched off without a diode, the spike is reported as an `over_voltage` problem with the simplified
+  model's number and the voltage a real switch breaks down at (each transistor and diode now has its datasheet
+  `max_volts`); with a flyback diode it is clamped to the supply plus a diode drop. In a circuit with a coil a pin
+  changes level over 250 ns, about a small transistor's switch-off time.
 - **Bigger loads** (FC-S-039, CIR-21 slice 2): `c.npn(..., model="2N2222")` (600 mA) and `model="TIP120"`, a
   Darlington (5 A, 2 W in free air) built from two of Repath's transistors with its own resistors and diode;
   `c.diode(..., model="1N4007")` (1 A). Each has a record naming its datasheet and what is not modelled. A plain diode

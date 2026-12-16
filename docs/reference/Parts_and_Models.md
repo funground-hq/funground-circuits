@@ -94,6 +94,14 @@ See [Nano_and_line_link.md](Nano_and_line_link.md): an output is 5 V or 0 V behi
 pull-up is 35 kΩ; rated 20 mA, 40 mA absolute maximum, from the ATmega328P datasheet. A PWM output switches between
 HIGH and LOW at 490 or 977 Hz; readings are averaged exactly over the switching ([PWM.md](../developer/PWM.md)).
 
+## Uno's L buffer · `simplified`
+
+The Uno R3 drives its L light from an LMV358 op-amp wired as a voltage follower of pin 13, so the light draws nothing
+from the pin. Here: a source on its own net that copies pin 13's voltage (its PWM, if it switches) behind 25 Ω
+(assumed), then 1 kΩ and the orange LED. With pin 13 an input, the buffer copies the voltage solved for it: 5 V with
+the pull-up (the light is on, as on a real Uno), about 0 V bare. A real bare input floats and can glow the light
+faintly; here it does not. See [Uno.md](Uno.md).
+
 ## Board supply (5V, 3V3) · `simplified`
 
 Steady voltage sources behind 0.05 Ω (5V) and 0.2 Ω (3V3). Rated 500 mA (the USB supply's fuse) and 50 mA. Past

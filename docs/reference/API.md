@@ -44,7 +44,7 @@ c.resistor("m", "GND", 2000)
 | `c.nets` | every net name, in the order first used |
 | `c.parts` | the parts, in the order added |
 | `c.time` | the circuit's own clock, in seconds |
-| `c.board` | the `Nano` wired in, or None |
+| `c.board` | the `Nano` or `Uno` wired in, or None |
 
 ### Solving
 
@@ -108,7 +108,24 @@ with `onboard_led`, the L light on D13.
 | `nano.pin(pin)` *(developer)* | the `Pin` part for a pin |
 | `circuits.PIN_MODEL` | the numbers behind every pin (output resistance, pull-up, thresholds, ratings) and where they come from |
 
-Every read solves the circuit again first, so a knob turned or a switch clicked since is seen.
+Every read solves the circuit again first, so a knob turned or a switch clicked since is seen. Reading a pin nothing
+is wired to makes it an input; with nothing on it, it reads 0.
+
+## Uno
+
+`circuits.Uno(circuit=None, onboard_led=True, step=None)`: a simulated Arduino Uno (R3) wired into `circuit`. The same
+chip as the Nano, so everything in the table above works the same, with these differences
+([Uno.md](Uno.md)):
+
+| | Nano | Uno |
+|---|---|---|
+| analogue inputs | `A0`…`A7` | `A0`…`A5`; `A6` or `A7` is a `ValueError` that says so |
+| the L light | on D13 through 1 kΩ: pin 13 feeds it | driven by a buffer that follows pin 13: pin 13 gives it nothing, and it lights with `input_pullup` |
+| `circuit.to_dict()["board"]["type"]` | `"nano"` | `"uno"` |
+
+`funground_circuits.board.UNO_HEADERS` lists the R3's four headers in order, as printed on the board (`~` marks PWM);
+`board.header_net(label)` gives a label's net. `funground_circuits.uno_picture.wiring_svg(uno, title=None)` returns an
+SVG of the board from above with a lead from every pin the circuit uses to its parts.
 
 ## Bench
 

@@ -13,7 +13,7 @@ simulated Arduino Nano whose pins are part of the circuit.
 Every number comes from solving the circuit (Repath, a circuit simulator; FC-D-018), never from a rule about pictures.
 The spike's own solver stays as a reference: FUNGROUND_CIRCUITS_ENGINE=native.
 """
-from .board import PIN_MODEL, LineLink, Nano, Pin, plug_in, serial_module
+from .board import PIN_MODEL, LineLink, Nano, Pin, Uno, plug_in, serial_module
 from .circuit import SCHEMA, Circuit, Problem, Result
 from .backends import backend
 from .parts import LED, Capacitor, Diode, LightSensor, Part, Potentiometer, Rating, Resistor, Switch, VoltageSource
@@ -22,7 +22,7 @@ from .solver import SolveError
 
 __version__ = "0.1.0.dev0"
 
-__all__ = ["Circuit", "Result", "Problem", "SCHEMA", "Nano", "Pin", "LineLink", "PIN_MODEL", "plug_in",
+__all__ = ["Circuit", "Result", "Problem", "SCHEMA", "Nano", "Uno", "Pin", "LineLink", "PIN_MODEL", "plug_in",
            "serial_module", "Part", "Rating", "Resistor", "Switch", "Potentiometer", "VoltageSource", "Diode", "LED",
            "Capacitor", "LightSensor", "Scope", "SolveError", "backend", "Bench"]
 

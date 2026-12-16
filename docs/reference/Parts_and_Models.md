@@ -172,7 +172,19 @@ what a load takes from `out` is drawn from `vs`, and the output cannot rise abov
 supply outside 2.7 to 5.5 V is reported (`unpowered` below, `over_rating` above). Not modelled: its accuracy (±1 to
 2 °C), self-heating, and how slowly it follows the air.
 
-These five are solved by Repath only (the piezo is a capacitor, which both engines solve): with `FUNGROUND_CIRCUITS_ENGINE=native` a circuit that has one raises
+## HC-SR04 ultrasonic distance sensor · `simplified` · Repath only
+
+`c.ultrasonic(vcc, trig, echo, gnd, distance_cm=100.0)`, timed with `board.pulse_in(echo)`. A HIGH pulse of 10 µs or
+more on `trig` (`write(trig, 1)`, `advance(10e-6)`, `write(trig, 0)`) makes it answer: its echo goes HIGH for the time
+sound takes to reach the nearest thing and come back, at 343 m/s (air at 20 °C), so 58 µs a centimetre. With nothing
+in its 2 to 400 cm range (`distance_cm=None`, or outside it) the echo lasts 38 ms. It draws 15 mA; its trig input is
+10 kΩ to gnd (assumed); its echo is driven from its own supply by Repath's `op_amp`, so it must read HIGH on the pin.
+It needs 4.5 V or more. `pulse_in` returns the echo in microseconds, as Arduino's `pulseIn`, and moves the circuit's
+time on by it; with no trigger, a trigger under 10 µs or no supply, it waits `timeout` (1 s) and returns 0. Not
+modelled: the beam's spread, soft or angled things that send little back, and the speed of sound changing with the
+temperature.
+
+These six are solved by Repath only (the piezo is a capacitor, which both engines solve; the NPN, MOSFET, regulator, servo, TMP36 and HC-SR04 are not): with `FUNGROUND_CIRCUITS_ENGINE=native` a circuit that has one raises
 `ValueError` naming the part, rather than solving it wrong.
 
 ## Nano pin · `simplified`

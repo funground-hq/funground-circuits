@@ -79,6 +79,7 @@ Every part keeps its own model numbers. Repath is given exactly them, as the spi
 | Regulator | five parts, `U1~ref`, `~amp`, `~rb`, `~q`, `~iq` (`_regulator`) | see below |
 | Piezo | `capacitor`, as a capacitor | |
 | Servo | `supply_current` `~draw` (its state's amps) from plus to gnd, and a 10 kΩ `resistor` `~signal` to gnd | its current is `~draw`'s |
+| HC-SR04 | a 15 mA `supply_current` `~iq`, a 10 kΩ `resistor` `~trig`, and an `op_amp` `~amp` following a `voltage_source` `~level` (5 V while its echo is HIGH, else 0), powered from vcc | its echo state is `Part.state()`, in the circuit's signature, so a change starts a new run |
 | TMP36 | `voltage_source` `~line` at its output volts, an `op_amp` `~amp` following it, powered from vs, and a 50 µA `supply_current` `~iq` | into vs: `~iq` + `~amp:vp` (the amplifier's supply current); out of out: minus `~amp` |
 
 **A regulator** is made of Repath's own parts, on three nets of its own (`U1~ref`, `U1~drive`, `U1~base`): a

@@ -245,6 +245,17 @@ def netlist(circuit, capacitors_held, pins_switch):
             # The amplifier's output current is drawn from its supply (Repath's ``:vp``), as the regulator's is.
             carriers[p.name] = ("sum", ((1.0, _inner(p, "iq")), (1.0, amp + ":vp")))
             carriers[p.name + ":out"] = ("sum", ((-1.0, amp),))     # an element's current is into it: out is minus
+        elif isinstance(p, P.Ultrasonic):              # its draw, its trig input, and its echo driven from vcc
+            vcc, trig, echo, gnd = (_net(n) for n in p.nodes)
+            level, amp = _inner(p, "level"), _inner(p, "amp")
+            out += [{"type": "supply_current", "name": _inner(p, "iq"), "plus": vcc, "minus": gnd,
+                     "current": P.ULTRASONIC["supply_amps"]},
+                    _resistor(_inner(p, "trig"), trig, gnd, P.ULTRASONIC["trig_ohms"]),
+                    _source(level, level, gnd, _dc(5.0 if p.echoing else 0.0)),
+                    {"type": "op_amp", "name": amp, "output": echo, "input_plus": level, "input_minus": echo,
+                     "gain": 1e5, "v_os": 0.0, "i_bias": 0.0, "r_out": 10.0, "supply_plus": vcc, "supply_minus": gnd,
+                     "headroom_high": 0.0, "headroom_low": 0.0}]
+            carriers[p.name] = ("sum", ((1.0, _inner(p, "iq")), (1.0, amp + ":vp")))
         elif isinstance(p, P.Regulator):
             out += _regulator(p)
             q, rb, iq = _inner(p, "q"), _inner(p, "rb"), _inner(p, "iq")

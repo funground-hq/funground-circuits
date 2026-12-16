@@ -58,6 +58,10 @@ class Part:
     def params(self) -> dict:
         return {}
 
+    def state(self):
+        """What the part is doing now that is not in its document (an echo HIGH): a change starts a new run."""
+        return None
+
     def record(self):
         """Every value of this part, where each came from, how true its model is and what is not known (CIR-6)."""
         from .records import record
@@ -722,5 +726,64 @@ class TMP36(_RepathOnly):
                 "watts": vsup * i}
 
 
+SOUND_METRES_PER_SECOND = 343.0  # in air at 20 °C
+ULTRASONIC = {"supply_amps": 0.015, "trigger_seconds": 10e-6, "no_echo_seconds": 0.038, "range_cm": (2.0, 400.0),
+              "trig_ohms": 10000.0, "min_supply": 4.5}
+
+
+@dataclass
+class Ultrasonic(_RepathOnly):
+    """An HC-SR04 ultrasonic distance sensor. A HIGH pulse of at least 10 µs on ``trig`` makes it send a burst of
+    sound; ``echo`` then goes HIGH for as long as the sound takes to reach the nearest thing and come back.
+    ``distance_cm`` is where that thing is; None means nothing in range (the echo then lasts 38 ms)."""
+    distance_cm: float | None = 100.0
+    kind = "hcsr04"
+    terminals = ("vcc", "trig", "echo", "gnd")
+    fidelity = "simplified"
+    assumptions = ("Sound at 343 m/s (air at 20 °C), so the echo lasts 58 µs for every centimetre; 38 ms when "
+                   "nothing is in its range of 2 to 400 cm. It draws 15 mA, its trig input is 10 kilohms to gnd "
+                   "(assumed), and its echo is driven to its own supply when HIGH. It needs 4.5 V or more and a trig "
+                   "pulse of 10 µs or more. The sound's spread, angle and what it bounces off are not modelled.")
+    rating: Rating = field(default_factory=Rating)
+    units = {"distance_cm": ("cm", "distance to the nearest thing")}
+    sources = {"distance_cm": ("typical", "funground's default: a metre away")}
+    model_values = (("sound_speed", 343, "m/s", SOUND_METRES_PER_SECOND), ("air_celsius", 20, "°C", 20.0),
+                    ("per_cm", 58, "µs", 2 * 0.01 / SOUND_METRES_PER_SECOND),
+                    ("no_echo", 38, "ms", ULTRASONIC["no_echo_seconds"]), ("min_cm", 2, "cm", 2.0),
+                    ("max_cm", 400, "cm", 400.0), ("supply_amps", 15, "mA", ULTRASONIC["supply_amps"]),
+                    ("trig_ohms", 10, "kΩ", ULTRASONIC["trig_ohms"]),
+                    ("min_supply", 4.5, "V", ULTRASONIC["min_supply"]),
+                    ("trigger", 10, "µs", ULTRASONIC["trigger_seconds"]))
+    unknowns = ("Soft or angled things that send little sound back are not modelled: every echo comes back.",
+                "The speed of sound changes with the air's temperature; the model keeps it fixed.")
+
+    def __post_init__(self):
+        self.echoing = False                           # True while its echo is HIGH (the board's pulse_in sets it)
+
+    def params(self):
+        return {"distance_cm": self.distance_cm}
+
+    def state(self):
+        return self.echoing
+
+    def echo_seconds(self):
+        """How long the echo stays HIGH: there and back at the speed of sound, or 38 ms with nothing in range."""
+        low, high = ULTRASONIC["range_cm"]
+        if self.distance_cm is None or not low <= self.distance_cm <= high:
+            return ULTRASONIC["no_echo_seconds"]
+        return 2 * self.distance_cm / 100.0 / SOUND_METRES_PER_SECOND
+
+    def dc_paths(self):
+        vcc, trig, echo, gnd = self.nodes
+        return [(vcc, gnd), (trig, gnd), (echo, gnd)]
+
+    def report(self, sol):
+        """``volts``: vcc to gnd; ``amps``: drawn into vcc; ``echo_volts``: echo to gnd."""
+        vcc, trig, echo, gnd = self.nodes
+        v = _voltage(sol, vcc, gnd)
+        i = self._measured(sol)
+        return {"volts": v, "amps": i, "echo_volts": _voltage(sol, echo, gnd), "watts": v * i}
+
+
 KINDS = {cls.kind: cls for cls in (Resistor, Switch, Potentiometer, LightSensor, VoltageSource, Diode, LED,
-                                   Capacitor, NPN, NMOS, Regulator, Piezo, Servo, TMP36)}
+                                   Capacitor, NPN, NMOS, Regulator, Piezo, Servo, TMP36, Ultrasonic)}

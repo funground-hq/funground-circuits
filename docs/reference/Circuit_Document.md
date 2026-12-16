@@ -65,6 +65,7 @@ A knob on A0 of a Nano, as saved:
 | `piezo` | `a`, `b` | `farads`, `start_volts` |
 | `servo` | `plus`, `gnd`, `signal` | `load` (`idle`, `moving` or `stalled`) |
 | `tmp36` | `vs`, `out`, `gnd` | `celsius` |
+| `hcsr04` | `vcc`, `trig`, `echo`, `gnd` | `distance_cm` (null: nothing in range) |
 
 ## Rules
 

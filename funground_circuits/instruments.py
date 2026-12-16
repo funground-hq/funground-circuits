@@ -62,6 +62,8 @@ def flow(part, solution):
         ends = (part.nodes[0], part.nodes[1])          # plus to gnd: what it draws from its supply
     elif isinstance(part, P.TMP36):
         ends = (part.nodes[0], part.nodes[2])          # vs to gnd
+    elif isinstance(part, P.Ultrasonic):
+        ends = (part.nodes[0], part.nodes[3])          # vcc to gnd
     elif isinstance(part, P.Regulator):
         ends = (part.nodes[0], part.nodes[2])          # in to out: the current it passes (its own draw goes to gnd)
     else:

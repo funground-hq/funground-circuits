@@ -184,6 +184,7 @@ class Nano:
         self.circuit = circuit or Circuit(self.TYPE)
         self.step = step
         self._last_read = {}
+        self._rose, self._pulses = {}, {}              # HIGH pulses written on each net: when it rose, how long it was
         c = self.circuit
         c.add(Supply("5V supply", volts=5.0, ohms=0.05,
                      rating=P.Rating(max_current=0.5, source="the USB supply's 500 mA fuse")), "5V", "GND")
@@ -259,6 +260,11 @@ class Nano:
     def write(self, name, level):
         """Drive a pin HIGH (1) or LOW (0). The pin becomes an output, and the circuit is solved again."""
         p = self.pin(name)
+        was_high = p.mode == "output" and p.duty is None and p.level
+        if level and not was_high:                     # remember each HIGH pulse, in the circuit's time (pulse_in)
+            self._rose[p.nodes[0]] = self.circuit.time
+        elif not level and was_high and p.nodes[0] in self._rose:
+            self._pulses[p.nodes[0]] = self.circuit.time - self._rose.pop(p.nodes[0])
         p.mode, p.level, p.duty = "output", 1 if level else 0, None    # as on an Arduino, a write stops PWM
         self._solve()
 
@@ -299,6 +305,38 @@ class Nano:
         p = self.pin(name)
         p.mode, p.level, p.duty, p.hertz = "output", 0, (low + (high - low) * degrees / 180.0) * 50.0, 50.0
         self._solve()
+
+    def pulse_in(self, name, level=1, timeout=1.0):
+        """How long, in microseconds, the pin stays HIGH, as Arduino's ``pulseIn(pin, HIGH)``: for an HC-SR04's echo.
+
+        The sensor whose echo is on this pin answers a trig pulse of 10 µs or more written since the last pulse_in
+        (``write(trig, 1)``, ``advance(10e-6)``, ``write(trig, 0)``), if its supply is 4.5 V or more. Its echo is
+        then solved HIGH, and must read HIGH here. The circuit's time moves on by the echo, or by ``timeout`` when
+        nothing answers, and 0 is returned then, as on an Arduino.
+        """
+        if level != 1:
+            raise ValueError("pulse_in times HIGH pulses here (an HC-SR04's echo): use level=1")
+        net = self.pin(name).nodes[0]
+        for s in (p for p in self.circuit.parts if isinstance(p, P.Ultrasonic) and p.nodes[2] == net):
+            width = self._pulses.pop(s.nodes[1], 0.0)
+            powered = P._voltage(self.result.solution, s.nodes[0], s.nodes[3]) >= P.ULTRASONIC["min_supply"] \
+                if self.result.ok else False
+            if width < P.ULTRASONIC["trigger_seconds"] - 1e-12 or not powered:
+                continue
+            s.echoing = True
+            try:
+                self._solve()
+                high = self.digital_read(net) == 1
+            finally:
+                s.echoing = False
+            seconds = s.echo_seconds()
+            if high and seconds <= timeout:
+                self.advance(seconds)
+                self._solve()
+                return round(seconds * 1e6)
+        self.advance(timeout)
+        self._solve()
+        return 0
 
     def digital_read(self, name):
         """1 or 0 from the pin's voltage, with the chip's thresholds. In between, the last reading stays."""

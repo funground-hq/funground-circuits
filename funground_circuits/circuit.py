@@ -112,6 +112,10 @@ class Circuit:
         """A TMP36 temperature sensor: ``out`` is 0.5 V plus 10 mV per degree Celsius."""
         return self.add(P.TMP36(name or self._auto("TEMP"), celsius=celsius), vs, out, gnd)
 
+    def ultrasonic(self, vcc, trig, echo, gnd, distance_cm=100.0, name=None):
+        """An HC-SR04 ultrasonic distance sensor; time its echo with ``board.pulse_in(echo)``."""
+        return self.add(P.Ultrasonic(name or self._auto("US"), distance_cm=distance_cm), vcc, trig, echo, gnd)
+
     def records(self, board=False):
         """Every part's record (``Part.record``); the board's own parts too with ``board=True``."""
         return [p.record() for p in self.parts if board or not getattr(p, "board_part", False)]
@@ -430,7 +434,8 @@ class Circuit:
 
     def _signature(self):
         """Everything a learner or a sketch can change: when it differs from the last run's, a step starts afresh."""
-        return (self.revision, tuple((p.name, p.nodes, repr(sorted(p.params().items()))) for p in self.parts))
+        return (self.revision, tuple((p.name, p.nodes, repr(sorted(p.params().items())), p.state())
+                                     for p in self.parts))
 
     def _start_or_continue(self, caps):
         """The stepping state, kept between runs while nothing changes; started afresh when anything has changed."""
@@ -652,6 +657,13 @@ class Result:
         elif isinstance(p, P.TMP36):
             text = ("%s is at %g °C, so its output is %s (0.5 V and 10 mV a degree); it draws %s from its %s supply."
                     % (name, p.celsius, _si(r["volts"], "V"), _si(r["amps"], "A"), _si(r["supply_volts"], "V")))
+        elif isinstance(p, P.Ultrasonic):
+            seen = ("sees something %g cm away" % p.distance_cm if p.distance_cm is not None and
+                    P.ULTRASONIC["range_cm"][0] <= p.distance_cm <= P.ULTRASONIC["range_cm"][1] else
+                    "sees nothing in its range of 2 to 400 cm")
+            text = ("%s %s, so after a trig pulse its echo stays HIGH for %s (58 µs a centimetre: there and back at "
+                    "343 m/s). It draws %s from its %s supply." % (name, seen, _si(p.echo_seconds(), "s"),
+                                                                   _si(r["amps"], "A"), _si(r["volts"], "V")))
         elif isinstance(p, P.Regulator):
             text = ("%s takes %s at %s and gives %s at %s; the difference, %s, becomes heat in it."
                     % (name, _si(r["in_amps"], "A"), _si(r["in_volts"], "V"), _si(r["amps"], "A"),

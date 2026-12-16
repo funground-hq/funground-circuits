@@ -403,6 +403,10 @@ class Bench:
             f.circle(cx + 6, cy - 2, 8)
             turn = math.radians(180 - (90 if angle is None else angle))
             f.line(cx + 6, cy - 2, cx + 6 + 16 * math.cos(turn), cy - 2 - 16 * math.sin(turn))
+        elif isinstance(p, P.Ultrasonic):              # its board, with the two round transducers on the front
+            f.rect(cx - 24, cy - 12, 48, 24, 3)
+            f.circle(cx - 11, cy, 16)
+            f.circle(cx + 11, cy, 16)
         elif isinstance(p, P.TMP36):                   # the TO-92 package: a flat front, three legs
             f.arc(cx, cy - 2, 24, 24, 180, 360)
             f.line(cx - 12, cy - 2, cx + 12, cy - 2)
@@ -610,7 +614,8 @@ def _kind_label(p, board="Nano"):
     if isinstance(p, P.Switch) and p.momentary:
         return "push button"
     return {"led": "LED", "light_sensor": "light sensor (LDR)", "npn": "NPN transistor",
-            "nmos": "N-channel MOSFET", "piezo": "piezo buzzer", "tmp36": "temperature sensor"}.get(p.kind, p.kind.replace("_", " "))
+            "nmos": "N-channel MOSFET", "piezo": "piezo buzzer", "tmp36": "temperature sensor",
+            "hcsr04": "distance sensor"}.get(p.kind, p.kind.replace("_", " "))
 
 
 def _value_label(p):
@@ -626,6 +631,8 @@ def _value_label(p):
         return "SG90 · %s" % p.load
     if isinstance(p, P.TMP36):
         return "TMP36 · %g °C" % p.celsius
+    if isinstance(p, P.Ultrasonic):
+        return "HC-SR04 · %s" % ("nothing" if p.distance_cm is None else "%g cm" % p.distance_cm)
     if isinstance(p, P.Capacitor):
         return _si(p.farads, "F")
     if isinstance(p, P.VoltageSource):

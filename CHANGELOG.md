@@ -28,6 +28,10 @@
   10 mV a degree, from an amplifier powered by its own supply). Each has a record; the explanations name the note, the
   angle and the temperature; a stalled servo on USB and a TMP36 below 2.7 V are reported. Lesson 18 and
   `examples/19_project_parts.py`: a thermometer with a dial and an alarm.
+- **An HC-SR04 distance sensor** (FC-S-036, CIR-5; PULSE: 3 projects): `c.ultrasonic(vcc, trig, echo, gnd)` and
+  `board.pulse_in(echo)`, which times the echo in µs as Arduino's `pulseIn` and moves the circuit's time on with it.
+  It answers only a trig pulse of 10 µs or more and only on 4.5 V or more, so a sketch that forgets
+  `delayMicroseconds(10)` gets 0, as on a real one. `examples/20_distance.py`; lesson 18 measures with it.
 
 ## 0.1.0 (not yet on PyPI)
 

@@ -1,0 +1,95 @@
+// Runs the package's tests inside Pyodide (Play's Python) under Node.
+//   node run_tests.mjs [extra_test_file.py ...]     (extra files are for checking the runner itself)
+// pytest is not in Pyodide's base, so a small stand-in covers what test_circuits.py and test_board.py use:
+// approx (numbers), raises, mark.skipif, mark.parametrize. Fixtures are NOT supported: such a test is reported
+// as a failure rather than silently skipped. Needs no network: the package is pure Python.
+import { loadPyodide } from "pyodide";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const repo = path.resolve(here, "../..");
+const py = await loadPyodide({ indexURL: path.join(here, "node_modules", "pyodide") });
+
+// Pyodide has its own file system: copy the sources in (plain files, no __pycache__).
+function copy(dir, into, only) {
+  py.FS.mkdirTree(into);
+  for (const name of fs.readdirSync(dir)) {
+    const full = path.join(dir, name);
+    if (fs.statSync(full).isDirectory()) { if (name !== "__pycache__") copy(full, `${into}/${name}`); }
+    else if (name.endsWith(".py") && (!only || only.includes(name))) py.FS.writeFile(`${into}/${name}`, fs.readFileSync(full));
+  }
+}
+copy(path.join(repo, "funground_circuits"), "/work/funground_circuits");
+// Only these two files: the others need ngspice, funground or a checkout, which Pyodide does not have.
+const suites = ["test_circuits.py", "test_board.py"];
+copy(path.join(repo, "tests"), "/work/tests", suites);
+for (const extra of process.argv.slice(2)) {
+  py.FS.writeFile(`/work/tests/${path.basename(extra)}`, fs.readFileSync(extra));
+  suites.push(path.basename(extra));
+}
+py.globals.set("suites", suites.map((s) => s.replace(/\.py$/, "")));
+
+const code = `
+import sys, types, traceback, itertools, builtins, inspect
+sys.path[:0] = ["/work", "/work/tests"]
+
+class approx:
+    "pytest.approx for numbers: equal within rel (default 1e-6) or abs (default 1e-12), whichever is looser."
+    def __init__(self, v, rel=None, abs=None):
+        self.v, self.rel, self.abs = v, rel, abs
+    def __eq__(self, o):
+        rel = 1e-6 if self.rel is None and self.abs is None else (self.rel or 0)
+        tol = max(rel * builtins.abs(self.v), 1e-12 if self.abs is None else self.abs)
+        return builtins.abs(o - self.v) <= tol
+    __hash__ = None
+
+class raises:
+    "pytest.raises as a context manager (match= checked with re.search)."
+    def __init__(self, exc, match=None): self.exc, self.match = exc, match
+    def __enter__(self): return self
+    def __exit__(self, t, v, tb):
+        if t is None: raise AssertionError(f"DID NOT RAISE {self.exc}")
+        if not issubclass(t, self.exc): return False
+        if self.match:
+            import re
+            assert re.search(self.match, str(v)), f"{str(v)!r} does not match {self.match!r}"
+        return True
+
+def skipif(cond, reason=""):
+    return lambda f: (setattr(f, "_skip", reason or "skipif") if cond else None) or f
+
+def parametrize(names, values):
+    names = [n.strip() for n in names.split(",")] if isinstance(names, str) else list(names)
+    def deco(f):
+        f._params = [dict(zip(names, v if len(names) > 1 else (v,))) for v in values]
+        return f
+    return deco
+
+pytest = types.ModuleType("pytest")
+pytest.approx, pytest.raises = approx, raises
+pytest.mark = types.SimpleNamespace(skipif=skipif, parametrize=parametrize)
+sys.modules["pytest"] = pytest
+
+passed, skipped, failed = 0, 0, []
+for modname in suites:
+    mod = __import__(modname)
+    for name, fn in [(k, v) for k, v in vars(mod).items() if k.startswith("test_") and callable(v)]:
+        cases = getattr(fn, "_params", [{}])
+        for i, kw in enumerate(cases):
+            label = f"{modname}::{name}" + (f"[{i}]" if "_params" in vars(fn) else "")
+            if hasattr(fn, "_skip"): skipped += 1; continue
+            try:
+                missing = [p for p in inspect.signature(fn).parameters if p not in kw]
+                if missing: raise TypeError(f"fixtures not supported by the stand-in: {missing}")
+                fn(**kw); passed += 1
+            except BaseException as e:
+                tb = traceback.extract_tb(e.__traceback__)[-1]
+                failed.append(f"FAIL {label}: {type(e).__name__}: {e} ({tb.filename.split('/')[-1]}:{tb.lineno})")
+[print(line) for line in failed]
+print(f"{passed} passed, {len(failed)} failed, {skipped} skipped")
+passed + len(failed) > 0 and not failed
+`;
+const ok = await py.runPythonAsync(code);
+process.exit(ok ? 0 : 1);

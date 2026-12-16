@@ -78,10 +78,11 @@ What `solve()` and `run()` return.
 | `r.volts(a, b="GND")` | a voltmeter between two nets (an ideal one: it takes no current) |
 | `r.amps(name)` | an ammeter in series with a part (an ideal one: no resistance) |
 | `r.part(name)` | a dict: `volts` across, `amps` through, `watts` used; and `wiper_volts` for a knob, `ohms` for a light sensor |
-| `r.explain(name)` | one or two sentences about a part, made from the solved numbers |
+| `r.flow(name)` | which way the current through a part flows: a `Flow` with `.amps` (never negative), `.source` and `.to` (net names; `"the board"` for a pin's other side; both None when under 1 nA flows), and `str(flow)`, a sentence |
+| `r.explain(name)` | one or two sentences about a part, made from the solved numbers; it ends by saying so when no rating is known for the part |
 | `r.problems` | a list of `Problem`; each has `.kind`, `.part` (a part or net name, or None) and `str(problem)`, the message |
 | `r.assumptions()` | one line per kind of part: every simplification behind the numbers |
-| `r.table()` | every part's volts, amps and watts, and the problems, as text to `print` |
+| `r.table()` | every part's volts, amps and watts, and the problems, as text to `print`; a last `?` line names your parts that have no known rating |
 | `r.solution` *(developer)* | the raw solution: `.voltages`, `.time`, `.step`, `.iterations` |
 
 Problem kinds: `no_ground`, `short`, `open`, `floating`, `reversed`, `over_rating`, `singular`, `no_convergence`
@@ -110,8 +111,9 @@ Every read solves the circuit again first, so a knob turned or a switch clicked 
 
 ## Bench
 
-`circuits.Bench(nano_or_circuit, scope=(), scope_seconds=5.0, x=0, y=0, columns=3, title=None)`: draws the circuit
-with funground (needs funground installed).
+`circuits.Bench(nano_or_circuit, scope=(), scope_seconds=5.0, x=0, y=0, columns=3, title=None, voltmeter=None)`: draws
+the circuit with funground (needs funground installed). `voltmeter=("a", "GND")` adds a voltmeter card, + lead on `a`
+and − lead on GND.
 
 | | |
 |---|---|
@@ -120,8 +122,14 @@ with funground (needs funground installed).
 | `bench.paused` | True stops the circuit's time (Space toggles it) |
 | `bench.frame_seconds` | None for real time; a number to move time on by exactly that each frame |
 | `bench.scope` | the `Scope`, or None |
+| `bench.voltmeter` | the `Voltmeter`, or None |
+| `bench.arrows` | True draws an arrow under each part the way its current flows (A toggles it) |
+| `bench.cursor`, `bench.marker` | the circuit times the mouse points at on the scope, and that was last clicked there; None when there is none |
 
-Mouse: click a switch; hold a button; drag the slider at the bottom of a knob's or a light sensor's card.
+Mouse: click a switch; hold a button; drag the slider at the bottom of a knob's or a light sensor's card; click the
+left or right half of the voltmeter's card to move its + or − lead to the next net; point at the scope to read it at
+that moment, and click there to leave a marker (Δt and ΔV are measured from it). Keys: Space pauses, A shows or hides
+the current arrows.
 
 ## Scope
 
@@ -131,7 +139,19 @@ Mouse: click a switch; hold a button; drag the slider at the bottom of a knob's 
 |---|---|
 | `scope.sample(result)` | take one reading of every net |
 | `scope.trace(net)` | `[(time, volts), ...]` within the last `seconds` |
+| `scope.at(net, t)` | the reading taken at or just before circuit time `t`, as `(time, volts)`, or None; never a blend of two readings |
+| `scope.last_time` | the circuit time of the newest reading, or None |
 | `scope.clear()` | forget everything |
+
+## Instruments
+
+`from funground_circuits.instruments import Voltmeter, flow`: the instruments without a bench (the bench uses these).
+
+| | |
+|---|---|
+| `Voltmeter(plus, minus="GND")` | `.read(result)`: plus minus minus in volts, or None when a lead is on a floating net; `.floating(result)`: those leads; `.move(lead, nets)`: the `"plus"` or `"minus"` lead to the next of `nets` |
+| `flow(part, solution)` | what `r.flow(name)` gives, for a part and a raw solution |
+| `rating_known(part)`, `unknown_rating_note(part)` | whether any limit of a part is known; the sentence said when none is |
 
 ## Talking line_link: running funground's board lessons on a simulated board
 

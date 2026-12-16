@@ -58,6 +58,7 @@ Take them in order. Each one adds one idea.
 | 8 | [Board lessons without a board](08_board_lessons_without_a_board.md) | funground's board lessons on a simulated Nano | 20 |
 | 9 | [How true is it?](09_how_true_is_it.md) | What the models leave out, and why that is fine | 15 |
 | 10 | [Dimming with PWM](10_dimming_with_pwm.md) | Switching fast to dim an LED; averages and peaks | 20 |
+| 11 | [Measuring](11_measuring.md) | Current arrows, a voltmeter, the scope's cursor; measuring τ | 20 |
 
 ## Words you will meet
 
@@ -95,6 +96,9 @@ Each word is explained again in the lesson where it first comes up.
 | **capacitor** (farads, F; microfarads, µF) | A part that stores electricity and lets it out, so voltages change over time, not at once. |
 | **time constant** (τ, "tau") | R × C: the time a capacitor takes to charge about 63 % of the way. |
 | **scope** | Short for oscilloscope: a graph of voltage against time. |
+| **cursor** | A line on the scope that reads every trace at one moment. |
+| **voltmeter** | A meter that reads the voltage between its two leads, + and −. |
+| **conventional current** | Current drawn from plus to minus, as the bench's arrows show it. Electrons go the other way. |
 | **line_link** | The plain-text language that funground's board lessons use to talk to a board. |
 | **model** | The simplified description of a part that the solver uses. |
 

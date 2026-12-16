@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from . import engines
 from . import parts as P
+from .instruments import flow, rating_known, unknown_rating_note
 from .solver import GROUND_NAMES, AveragedSolution, SolveError, solve
 
 SCHEMA = "funground-circuits/1"
@@ -455,6 +456,10 @@ class Result:
         """An ammeter in series with one part (an ideal one: no resistance of its own)."""
         return self.part(name)["amps"]
 
+    def flow(self, name):
+        """Which way the current through one part flows, from which net to which, and how much (instruments.Flow)."""
+        return flow(self.circuit[name], self.solution)
+
     def _diagnose(self):
         found = []
         ends = {}
@@ -524,7 +529,8 @@ class Result:
         else:
             text = "%s: %s across, %s through." % (name, _si(r["volts"], "V"), _si(r["amps"], "A"))
         notes = [str(q) for q in self.problems if q.part == name]
-        return " ".join([text] + notes)
+        unknown = unknown_rating_note(p) if not getattr(p, "board_part", False) else ""
+        return " ".join([text] + notes + ([unknown] if unknown else []))
 
     def table(self):
         """Every part's volts, amps and watts as a text table, for printing when there is no bench to look at."""
@@ -540,6 +546,10 @@ class Result:
         lines = ["  ".join(cell.ljust(w) for cell, w in zip(row, widths)).rstrip() for row in rows]
         lines.insert(1, "  ".join("-" * w for w in widths))
         lines += ["! " + str(q) for q in self.problems]
+        unrated = [p.name for p in self.circuit.parts if not getattr(p, "board_part", False) and not rating_known(p)]
+        if unrated:
+            lines.append("? No rating is known for %s, so nothing warns if %s pushed too far."
+                         % (", ".join(unrated), "it is" if len(unrated) == 1 else "they are"))
         return "\n".join(lines)
 
     def assumptions(self):

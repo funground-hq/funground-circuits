@@ -1,0 +1,107 @@
+# Instruments
+
+*FC-S-016. Code: `funground_circuits/instruments.py`, `scope.py` (`at`, `last_time`), `bench.py` (arrows, the
+voltmeter card, the scope's cursor and marker). Tests: `tests/test_instruments.py`. Learner page:
+[lesson 11](../learn/11_measuring.md).*
+
+## Problem
+
+The bench showed every part's volts, amps and watts, but four things a hobbyist reaches for were missing:
+
+1. **Which way a current flows.** A signed number such as −262 µA tells a learner nothing unless they know which end
+   the part counts from.
+2. **A voltage between any two nets.** The cards show the voltage *across* each part and each net from ground. To read
+   it across two parts in series, a learner had to subtract in their head.
+3. **A reading at one moment on the scope.** The scope drew a curve, but the only number was the newest one, so a
+   time constant could not be measured from the picture.
+4. **Silence about unknown limits.** A part with no rating, such as a capacitor here, was never warned about. Saying
+   nothing let a learner believe it was safe.
+
+## Design
+
+All four only **read** a solved `Result`. Nothing here solves, and nothing changes an answer.
+
+### Which way: `Flow` and `flow(part, solution)`
+
+Each part already reports a signed current, and each kind of part means something different by the sign:
+
+| Part | Positive amps means |
+|---|---|
+| two-ended parts (resistor, switch, LED, diode, capacitor, light sensor) | from its first net to its second |
+| potentiometer | from its first end into the wiper |
+| battery (`VoltageSource`) | out of its plus end into the circuit |
+| pin | out of the pin into the circuit |
+
+`flow()` turns each into one form: `Flow(part, amps ≥ 0, source, to)`, with net names and `"the board"` for a pin's
+other side. Under `STILL_AMPS` (1 nA) there is no direction: an open switch leaks picoamps (its 1e-12 S leak), and an
+arrow for that would be noise. For a switching pin the average current is used, as every other meter does.
+
+The bench draws an amber arrow under each symbol. A part's first net is on the symbol's left (a battery's plus, the
+board's side of a pin), so the arrow points right when the current goes from the first net to the second. A battery's
+arrow therefore points left, minus to plus, as the current runs inside one. The arrow shows **conventional current**,
+plus to minus; the learner page says that electrons go the other way.
+
+### A voltmeter between two nets: `Voltmeter`
+
+`Voltmeter(plus, minus)` reads `result.volts(plus, minus)`, an ideal meter that takes no current. When either lead is
+on a **floating** net (a `floating` problem), it reads **None**, and the card says so. A floating net's number comes
+only from the tiny leaks the solver adds, and showing it would invent a reading.
+
+On the bench it is the last card. Clicking the card's left half moves the + lead to the next net, and the right half
+moves the − lead. The nets are GND first, then every net a card's part touches. Clicking is used instead of a menu
+because the bench has no menus, and five or six nets go round quickly.
+
+### A reading at one moment: `Scope.at(net, t)`, the cursor and the marker
+
+`at` returns the **last sample at or before `t`**, never a blend of two. A blend is a number the solver never
+computed. This is the honest-model draft's rule (lekhagar `circuits-core-drafts`): show computed values, and use
+interpolation only to draw. The line between two samples stays a guide for the eye.
+
+The cursor is the circuit time under the mouse:
+`last_time − seconds × (1 − (mouse_x − left) / width)`, the inverse of how the traces are drawn. A click on the scope
+leaves a marker there, and a second click takes it away. The readings then add Δt and ΔV from the marker. A marker that
+scrolls off the left edge is dropped. Both are circuit times, not pixels, so they scroll with the traces.
+
+### Unknown limits said aloud
+
+`rating_known(part)` is true when any of `max_current`, `absolute_current` or `max_power` is set. Otherwise
+`Result.explain()` ends with *"No rating is known for C1, so nothing here will warn you if it is pushed too far;
+check its datasheet."*, and `Result.table()` ends with a `?` line that names every such part. The board's own parts
+are left out: they are the simulation's, not the learner's, and the pins are rated anyway.
+
+## Rejected
+
+- **Arrows drawn along wires.** The bench draws cards, not a schematic, so there are no wires to draw along. When the
+  breadboard view (FC-S-004) or a 3D scene (DD-007, anchors) exists, the same `Flow` can drive arrows there.
+- **Animated dots for current.** They look lively, but their speed would suggest a scale with no meaning, and they
+  cost a draw call per dot every frame.
+- **Interpolating the scope at the cursor.** Rejected for the reason above: it would be a number nobody computed.
+- **Ratings made up for the capacitor and the battery** (for example 16 V and 1 A). They are not part of the models'
+  sources, and saying "unknown" is more honest than a typical number dressed up as this part's.
+
+## Invariants
+
+- Instruments never change a part or a solution. `Voltmeter.move` changes only the meter.
+- `Flow.amps` is never negative. `source` and `to` are both None or both set.
+- `Scope.at` returns a stored sample or None.
+- Only `bench.py` imports funground (the import rule, Architecture § 2).
+
+## Limits
+
+- Arrows are drawn on the cards, not on a circuit diagram.
+- A potentiometer's arrow is for its upper half (first end to wiper) only. The lower half's current differs by
+  whatever the wiper carries away.
+- The voltmeter's net list follows the bench's cards, so it holds no net that only a hidden part (the board's supply,
+  the L resistor) touches.
+- One voltmeter per bench.
+
+## The picture
+
+`docs/images/measuring.png` (lesson 11) was made from the example itself, with the cursor and the marker set by hand:
+
+```
+FUNGROUND_HEADLESS=1 python tools/screenshot.py examples/06_capacitor_scope.py docs/images/measuring.png 53 \
+  "bench.frame_seconds = 0.05
+bench.marker = 0.05
+bench._scope_mouse = lambda *_: setattr(bench, 'cursor', 1.051)"
+```

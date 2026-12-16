@@ -7,7 +7,8 @@ How it works, in four lines:
    source's voltage). This is called *stamping*.
 3. Diodes and LEDs are curved, so the system is solved again and again, each time with the curve replaced by its
    tangent at the last answer (Newton's method), until the answer stops moving.
-4. Over time, a capacitor becomes a resistor plus a current source that remembers its last voltage (backward Euler).
+4. Over time, a capacitor becomes a resistor plus a current source that remembers its last voltage and current
+   (trapezoidal steps; backward Euler for the first step after a change; docs/developer/Time_Steps.md).
 
 The circuit is small (tens of nets), so a dense matrix and Gaussian elimination with partial pivoting are enough.
 """
@@ -29,13 +30,14 @@ class SolveError(Exception):
 class System:
     """The equations ``A x = b`` being built for one Newton iteration."""
 
-    def __init__(self, nodes, branch_index, step, source_scale=1.0, last_junction=None):
+    def __init__(self, nodes, branch_index, step, source_scale=1.0, last_junction=None, method="be"):
         self.index = nodes                    # net name -> row; ground is absent
         self.size = len(nodes) + len(branch_index)
         self.branch_index = branch_index
         self.A = [[0.0] * self.size for _ in range(self.size)]
         self.b = [0.0] * self.size
         self.step = step                      # None for a steady state, else seconds
+        self.method = method                  # how capacitors step: "be" (backward Euler) or "trap" (trapezoidal)
         self.source_scale = source_scale
         self.last_junction = last_junction if last_junction is not None else {}
         self.limited = False                  # True when a junction voltage was held back: not settled yet
@@ -137,10 +139,10 @@ def gauss_solve(A, b):
 class Solution:
     """The answer for one moment: every net's voltage and every source's current."""
 
-    def __init__(self, index, branch_index, x, time, step, iterations, before=None):
+    def __init__(self, index, branch_index, x, time, step, iterations, before=None, method="be"):
         self._index, self._branch, self.x = index, branch_index, x
-        self.time, self.step, self.iterations = time, step, iterations
-        self.before = before or {}            # capacitor voltages at the start of the step
+        self.time, self.step, self.iterations, self.method = time, step, iterations, method
+        self.before = before or {}            # each capacitor's (volts, amps) at the start of the step
 
     def v(self, net):
         if net in GROUND_NAMES:
@@ -158,12 +160,13 @@ class Solution:
         return {net: self.x[row] for net, row in self._index.items()}
 
 
-def solve(parts, step=None, x0=None, time=0.0, junctions=None, max_iterations=150, cache=None):
+def solve(parts, step=None, x0=None, time=0.0, junctions=None, max_iterations=150, cache=None, method="be"):
     """Solve the circuit made of ``parts`` once: a steady state (``step`` None) or one time step of ``step`` seconds.
 
     ``x0`` is where Newton starts (the last answer, for speed). ``junctions`` keeps each diode's last voltage between
     calls. ``cache`` (a dict the caller keeps while nothing in the circuit changes, as ``Circuit.run`` does between
     its steps) holds the fixed parts' share of the equations, so only diodes and capacitors are stamped each time.
+    ``method`` is how capacitors take the step: "be" (backward Euler) or "trap" (trapezoidal; see Time_Steps.md).
     Returns a Solution. If Newton does not settle, it tries again ramping the sources up from zero.
     """
     nets = []
@@ -179,16 +182,16 @@ def solve(parts, step=None, x0=None, time=0.0, junctions=None, max_iterations=15
     size = len(nets) + len(branch_index)
     nonlinear = any(p.nonlinear for p in parts)
     junctions = {} if junctions is None else junctions
-    before = {p.name: p.volts for p in parts if hasattr(p, "accept")}
+    before = {p.name: (p.volts, p.amps) for p in parts if hasattr(p, "accept")}
 
     changing = [p for p in parts if p.nonlinear or hasattr(p, "accept")]
     fixed = [p for p in parts if not (p.nonlinear or hasattr(p, "accept"))]
 
     def base(scale):
-        key = (scale, step)
+        key = scale                                    # fixed parts do not depend on the step or the method
         if cache is not None and cache.get("key") == key:
             return cache["A"], cache["b"]
-        s = System(index, branch_index, step, scale, junctions)
+        s = System(index, branch_index, step, scale, junctions, method)
         for p in fixed:
             p.stamp(s, None, time)
         for row in index.values():                    # a 1e-12 S leak from every net to GND, as SPICE does: a part
@@ -200,7 +203,7 @@ def solve(parts, step=None, x0=None, time=0.0, junctions=None, max_iterations=15
     def newton(x, scale, limit):
         A0, b0 = base(scale)
         for it in range(1, limit + 1):
-            s = System(index, branch_index, step, scale, junctions)
+            s = System(index, branch_index, step, scale, junctions, method)
             s.A, s.b = [row[:] for row in A0], b0[:]
             for p in changing:
                 p.stamp(s, x, time)
@@ -226,4 +229,4 @@ def solve(parts, step=None, x0=None, time=0.0, junctions=None, max_iterations=15
             x, iterations = newton(x, k / 10, max_iterations)
             total += iterations
         iterations = total
-    return Solution(index, branch_index, x, time, step, iterations, before)
+    return Solution(index, branch_index, x, time, step, iterations, before, method)

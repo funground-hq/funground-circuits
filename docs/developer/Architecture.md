@@ -23,7 +23,7 @@ flowchart TB
         N["board.py — Nano, Pin, LineLink<br/>pins as parts · line_link over a fake serial port"]
         C["circuit.py — Circuit, Result, Problem<br/>the document · run() and solve() · diagnostics · explain()"]
         P["parts.py — Resistor, LED, Capacitor, ...<br/>terminals, parameters, ratings, fidelity, stamp()"]
-        X["solver.py — MNA + Newton + backward Euler<br/>pure Python, no dependencies"]
+        X["solver.py — MNA + Newton + trapezoidal steps<br/>pure Python, no dependencies"]
         K["backends.py — native · ngspice<br/>operating_point() · transient()"]
         SC["scope.py — Scope"]
     end
@@ -117,14 +117,14 @@ Two safeguards from SPICE make this reliable:
 - **Source stepping:** if Newton does not settle in 150 tries, every source is ramped from 10 % to 100 % and each
   answer seeds the next.
 
-### 4.3 Time: capacitors and backward Euler
+### 4.3 Time: capacitors and their steps
 
-Over a step of h seconds, a capacitor's current is C × (V_now − V_before) / h. That is a conductance C/h in parallel
-with a current source C/h × V_before: one more stamp, and the system is solved as before. After each accepted step
-the capacitor remembers its new voltage.
-
-Backward Euler is first-order but never oscillates or blows up, whatever h is. With the default h = 1 ms, an RC of
-1 s is within 0.03 % of the exact curve at one time constant (measured; the test `test_r7_*` holds it to 1 %).
+Over a step of h seconds, a capacitor becomes a conductance plus a current source (a **companion model**): one more
+stamp, and the system is solved as before. Steps are **trapezoidal** (i = 2C/h × (V_now − V_before) − I_before,
+second-order accurate), with one tiny **backward Euler** step after anything changes so a jump does not ring. Each
+step's length comes from an error estimate: short while things move fast, a whole frame once they settle. The design
+note is [Time_Steps.md](Time_Steps.md) (S-451, FC-D-009). An RC of 10 µs and one of 1 s both stay within 0.05 % of
+the exact curve; `test_r7_*` holds R7 to 1 % against ngspice.
 
 ### 4.4 Who owns time (co-simulation)
 
@@ -137,33 +137,35 @@ sequenceDiagram
     Sketch->>Nano: write(9, 1)          — the pin becomes a 5 V source behind 25 Ω; solved now
     Sketch->>Bench: update()
     Bench->>Nano: advance(f.delta_time, at most 0.1 s)
-    Nano->>Circuit: run(dt, step = 1 ms)  — dt split into fixed steps
+    Nano->>Circuit: run(dt)  — steps sized from the circuit (one, once settled)
     Circuit-->>Nano: Result (voltages, currents, problems)
     Sketch->>Nano: analog_read("A0")    — solved again for this instant, then 0..1023
     Nano-->>Sketch: 512
 ```
 
-- **The circuit owns its clock** (`Circuit.time`). A frame moves it on by the frame's real duration, cut into fixed
-  1 ms steps, so accuracy never depends on the frame rate (tested: 60 frames a second against 13 differ by 1.6 mV).
+- **The circuit owns its clock** (`Circuit.time`). A frame moves it on by the frame's real duration, in steps the
+  circuit chooses (Time_Steps.md), so accuracy never depends on the frame rate (tested: 60 frames a second against 13).
   A long gap (a dragged window) is capped at 0.1 s a frame.
 - **Code acts between steps.** `write`, `mode` and a turned knob take effect immediately; any read solves the circuit
-  again for that instant (capacitors keep their charge: a 1 µs step holds them), so a read never returns a stale value.
+  again for that instant (capacitors keep their charge: a 1 ns step holds them), so a read never returns a stale value.
 - **line_link's clock** (`LineLink`) is the wall clock by default (`time.monotonic`), or any function passed as
   `clock=`: tests use a hand-moved clock for exact, repeatable runs.
 
-### 4.5 Speed (measured, spike FC-01)
+### 4.5 Speed (measured)
 
 | | Desktop CPython 3.13 | Play's Pyodide 314 (in Node 22) |
 |---|---|---|
 | LED on a pin (one nonlinear solve) | 0.047 ms (spike) · 0.052 ms (now) | 0.088 ms (spike) · 0.075–0.095 ms (now) |
-| One 60 fps frame, 23 nets, one capacitor, two LEDs (17 steps of 1 ms) | 2.6 ms (spike) · 3.2 ms (now) | 4.1 to 5.6 ms (spike) · 4.1 to 5.5 ms (now) |
+| One 60 fps frame, 23 nets, one capacitor, two LEDs, settled | 2.6 ms (spike, 17 steps of 1 ms) · 0.46 ms (S-451, 1 step) | 4.1 to 5.6 ms (spike) · 1.0 ms (S-451) |
+| The same frame with pin 9 written first | 2.0 ms (S-451) | 4.0 to 4.3 ms (S-451) |
 
 "Now" is after two robustness fixes made once 500 random circuits were thrown at it: a 1e-12 S leak from every net to
 GND (so a part joined to nothing still solves, and is reported as floating) and a per-row test for a zero pivot. They
 cost about 20 % on the desktop. Measured on a 4-core 2.1 GHz Xeon; Pyodide 314.0.8 in Node 22.
 
-The frame cost grows with steps × nets³. The planned fix is a step chosen from the circuit's own time constants
-(a circuit with nothing faster than 0.5 s does not need 1 ms steps), with trapezoidal steps for accuracy.
+The frame cost grows with steps × nets³. S-451 (a time step from the circuit) cut a settled frame to one step;
+a frame where a pin changes is now mostly the write's own solve (an LED turning on from cold takes Newton 5 to 13
+tries), the next thing to make cheaper.
 
 ## 5. Diagnostics and explanations
 

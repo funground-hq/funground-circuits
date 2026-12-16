@@ -10,6 +10,14 @@ from .solver import GROUND_NAMES, SolveError, solve
 
 SCHEMA = "funground-circuits/1"
 
+# Time steps (docs/developer/Time_Steps.md). After anything changes, a tiny backward Euler step, then trapezoidal
+# steps sized so each one's error estimate stays under REL_TOL of the voltage plus ABS_TOL.
+FIRST_STEP = 1e-7        # seconds: the first step after a change, far shorter than any hobby circuit's time constant
+MIN_STEP = 1e-9          # a step is never rejected below this
+MAX_STEP = 1.0           # seconds
+REL_TOL, ABS_TOL = 1e-3, 1e-4
+GROW, SHRINK = 4.0, 0.25 # the most a step may grow or shrink at once
+
 
 class Circuit:
     """A circuit document. Add parts with the helpers (``resistor``, ``led``, ...); then ``solve()`` or ``run()``."""
@@ -23,6 +31,7 @@ class Circuit:
         self.last = None
         self.board = None                 # a simulated board wired in (board.Nano), if any
         self.revision = 0                 # counts parts added and removed, so a board knows its answer is stale
+        self._stepping = None             # what run() remembers between calls: see _start_or_continue
 
     # --- building -----------------------------------------------------------------------------------------------
     def add(self, part, *nodes):
@@ -198,8 +207,13 @@ class Circuit:
         self.last = Result(self, sol, problems)
         return self.last
 
-    def run(self, seconds, step=1e-3):
-        """Move the circuit on by ``seconds`` of its own time, in steps of ``step`` seconds. Returns the last Result."""
+    def run(self, seconds, step=None):
+        """Move the circuit on by ``seconds`` of its own time. Returns the last Result.
+
+        Capacitors charge. With no capacitor it is the same as ``solve()``. The steps are chosen from the circuit
+        (short while things change fast, long once they settle; docs/developer/Time_Steps.md). Give ``step`` to force
+        equal steps of that size instead.
+        """
         problems = self._check_before_solving()
         if any(p.kind in ("short", "no_ground") for p in problems):
             return Result(self, None, problems)
@@ -207,21 +221,78 @@ class Circuit:
         if not caps:                                   # nothing remembers the past: one steady state is the answer
             self.time += seconds
             return self.solve()
-        steps = max(1, round(seconds / step))
-        h = seconds / steps
-        sol = None
+        st = self._start_or_continue(caps)
+        end = self.time + seconds
         cache = {}                                     # nothing is rewired during one run: reuse the fixed equations
+        sol = None
+        fixed = step is not None
+        if fixed:
+            count = max(1, round(seconds / step))
+            st["h"] = seconds / count
         try:
-            for _ in range(steps):
+            while end - self.time > 1e-12 * max(1.0, abs(end)):
+                left = end - self.time
+                h = min(st["h"], left, MAX_STEP)
+                if left - h < 1e-3 * h:                # do not leave a sliver for the last step
+                    h = left
+                method = "trap" if len(st["history"]) > 1 else "be"
+                sol = solve(self.parts, h, self._x, self.time + h, self._junctions, cache=cache, method=method)
+                volts = [_cap_volts(sol, c) for c in caps]
+                ratio = _error_ratio(st["history"], self.time + h, volts) if method == "trap" and not fixed else None
+                if ratio is not None and ratio > 1.0 and h > MIN_STEP:
+                    st["h"] = max(MIN_STEP, h * max(SHRINK, 0.9 * ratio ** (-1 / 3)))   # too big: try again smaller
+                    continue
                 self.time += h
-                sol = solve(self.parts, h, self._x, self.time, self._junctions, cache=cache)
                 self._x = sol.x
                 for c in caps:
                     c.accept(sol)
+                st["history"] = (st["history"] + [(self.time, volts)])[-3:]
+                st["steps"] += 1
+                if fixed:
+                    continue
+                if len(st["history"]) == 2:            # just after a change: guess the next step from where it is going
+                    st["h"] = self._step_after_change(caps, st["history"], h)
+                elif h >= st["h"]:                     # a step cut short by the end of the run says nothing new
+                    grow = 2.0 if ratio is None else min(GROW, 0.9 * max(ratio, 1e-12) ** (-1 / 3))
+                    st["h"] = min(MAX_STEP, max(MIN_STEP, h * grow))
         except SolveError as e:
             return Result(self, None, problems + [Problem(e.kind, None, str(e))])
+        st["signature"] = self._signature()
+        if sol is None:
+            return self.now()
         self.last = Result(self, sol, problems)
         return self.last
+
+    def _step_after_change(self, caps, history, h):
+        """The step after the first tiny one: a tenth of the shortest time constant, estimated as how far each
+        capacitor still has to go (to the steady state) over how fast it is moving now. Trapezoidal steps of a tenth
+        of a time constant err by about 0.01 % each; the error estimate takes over two steps later."""
+        (t0, v0), (t1, v1) = history
+        try:
+            settled = solve(self.parts, None, self._x, self.time, self._junctions)
+        except SolveError:
+            return 2.0 * h
+        tau = MAX_STEP * 10
+        for c, a, b in zip(caps, v0, v1):
+            to_go = abs(_cap_volts(settled, c) - b)
+            speed = abs(b - a) / (t1 - t0)
+            if to_go > ABS_TOL and speed > 0:
+                tau = min(tau, to_go / speed)
+        return min(MAX_STEP, max(2.0 * h, tau / 10))
+
+    def _signature(self):
+        """Everything a learner or a sketch can change: when it differs from the last run's, a step starts afresh."""
+        return (self.revision, tuple((p.name, p.nodes, repr(sorted(p.params().items()))) for p in self.parts))
+
+    def _start_or_continue(self, caps):
+        """The stepping state, kept between runs while nothing changes; started afresh when anything has changed."""
+        st = self._stepping
+        if st is None or st["signature"] != self._signature():
+            st = self._stepping = {"signature": None, "h": FIRST_STEP, "steps": 0,
+                                   "history": [(self.time, [c.volts for c in caps])]}
+            for c in caps:
+                c.amps = 0.0                           # the old current is not the new one: backward Euler first
+        return st
 
 
 class Problem:
@@ -361,3 +432,31 @@ class Result:
             if p.assumptions and p.kind not in seen:
                 seen[p.kind] = "%s (%s): %s" % (p.kind, p.fidelity, p.assumptions)
         return list(seen.values())
+
+
+def _cap_volts(sol, cap):
+    a, b = cap.nodes
+    return (0.0 if a in GROUND_NAMES else sol.v(a)) - (0.0 if b in GROUND_NAMES else sol.v(b))
+
+
+def _error_ratio(history, t, volts):
+    """The trapezoidal step's error estimate over what is allowed (above 1: too big), or None without four points.
+
+    The error of a trapezoidal step of length h is about h³/12 times the third derivative of the voltage; the third
+    divided difference of the last four points is about a sixth of that derivative, so the error is h³ · |dd3| / 2.
+    """
+    if len(history) < 3:
+        return None
+    points = history[-3:] + [(t, volts)]
+    h = t - points[-2][0]
+    worst = 0.0
+    for k in range(len(volts)):
+        ts = [p[0] for p in points]
+        vs = [p[1][k] for p in points]
+        d1 = [(vs[i + 1] - vs[i]) / (ts[i + 1] - ts[i]) for i in range(3)]
+        d2 = [(d1[i + 1] - d1[i]) / (ts[i + 2] - ts[i]) for i in range(2)]
+        d3 = (d2[1] - d2[0]) / (ts[3] - ts[0])
+        error = h ** 3 * abs(d3) / 2.0
+        allowed = REL_TOL * max(abs(vs[-1]), abs(vs[-2])) + ABS_TOL
+        worst = max(worst, error / allowed)
+    return worst

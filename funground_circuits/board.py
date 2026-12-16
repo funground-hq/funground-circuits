@@ -103,7 +103,7 @@ class Supply(P.VoltageSource):
 class Nano:
     """A simulated Arduino Nano wired into ``circuit``. Nets named D2..D13, A0..A7, 5V, 3V3 and GND are its pins."""
 
-    def __init__(self, circuit: Circuit | None = None, onboard_led=True, step=1e-3):
+    def __init__(self, circuit: Circuit | None = None, onboard_led=True, step=None):
         self.circuit = circuit or Circuit("nano")
         self.step = step
         self._last_read = {}
@@ -200,7 +200,7 @@ class Nano:
             self.result = self.circuit.run(seconds, self.step)
 
     def _solve(self):
-        """Solve for this moment. Capacitors keep their charge: a 1 µs step holds each one at its voltage."""
+        """Solve for this moment. Capacitors keep their charge: a 1 ns step holds each one at its voltage."""
         self.sync()
         self.result = self.circuit.now()
 

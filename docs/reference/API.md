@@ -51,7 +51,7 @@ c.resistor("m", "GND", 2000)
 | | Returns |
 |---|---|
 | `c.solve()` | a `Result` for the steady state: what the meters settle on. Capacitors are open gaps. |
-| `c.run(seconds, step=0.001)` | a `Result` after moving the circuit's time on by `seconds`, in steps of `step`. Capacitors charge. With no capacitor it is the same as `solve()`. |
+| `c.run(seconds, step=None)` | a `Result` after moving the circuit's time on by `seconds`. The steps are chosen from the circuit: short while things change fast, one a frame once settled ([Time_Steps.md](../developer/Time_Steps.md)). Give `step` for equal steps of that size. Capacitors charge. With no capacitor it is the same as `solve()`. |
 | `c.now()` | a `Result` for this instant, without moving time: capacitors keep the charge they have. This is what a board's `digital_read` and `analog_read` use. With no capacitor it is the same as `solve()`. |
 
 `c.revision` counts parts added and removed. A `Nano` compares it with the revision it last solved, so
@@ -89,7 +89,7 @@ Problem kinds: `no_ground`, `short`, `open`, `floating`, `reversed`, `over_ratin
 
 ## Nano
 
-`circuits.Nano(circuit=None, onboard_led=True, step=0.001)`: a simulated Arduino Nano wired into `circuit` (a new one
+`circuits.Nano(circuit=None, onboard_led=True, step=None)`: a simulated Arduino Nano wired into `circuit` (a new one
 if None). Nets named `D2`…`D13`, `A0`…`A7`, `5V`, `3V3` and `GND` are its pins. It adds its 5V and 3V3 supplies and,
 with `onboard_led`, the L light on D13.
 

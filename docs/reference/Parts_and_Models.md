@@ -75,8 +75,8 @@ the light's colour shift, efficiency, heating, reverse breakdown (about 5 V on a
 
 ## Capacitor · `ideal`
 
-I = C × dV/dt. In a steady state (`solve()`), an open gap with a 1e-12 S leak. Over time (`run()`), backward Euler
-steps (see [Architecture § 4.3](../developer/Architecture.md#43-time-capacitors-and-backward-euler)). No leakage, no
+I = C × dV/dt. In a steady state (`solve()`), an open gap with a 1e-12 S leak. Over time (`run()`), trapezoidal
+steps sized by an error estimate, each within about 0.1 % (see [Time_Steps.md](../developer/Time_Steps.md)). No leakage, no
 series resistance, no polarity (electrolytic capacitors are polarised in life; here either way round works).
 
 ## Battery (voltage source) · `ideal`

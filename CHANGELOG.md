@@ -7,6 +7,10 @@
   Its headers are listed in order as printed on the board, and `uno_picture.wiring_svg` draws them with a lead from
   every pin a circuit uses to its parts. Lesson 12 moves the night light onto it. Reading an unwired pin now makes it
   an input that reads 0, on either board.
+- **Checking a program** (FC-S-022, CIR-25): `checks.run(board, program, checks, seconds)` runs a program (a
+  generator whose `yield` is `delay`, or a `loop(board, t)`) in the circuit's time and judges checks on pin levels,
+  blink timing, PWM duty and currents, with events (the room goes dark, a button is pressed). The report names the
+  first failed check and its time. Lesson 13 and `docs/reference/Checks.md`.
 
 ## 0.1.0 (not yet on PyPI)
 

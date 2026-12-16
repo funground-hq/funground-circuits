@@ -608,6 +608,12 @@ class Result:
                                                                             _si(r["wiper_volts"], "V")))
         elif isinstance(p, P.Switch):
             text = "%s is %s: %s flows through it." % (name, "closed" if p.closed else "open", _si(r["amps"], "A"))
+        elif (isinstance(p, P.Diode) and _across_a_load(p, self.circuit) and p.rating.max_current
+              and r["amps"] > p.rating.max_current):        # a flyback diode turned round: it shorts its load
+            load = next(q for q in self.circuit.parts if q is not p and set(q.nodes) == set(p.nodes))
+            text = ("%s is across %s the wrong way round for a flyback diode: it conducts whenever %s is on, %s "
+                    "through it, so it short-circuits %s. Turn it round, its stripe (cathode) to the + side."
+                    % (name, load.name, load.name, _si(r["amps"], "A"), load.name))
         elif isinstance(p, P.Diode) and _across_a_load(p, self.circuit) and r["volts"] < 0:
             load = next(q for q in self.circuit.parts if q is not p and set(q.nodes) == set(p.nodes))
             text = ("%s is across %s, backwards on purpose: with %s across it, it carries almost nothing (%s). If "

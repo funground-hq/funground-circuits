@@ -101,6 +101,21 @@ def test_a_1n4007_drops_about_a_volt_at_an_amp():
     assert 0.7 < d["volts"] < 1.1
 
 
+@repath
+def test_a_flyback_diode_the_wrong_way_round_is_reported_by_its_current():
+    """Across the lamp but stripe to the transistor: it conducts as soon as the transistor is on, shorting the lamp.
+    Not "reversed" (it is forward biased): an over_rating on its current, and the words say to turn it round."""
+    c, uno = lamp_rig(flyback=False)
+    c.diode("12V", "k", model="1N4007", name="D1")
+    uno.write(9, 1)
+    r = uno.now()
+    assert r.part("D1")["amps"] > 1.0
+    assert [q.kind for q in r.problems if q.part == "D1"] == ["over_rating"]
+    assert "wrong way round" in r.explain("D1") and "Turn it round" in r.explain("D1")
+    uno.write(9, 0)                                    # off, the mistake is hidden: nothing flows anywhere
+    assert [q for q in uno.now().problems if q.part == "D1"] == []
+
+
 def test_a_1n4148_backwards_on_its_own_is_still_reported():
     c = Circuit("backwards")
     c.battery("p", "GND", 9, name="B1")

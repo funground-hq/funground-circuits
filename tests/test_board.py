@@ -1,11 +1,11 @@
 """The simulated Nano: pins as electrical parts, and line_link spoken as the real firmware speaks it."""
 from __future__ import annotations
 
-import os
 
 import pytest
 
 import funground_circuits as circuits
+from funground_circuits import engines
 
 
 class Clock:
@@ -156,7 +156,7 @@ def test_pwm_pins_on_one_timer_overlap_and_on_two_timers_are_independent():
 # the capacitor at 50 steps a period (ngspice: 1.2 mV at the same step), and R1's average current, a small difference of
 # two large voltages, comes out 6 % high. Recorded as a failed bar in Lekhagar (sprints/fc-sprint-02/review.md); marked
 # strict, so the day it passes, this fails and the mark comes off.
-@pytest.mark.xfail(os.environ.get("FUNGROUND_CIRCUITS_ENGINE", "native") == "repath", strict=True,
+@pytest.mark.xfail(engines.chosen() == "repath", strict=True,
                    reason="FC-S-011 gate bar G-1: Repath's PWM-into-capacitor average current is 6 % high")
 def test_pwm_run_average_with_a_capacitor_matches_fine_equal_steps():
     def build():

@@ -63,7 +63,8 @@ measured from.
 
 ## How it works
 
-`c.solve()` works out the voltage at every net and the current through every part. It uses two rules:
+`c.solve()` works out the voltage at every net and the current through every part. It hands the circuit to
+**Repath**, a circuit simulator, which uses two rules:
 
 1. Current is never lost. All that goes into a net comes out again.
 2. Each part has its own rule linking its voltage and its current.

@@ -40,10 +40,11 @@ It answers light at once; a real one takes tens of milliseconds to follow a chan
 ## Diode · `simplified`
 
 Shockley's law, I = Is (e^(V / n·Vt) − 1), with Is = 2.52 nA and n = 1.752 (1N4148-like), Vt = kT/q at 27 °C =
-25.865 mV (as SPICE uses), plus a 1e-12 S leak. Above the voltage where the curve reaches 1 A it carries on as a
-straight line (a real diode's own resistance flattens it there), so a diode wired straight across a battery gives a
-large, finite current and an `over_rating` problem rather than an overflow. No series resistance below 1 A, no reverse
-breakdown, no heating, no capacitance.
+25.865 mV (as SPICE uses). Repath solves it behind a series resistance of n·Vt per amp (45 mΩ here, 52 mΩ for an
+LED): far too small to matter at a hobby circuit's currents, and enough that a diode wired straight across a battery
+gives a large, finite current and an `over_rating` problem rather than an overflow (a real diode's own resistance
+does the same). (The spike's native solver instead adds a 1e-12 S leak and carries on as a straight line above 1 A.)
+No reverse breakdown, no heating, no capacitance.
 Rated 200 mA, 300 mA absolute maximum.
 
 ## LED · `simplified`
@@ -75,8 +76,10 @@ the light's colour shift, efficiency, heating, reverse breakdown (about 5 V on a
 
 ## Capacitor · `ideal`
 
-I = C × dV/dt. In a steady state (`solve()`), an open gap with a 1e-12 S leak. Over time (`run()`), trapezoidal
-steps sized by an error estimate, each within about 0.1 % (see [Time_Steps.md](../developer/Time_Steps.md)). No leakage, no
+I = C × dV/dt. In a steady state (`solve()`), an open gap with a 1e-12 S leak. Over time (`run()`), Repath's steps,
+sized by its error estimate to about 0.1 % each (SPICE's usual tolerance; see
+[Repath_Engine.md](../developer/Repath_Engine.md)). With a PWM pin driving it, Repath's steps do not stop at the
+pin's edges, so a small average current can be a few % off ([Repath_Engine.md § Limits](../developer/Repath_Engine.md#limits)). No leakage, no
 series resistance, no polarity (electrolytic capacitors are polarised in life; here either way round works).
 
 ## Battery (voltage source) · `ideal`

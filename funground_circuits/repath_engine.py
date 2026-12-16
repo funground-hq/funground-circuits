@@ -98,8 +98,10 @@ def binding():
                 import repath_wasm                  # Play: the page registers Repath's WebAssembly under this name
                 _reached = _Play(repath_wasm)
             except ImportError:
-                raise ValueError("the repath engine needs the funground-circuits-repath wheel (desktop) or Repath's "
-                                 "WebAssembly registered as repath_wasm (Play)") from None
+                raise ValueError("circuits are solved by Repath, which is not installed here: on a computer it is the "
+                                 "funground-circuits-repath wheel (not on PyPI yet: build it from "
+                                 "rust/funground_circuits_repath, as the README's Install says); in Play, Repath's "
+                                 "WebAssembly registered as repath_wasm") from None
     return _reached
 
 

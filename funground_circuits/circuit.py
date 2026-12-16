@@ -319,6 +319,12 @@ class Circuit:
             sol = AveragedSolution([(w / total, piece) for w, piece in pieces])
         return sol
 
+    def model_note(self, part):
+        """What ``part``'s model assumes, as this circuit's engine solves it: the part's own words, unless the engine
+        solves that kind differently (engines.NativeEngine.assumptions). The model a learner is told about is the model
+        that made the numbers."""
+        return getattr(self.engine, "assumptions", {}).get(part.kind, part.assumptions)
+
     def _switching(self):
         """Parts that switch by themselves as time passes (a pin doing PWM)."""
         return [p for p in self.parts if getattr(p, "duty", None) is not None]
@@ -540,8 +546,9 @@ class Result:
         """Every simplification behind this result, one line per kind of part."""
         seen = {}
         for p in self.circuit.parts:
-            if p.assumptions and p.kind not in seen:
-                seen[p.kind] = "%s (%s): %s" % (p.kind, p.fidelity, p.assumptions)
+            said = self.circuit.model_note(p)
+            if said and p.kind not in seen:
+                seen[p.kind] = "%s (%s): %s" % (p.kind, p.fidelity, said)
         return list(seen.values())
 
 

@@ -1,5 +1,5 @@
-"""funground-circuits: circuits you can code with. A small, honest electrical solver for learning, and a simulated
-Arduino Nano whose pins are part of the circuit.
+"""funground-circuits: circuits you can code with. Circuits solved by Repath and explained for learners, and a
+simulated Arduino Nano whose pins are part of the circuit.
 
     import funground_circuits as circuits
 
@@ -10,7 +10,8 @@ Arduino Nano whose pins are part of the circuit.
     nano.write(9, 1)
     print(nano.result.explain("LED1"))     # LED1 drops 1.98 V and carries 12.2 mA: 61% of its rated current.
 
-Every number comes from solving the circuit (Modified Nodal Analysis), never from a rule about pictures.
+Every number comes from solving the circuit (Repath, a circuit simulator; FC-D-018), never from a rule about pictures.
+The spike's own solver stays as a reference: FUNGROUND_CIRCUITS_ENGINE=native.
 """
 from .board import PIN_MODEL, LineLink, Nano, Pin, plug_in, serial_module
 from .circuit import SCHEMA, Circuit, Problem, Result

@@ -4,9 +4,16 @@
 
 ```sh
 python -m venv .venv
-.venv/bin/python -m pip install -e ".[dev]"            # Windows: .venv\Scripts\python
-.venv/bin/python -m pytest -q
+.venv/bin/python -m pip install -e ".[dev]" maturin==1.16.0      # Windows: .venv\Scripts\python
+.venv/bin/maturin build --release --locked -m rust/funground_circuits_repath/Cargo.toml -o dist
+.venv/bin/python -m pip install --no-index --find-links dist funground-circuits-repath
+.venv/bin/python -m pytest -q                                       # on Repath, the default
+FUNGROUND_CIRCUITS_ENGINE=native .venv/bin/python -m pytest -q      # on the native reference
 ```
+
+Both must pass before a push. Under Repath, two tests that count the native solver's own steps skip, and one is an
+expected failure (`xfail(strict)`: PWM into a capacitor, Repath_Engine.md § Limits); a strict xfail that starts to
+pass fails the run, so the mark comes off.
 
 Optional layers switch on by themselves when their tool is there:
 
@@ -33,21 +40,24 @@ stated cause (Newton's 1 µV stopping rule).
 
 ## Tests in Pyodide (Play's Python)
 
-The package is pure Python, and funground's Play runs it in Pyodide in the browser, so the tests also run there:
+funground's Play runs the package in Pyodide in the browser, with Repath as WebAssembly, so the tests also run there:
 the same sources, in the same Python, under Node. A pass on CPython does not promise a pass in Pyodide.
 
 ```sh
+tools/repath/build_wasm.sh            # Repath's WebAssembly, from third_party/repath (needs rustup and wasm-bindgen 0.2.126)
 cd tools/pyodide
 npm ci --ignore-scripts
-npm test
+npm test                              # on Repath
+FUNGROUND_CIRCUITS_ENGINE=native npm test   # on the native reference
 ```
 
 It takes a few seconds and prints one line per failure and a summary such as `25 passed, 0 failed, 0 skipped`. The
 exit code is 1 if anything fails or if no test ran. In CI it is the `pyodide` job, on pull requests after the Windows job.
 
 Pyodide has no pytest, so `tools/pyodide/run_tests.mjs` installs a small stand-in. It covers what the tests use:
-`pytest.approx` for numbers, `pytest.raises` as a context manager, `mark.skipif` and `mark.parametrize`. It does not
-cover fixtures (a test that asks for one is reported as a failure), `approx` on lists, or any plugin. It runs only
+`pytest.approx` for numbers, `pytest.raises` as a context manager, `mark.skipif`, `mark.xfail`, `mark.parametrize` and
+the `monkeypatch` fixture (`setattr`, `setenv`, `delenv`). It does not cover other fixtures (a test that asks for one
+is reported as a failure), `approx` on lists, or any plugin. It runs only
 `test_circuits.py` and `test_board.py`, because the other files need ngspice, funground or a funground checkout, which
 Pyodide does not have. If a new test in those two files needs more of pytest, extend the stand-in in the same change.
 
@@ -66,6 +76,8 @@ and saves the last frame.
 
 ## CI
 
-One job on every push that changes code, tests or examples (Windows, the maintainer's system; ngspice and the lesson
-test skip there); a Linux job with ngspice and funground, and a Pyodide job, on pull requests to `main`. Path filters, timeouts and
+One job on every push that changes code, tests or examples: Windows (the maintainer's system), the Repath wheel built
+from the vendored copy, and the suite on it (ngspice and the lesson test skip there). On pull requests to `main`:
+Linux 3.11 and 3.14 on Repath and Linux 3.11 on the native reference, each with ngspice and funground; and Pyodide on
+Repath's WebAssembly (built in the job), then on the native reference. Path filters, timeouts and
 cancel-in-progress as in all funground-hq repositories.

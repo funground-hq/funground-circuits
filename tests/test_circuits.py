@@ -4,15 +4,15 @@ from __future__ import annotations
 
 import json
 import math
-import os
 
 import pytest
 
 import funground_circuits as circuits
+from funground_circuits import engines
 
 # These count the native solver's own time steps (docs/developer/Time_Steps.md). Under another engine there are none to
 # count; FC-S-011's gate bar G-1 names exactly these two, set before any run.
-native_only = pytest.mark.skipif(os.environ.get("FUNGROUND_CIRCUITS_ENGINE", "native") != "native",
+native_only = pytest.mark.skipif(engines.chosen() != "native",
                                  reason="counts the native solver's own steps")
 
 
@@ -353,3 +353,40 @@ def test_a_negative_resistance_is_an_answer_not_an_exception():
     c.resistor("p", "a", -100)
     c.resistor("a", "GND", 100)
     c.solve()                                             # a Result, with problems, whichever engine solves it
+
+
+# --- FC-S-012: Repath is the default engine; the native solver is the spike's reference (FC-D-018) ----------------
+def test_repath_is_the_default_and_native_is_asked_for(monkeypatch):
+    monkeypatch.delenv(engines.ENVIRONMENT_VARIABLE, raising=False)
+    assert engines.chosen() == "repath"
+    monkeypatch.setenv(engines.ENVIRONMENT_VARIABLE, "native")
+    assert circuits.Circuit().engine.name == "native"
+
+
+def test_without_repath_a_circuit_says_so_and_never_falls_back(monkeypatch):
+    from funground_circuits import repath_engine
+
+    def missing():
+        raise ValueError("Repath is not installed here")
+    monkeypatch.setattr(repath_engine, "binding", missing)
+    monkeypatch.delenv(engines.ENVIRONMENT_VARIABLE, raising=False)
+    with pytest.raises(ValueError, match="FUNGROUND_CIRCUITS_ENGINE=native"):
+        circuits.Circuit()
+
+
+def test_the_model_a_learner_is_told_is_the_one_that_solved(monkeypatch):
+    # The parts' words describe Repath's diode; the native reference's diode is straight beyond 1 A (FC-S-012).
+    from funground_circuits import repath_engine
+    try:
+        repath_engine.binding()
+        both = (("native", "straight beyond 1 A"), ("repath", "hundredths of an ohm"))
+    except ValueError:                                    # a run on the native reference alone (Pyodide without Repath)
+        both = (("native", "straight beyond 1 A"),)
+    for name, says in both:
+        monkeypatch.setenv(engines.ENVIRONMENT_VARIABLE, name)
+        c = circuits.Circuit()
+        c.battery("p", "GND", 5)
+        c.resistor("p", "a", 220)
+        c.led("a", "GND")
+        line = next(a for a in c.solve().assumptions() if a.startswith("led"))
+        assert says in line

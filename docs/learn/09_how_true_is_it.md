@@ -89,12 +89,13 @@ The models get the **big things** right, and the big things are what you need to
 - how a divider turns a resistance into a voltage, and how the ADC turns that into a number;
 - how fast a capacitor charges, and why it curves.
 
-The solver itself is careful. The package's tests solve the same circuits with **ngspice**, a professional circuit
-simulator, using the same model numbers, and check that the answers agree (within 1 % for a capacitor charging, and
-closer still for steady circuits).
+The solver itself is careful. It is **Repath**, a circuit simulator built the way professional ones are. The
+package's tests solve the same circuits again with **ngspice**, a professional circuit simulator, and with the
+project's own first solver, using the same model numbers, and check that the answers agree (within 1 % for a capacitor
+charging, and closer still for steady circuits).
 
 Models even catch some surprises. Put a red and a green LED side by side, in parallel, behind one 470 Ω resistor
-from 9 V. The solver says the red one takes 14.5 mA and the green one only 305 µA. The red LED needs less voltage, so
+from 9 V. The solver says the red one takes 14.5 mA and the green one only 309 µA. The red LED needs less voltage, so
 it takes almost everything. Real LEDs do this too.
 
 But a simulation is a rehearsal, not the real thing. When you build a circuit for real, expect numbers that are close

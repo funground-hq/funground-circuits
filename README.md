@@ -38,28 +38,36 @@ f.run()
 
 ## What makes it different
 
-- **Every number is solved, never drawn.** The circuit is solved by Modified Nodal Analysis (the method inside SPICE,
-  the circuit simulator engineers use) every time something changes. An LED with no resistor is not "broken" by a
+- **Every number is solved, never drawn.** The circuit is solved by [Repath](https://github.com/Agustin-Delgado/repath),
+  a SPICE-style circuit simulator (the kind engineers use), every time something changes. An LED with no resistor is not "broken" by a
   rule; the solver finds 115 mA through it, and the bench says that is more than its 20 mA rating.
 - **Pins are electrical.** A pin set HIGH is 5 V behind 25 Ω, so it sags under load; an input has a pull-up of
   35 kΩ; `analog_read` turns a solved voltage into 0 to 1023 as the ATmega328P does.
 - **Honest about its models.** Each part says how far to trust it (`ideal`, `simplified`, `typical`) and what it
   leaves out; nothing claims to predict real hardware exactly.
-- **Same file, computer or browser.** Pure Python with no dependencies, so it runs in funground's Play (Pyodide) with
-  nothing to download. funground is needed only for the bench.
+- **Same file, computer or browser.** Repath runs as a compiled module on a computer and as WebAssembly (333 KB) in
+  funground's Play; the Python around it is the same. funground is needed only for the bench.
 - **funground's board lessons run on it unchanged.** `circuits.plug_in(nano)` makes the lessons' serial cable lead
   to the simulated board.
-- **Checked against ngspice.** The tests solve the same circuits in ngspice; they agree to 7 digits.
+- **Checked twice.** The tests solve the same circuits in ngspice, and again with the project's own first solver (the
+  spike's, kept as a reference: `FUNGROUND_CIRCUITS_ENGINE=native`).
 
 ## Install
 
-Not on PyPI yet. From this repository:
+Not on PyPI yet. From this repository, then Repath, which for now is built on your computer (it needs
+[Rust](https://rustup.rs); the repository pins the version):
 
 ```sh
-python -m pip install "funground-circuits[bench] @ git+https://github.com/funground-hq/funground-circuits"
+git clone https://github.com/funground-hq/funground-circuits
+cd funground-circuits
+python -m pip install -e ".[bench]" maturin==1.16.0
+maturin build --release --locked -m rust/funground_circuits_repath/Cargo.toml -o dist
+python -m pip install --no-index --find-links dist funground-circuits-repath
 ```
 
-(`[bench]` brings funground for the drawn bench; leave it out for the solver alone.)
+(`[bench]` brings funground for the drawn bench; leave it out for circuits alone.) Ready-made Repath wheels for
+Windows, macOS and Linux, so that no Rust is needed, are planned. Without Repath, a circuit tells you how to get it;
+`FUNGROUND_CIRCUITS_ENGINE=native` runs the spike's own solver instead, which needs nothing.
 
 ## Start here
 
@@ -90,7 +98,7 @@ python -m pip install "funground-circuits[bench] @ git+https://github.com/fungro
 
 ## What it does not do (yet)
 
-Inductors, transistors, motors and op-amps; breadboard or schematic drawing (the bench shows cards); Arduino C
+Inductors, transistors, motors and op-amps (Repath has them; they are not wired in yet); breadboard or schematic drawing (the bench shows cards); Arduino C
 programs. See [Architecture § 9](docs/developer/Architecture.md#9-what-is-deliberately-not-here-yet).
 
 ## Licence and credits
@@ -100,4 +108,5 @@ Samir Joshi; how AI assistants are used across the funground projects is in fung
 [AI-USAGE.md](https://github.com/funground-hq/funground/blob/main/AI-USAGE.md) and
 [CREDITS.md](https://github.com/funground-hq/funground/blob/main/CREDITS.md). The numbers behind the models come from
 the ATmega328P datasheet, typical 5 mm LED and GL5528 light-sensor datasheets, and SPICE's diode equations; ngspice is
-used only to check them.
+used only to check them. Circuits are solved by [Repath](https://github.com/Agustin-Delgado/repath) (MIT), vendored
+in `third_party/repath` with its licence.

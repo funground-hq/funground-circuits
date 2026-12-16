@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "funground-circuits"
 version = "0.1.0.dev0"
-description = "Circuits you can code with: a small, honest electrical solver for learning, and a simulated Arduino Nano whose pins are part of the circuit. Runs on a computer and in the browser."
+description = "Circuits you can code with: circuits solved by Repath, explained for learners, and a simulated Arduino Nano whose pins are part of the circuit. Runs on a computer and in the browser."
 readme = "README.md"
 license = "LGPL-2.1-only"
 requires-python = ">=3.11"
@@ -18,7 +18,10 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Electronic Design Automation (EDA)",
     "Programming Language :: Python :: 3",
 ]
-# No dependencies: pure Python, so it loads in Play (Pyodide) with nothing to download.
+# Circuits are solved by Repath (FC-D-018): on a computer, the funground-circuits-repath wheel (rust/, built with
+# maturin); in Play, Repath's WebAssembly. The wheel is not on PyPI yet, so it is not listed here: publishing it is
+# FC-S-014 (its name is FC-D-014). Until then, without it, a circuit says how to get it. The spike's own solver needs
+# nothing (FUNGROUND_CIRCUITS_ENGINE=native).
 # funground is needed only for the drawn bench (funground_circuits.bench) and the example sketches.
 dependencies = []
 

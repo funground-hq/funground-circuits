@@ -253,5 +253,5 @@ Repath by default ([Repath_Engine.md](Repath_Engine.md)), or the native referenc
 |---|---|---|
 | Inductors, transistors, motors, op-amps | each needs a learning project that needs it; Repath has the models | wired in against a concrete lesson (FC-S-009) |
 | Breadboard and schematic drawing | the document is ready for them (§ 3); the bench shows cards | a view module |
-| Running Arduino C (`.ino`) | funground's learners write Python; firmware would need an AVR emulator (avr8js, MIT) on the `Pin` boundary | only if learners ask for it |
+| Running Arduino C (`.ino`) | funground's learners write Python. Repath already has a cycle-exact ATmega328P that runs through our binding today ([AVR device](AVR_Device.md), FC-S-024) | serial in and out from Python (proposed FC-S-025), then a firmware board class |
 | `from funground import circuits` | a public name in funground's core is a decision for its maintainer | a stub as for `funground.ml` |

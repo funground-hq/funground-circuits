@@ -51,7 +51,8 @@ PROBLEM_COLORS = {"over_rating": (210, 40, 40), "short": (210, 40, 40), "no_grou
 class Bench:
     """Draws ``source`` (a Nano or a Circuit) as cards and a scope, and lets the mouse work its controls."""
 
-    def __init__(self, source, scope=(), scope_seconds=5.0, x=0, y=0, columns=3, title=None, voltmeter=None):
+    def __init__(self, source, scope=(), scope_seconds=5.0, x=0, y=0, columns=3, title=None, voltmeter=None,
+                 clock=None):
         self.nano = source if isinstance(source, Nano) else None
         self.circuit = source.circuit if self.nano else source
         self.scope = Scope(scope, scope_seconds) if scope else None
@@ -63,13 +64,21 @@ class Bench:
         self.marker = None                              # a circuit time clicked on the scope, to measure from
         self._scope_box = None
         self._was_arrows_key = False
-        self.paused = False
+        self._paused = False
         self.frame_seconds = None                       # None: real time (f.delta_time); a number: that much a frame
         self.hover = None
         self._dragging = None
         self._was_pressed = False
         self._was_space = False
         self.result = self.nano.result if self.nano else self.circuit.solve()
+        # The shared simulation clock (FC-S-017, ADR-P2), if one is given: it decides how many fixed steps run each
+        # frame, and the bench's circuit is one of its domains. Without one, the bench moves on by each frame's time.
+        self.clock = clock
+        self.domain = None
+        if clock is not None:
+            from .domain import CircuitDomain
+            self.domain = CircuitDomain(self.nano or self.circuit, on_step=self._stepped)
+            clock.add(self.domain)
 
     # --- which parts get a card ----------------------------------------------------------------------------------
     def cards(self):
@@ -99,24 +108,59 @@ class Bench:
         self._mouse()
         space = f.key_down(" ")
         if space and not self._was_space:
-            self.paused = not self.paused
+            self.paused = not self.paused               # with a clock, this pauses or resumes the clock itself
         self._was_space = space
         arrows_key = f.key_down("a")
         if arrows_key and not self._was_arrows_key:
             self.arrows = not self.arrows
         self._was_arrows_key = arrows_key
+        if self.clock is not None:
+            return self._tick(seconds)
         if self.paused:
             return self.result
         dt = seconds if seconds is not None else self.frame_seconds if self.frame_seconds else f.delta_time
         dt = min(max(dt, 0.0), 0.1)                     # a long pause (a window dragged) is not a long jump
         if self.nano:
-            self.nano.advance(dt) if dt > 0 else self.nano._solve()
+            self.nano.advance(dt) if dt > 0 else self.nano.now()
             self.result = self.nano.result
         else:
             self.result = self.circuit.run(dt) if dt > 0 else self.circuit.solve()
         if self.scope:
             self.scope.sample(self.result)
         return self.result
+
+    @property
+    def paused(self):
+        """Whether the circuit's time stands still. With a clock it is the clock's own state: the clock is shared, so
+        physics or a step button may pause it too, and the bench shows what the clock does."""
+        return self.clock.paused if self.clock is not None else self._paused
+
+    @paused.setter
+    def paused(self, value):
+        if self.clock is None:
+            self._paused = bool(value)
+        elif value != self.clock.paused:
+            self.clock.pause() if value else self.clock.resume()
+
+    def _tick(self, seconds):
+        """With the shared clock: the frame's time goes to the clock, which runs 0 to 8 fixed steps of the circuit
+        (ADR-P2 § 2). Meters show the last step's values; the scope has sampled every step on the way."""
+        dt = seconds if seconds is not None else self.frame_seconds if self.frame_seconds else f.delta_time
+        self.clock.tick(max(dt, 0.0))                   # the clock caps a long frame, and says what it dropped
+        self.result = self.domain.result
+        return self.result
+
+    def step(self):
+        """One step of the shared clock, paused or not (ADR-P2 § 3): the bench's step button."""
+        if self.clock is None:
+            raise ValueError("step() needs the shared clock: give the bench one, Bench(..., clock=clock)")
+        self.clock.step()
+        self.result = self.domain.result
+        return self.result
+
+    def _stepped(self, result):
+        if self.scope:
+            self.scope.sample(result)
 
     def _mouse(self):
         mx, my, pressed = f.mouse_x, f.mouse_y, f.is_mouse_pressed

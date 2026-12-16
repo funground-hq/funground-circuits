@@ -253,6 +253,11 @@ class Nano:
         if seconds > 0:
             self.result = self.circuit.run(seconds, self.step)
 
+    def now(self):
+        """Solve for this moment, without moving time, and return the Result (also kept as ``nano.result``)."""
+        self._solve()
+        return self.result
+
     def _solve(self):
         """Solve for this moment. Capacitors keep their charge: a 1 ns step holds each one at its voltage."""
         self.sync()

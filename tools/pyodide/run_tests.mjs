@@ -35,9 +35,9 @@ function copy(dir, into, only) {
   }
 }
 copy(path.join(repo, "funground_circuits"), "/work/funground_circuits");
-// Only these two files: the others need ngspice, funground or a checkout, which Pyodide does not have.
-const suites = ["test_circuits.py", "test_board.py", "test_instruments.py"];
-copy(path.join(repo, "tests"), "/work/tests", suites);
+// Only these files: the others need ngspice, funground or a checkout, which Pyodide does not have.
+const suites = ["test_circuits.py", "test_board.py", "test_instruments.py", "test_clock_domain.py"];
+copy(path.join(repo, "tests"), "/work/tests", [...suites, "clock_fake.py"]);   // the clock's test stand-in (FC-S-017)
 for (const extra of process.argv.slice(2)) {
   py.FS.writeFile(`/work/tests/${path.basename(extra)}`, fs.readFileSync(extra));
   suites.push(path.basename(extra));
@@ -78,7 +78,7 @@ def xfail(cond=True, reason="", strict=False):
     "pytest.mark.xfail(condition, reason, strict): expected to fail; strict means a pass is a failure."
     return lambda f: (setattr(f, "_xfail", (reason or "xfail", strict)) if cond else None) or f
 
-def parametrize(names, values):
+def parametrize(names, values, ids=None):
     names = [n.strip() for n in names.split(",")] if isinstance(names, str) else list(names)
     def deco(f):
         f._params = [dict(zip(names, v if len(names) > 1 else (v,))) for v in values]

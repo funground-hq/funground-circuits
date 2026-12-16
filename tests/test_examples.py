@@ -36,3 +36,11 @@ def test_bench_examples_draw(path):
     bench = namespace["bench"]
     assert bench.result is not None and bench.result.ok
     sys.modules.pop("serial", None)
+
+
+def test_find_the_fault_example_answers_one_case_and_saves_the_log(capsys, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    runpy.run_path(str(EXAMPLES / "17_find_the_fault.py"))
+    out = capsys.readouterr().out
+    assert "Right: LED1, backwards." in out and "me: 1 of 3 cases found and explained" in out
+    assert (tmp_path / "find_the_fault.json").exists()

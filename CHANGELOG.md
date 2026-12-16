@@ -11,6 +11,11 @@
   generator whose `yield` is `delay`, or a `loop(board, t)`) in the circuit's time and judges checks on pin levels,
   blink timing, PWM duty and currents, with events (the room goes dark, a button is pressed). The report names the
   first failed check and its time. Lesson 13 and `docs/reference/Checks.md`.
+- **Find the fault** (FC-S-032, CIR-10): `faults.case(name)` gives a broken circuit (a dark LED, a broken wire, a
+  dim LED), a story and a meters-only probe. `case.answer(part, fault, why)` says whether the part and kind of fault
+  are right and whether the why quotes a reading the meters show (in the unit written, to the figures written).
+  `case.explain()` shows the solver's own view after a right answer. Answers go into a `faults.Log` that prints and
+  saves as JSON. Lesson 16 and `examples/17_find_the_fault.py`.
 
 ## 0.1.0 (not yet on PyPI)
 

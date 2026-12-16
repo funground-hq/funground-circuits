@@ -254,4 +254,5 @@ Repath by default ([Repath_Engine.md](Repath_Engine.md)), or the native referenc
 | Inductors, transistors, motors, op-amps | each needs a learning project that needs it; Repath has the models | wired in against a concrete lesson (FC-S-009) |
 | Breadboard and schematic drawing | the document is ready for them (§ 3); the bench shows cards | a view module |
 | Running Arduino C (`.ino`) | funground's learners write Python. Repath already has a cycle-exact ATmega328P that runs through our binding today ([AVR device](AVR_Device.md), FC-S-024) | serial in and out from Python (proposed FC-S-025), then a firmware board class |
+| I2C (an LCD, sensors) | 6 of the catalogue's 55 projects. Repath's chip already has a transaction-level I2C bus and a 16×2 LCD backpack ([I2C](I2C.md), FC-S-037) | an `i2c_lcd` part for compiled sketches, with the bus's pull-ups checked on the analogue side (proposed FC-S-038) |
 | `from funground import circuits` | a public name in funground's core is a decision for its maintainer | a stub as for `funground.ml` |

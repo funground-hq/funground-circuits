@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- The Repath binding gains `send_serial` and `mcu_state`, as Repath's WebAssembly build has them: type into a simulated
+  ATmega328P's serial port, and read what it printed, its notices and faults (FC-S-025). No `funground_circuits` name
+  changes. Design note: `docs/developer/AVR_Device.md`.
+
 ## 0.1.0 (not yet on PyPI)
 
 The first release of **funground-circuits**, circuits you can code with, and **funground-circuits-repath**, the

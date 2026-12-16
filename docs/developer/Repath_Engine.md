@@ -127,7 +127,8 @@ engine, which works them out as before):
 | Play (Pyodide) | Repath's WebAssembly (`repath-wasm`), loaded by the page and handed to Python as a JS module | CI, with wasm-bindgen |
 
 Both expose the same calls: `Simulation(json)`, `operatingPoint`, `beginLive`, `advance`, `signal`, `current`,
-`liveTime`. `funground_circuits/repath_engine.py` talks to that one shape, so the engine code is the same in both
+`liveTime`; and, for a simulated chip (FC-S-025), `sendSerial` and `mcuState` (in Python, `send_serial` and
+`mcu_state`; see [AVR device](AVR_Device.md)). `funground_circuits/repath_engine.py` talks to that one shape, so the engine code is the same in both
 places.
 
 The binding comes from Repath vendored at `748c75f` under `third_party/repath/` (FC-D-012). The toolchain is pinned in

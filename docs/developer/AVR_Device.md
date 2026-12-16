@@ -1,7 +1,8 @@
 # Running a real Arduino program: Repath's simulated chip from Python
 
-Story FC-S-024 (CIR-23, split 1: explore). Status: **design note only. Nothing here is public API**, and no code in
-`funground_circuits/` or `rust/` changes with it. The evidence is spike FC-03 (Lekhagar,
+Story FC-S-024 (CIR-23, split 1: explore), then FC-S-025 (serial in and out, below). Status: **nothing here is public
+API of `funground_circuits`**. FC-S-025 added two calls to the binding, `send_serial` and `mcu_state`; no Python
+module uses them yet. The evidence is spike FC-03 (Lekhagar,
 `funground-circuits/spikes/03_avr_device/RESULTS.md`).
 
 ## The question
@@ -80,14 +81,14 @@ and each pin that touches the circuit gets a bridge:
 | 2 | A C program compiled with Ubuntu's avr-gcc: prints `hi` over serial, then blinks | blinks every 2.000 ms; TX, decoded from the pin's voltage in Python, reads `hi\n` |
 | 3 | One simulated second of run 2's program | **0.06 s** real time |
 
-So the chip runs today. What is missing is only on the Python side:
+So the chip runs today. What was missing was only on the Python side, and FC-S-025 closed it:
 
 | Need | wasm build (Play) | Python binding (desktop) |
 |---|---|---|
 | Load firmware, run, read pin voltages | yes | **yes** (netlist JSON) |
-| Read bytes the chip sent (`Serial.print`) | `mcuState(name, from)` | **missing** (the spike decoded voltages by hand) |
-| Type into the chip (`Serial.read`) | `sendSerial(name, bytes, baud, at)` | **missing** |
-| Why the chip stopped (a fault), notices | `mcuState` | **missing** |
+| Read bytes the chip sent (`Serial.print`) | `mcuState(name, from)` | `mcu_state(name, from)`, since FC-S-025 |
+| Type into the chip (`Serial.read`) | `sendSerial(name, bytes, baud, at)` | `send_serial(name, bytes, baud, at)`, since FC-S-025 |
+| Why the chip stopped (a fault), notices | `mcuState` | `mcu_state`, since FC-S-025 |
 
 ## Pin map: Uno and Nano labels to port pins
 
@@ -128,9 +129,22 @@ binding equal to Play's wasm build. C needs the open questions answered first.
 5. **fg_link parity.** With C and the Arduino core, funground's real `fg_link.ino` could run on the simulated chip and
    be checked against our Python `FgLink` (FC-S-023) line by line: the strongest test either could have.
 
-## Proposed split 2 (for the maintainer's yes; not started)
+**Defaults taken (coordination, 16 Dec, under the maintainer's standing word to proceed on defaults; the maintainer can
+override, and each is on his list):**
 
-**FC-S-025: serial in and out of the simulated chip, from Python.** Acceptance criteria:
+1. Firmware is compiled with gcc-avr and avr-libc from the Ubuntu archive, plus ArduinoCore-avr from GitHub at a
+   pinned commit, with the build script in this repository. Not downloads.arduino.cc.
+2. ArduinoCore-avr is LGPL-2.1, as this project is. Hex fixtures built with it carry a NOTICE beside them naming the
+   core's commit and licence, with the sketch sources alongside. *Proposed until the maintainer confirms.* (FC-S-025's
+   fixtures use avr-libc only; their NOTICE is `tests/firmware/NOTICE`.)
+3. A firmware Uno sits beside the Python Uno, plugged in as `plug_in(uno, firmware=...)`. The Python Uno stays the
+   default for learners.
+
+## Split 2: FC-S-025, serial in and out (built)
+
+**FC-S-025: serial in and out of the simulated chip, from Python.** Status: built on branch
+`circuits/fc-s-025-serial`, not merged. Firmware: `tests/firmware/` (C sources, `build.sh`, the `.hex` files, NOTICE).
+Tests: `tests/test_avr_serial.py` (nine). Acceptance criteria, all met:
 
 1. The binding gains `send_serial(name, bytes, baud, at) -> bool` and `mcu_state(name, serial_from) -> str (JSON)`,
    with the same meaning and JSON shape as the wasm build's `sendSerial` and `mcuState`.
@@ -139,6 +153,16 @@ binding equal to Play's wasm build. C needs the open questions answered first.
 3. The same test types `a` and reads back `b` (the program echoes each byte plus one).
 4. A program that hits an unsimulated peripheral shows it in `notices`.
 5. No public Python name changes; the suite passes on both engines; the wheel builds in CI.
+
+What the tests found beyond the criteria: the test program's blink period is 4.23 ms, not the 4.00 ms its delays add
+up to. The polling loop's own instructions cost about 5 %. A real chip runs the same instructions in the same cycles, so
+this is the simulator being exact, not slow. The blink test checks the period is between 4.0 and 4.4 ms and the same
+every time.
+
+## Next: CIR-23 split 3, a compiled Arduino sketch with the circuit
+
+Build Arduino sketches with ArduinoCore-avr (pinned) and a build script; run blink, `analogRead` and `analogWrite`
+(PWM) against the circuit; state the timing each must meet. Only then a firmware board in `funground_circuits`.
 
 ## Risks
 

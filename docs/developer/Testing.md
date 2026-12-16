@@ -24,6 +24,7 @@ Optional layers switch on by themselves when their tool is there:
 | Against ngspice | the `ngspice` program on the PATH (`apt install ngspice`) | `tests/test_ngspice.py` |
 | The bench examples | funground (`pip install -e ".[bench]"`) | `tests/test_examples.py` |
 | The committed test firmware matches its C source | `avr-gcc` and `avr-libc` (`apt install gcc-avr avr-libc binutils-avr`; `tests/firmware/build.sh` rebuilds them) | the last test in `tests/test_avr_serial.py` |
+| The committed Arduino sketch's `.hex` matches its source | the same, plus git and GitHub (`tools/arduino/build_sketch.sh` fetches the pinned ArduinoCore-avr once) | the last test in `tests/test_arduino_sketch.py` |
 | funground's board lessons, unchanged | funground, and `FUNGROUND_EXAMPLES` set to a funground checkout's `examples/lessons/board` | `tests/test_lesson_sketches.py` |
 
 ## What each file holds
@@ -33,6 +34,7 @@ Optional layers switch on by themselves when their tool is there:
 | `test_circuits.py` | R1–R8, the reference circuits: Ohm's law, two dividers with Kirchhoff's current law at every net, an LED on a pin, the LED reversed, no resistor (the warning cites the numbers), an open wire, a capacitor's time constant (and that the frame rate does not change it), a knob into the converter; a short and a missing ground reported; the document's round trip; explanations made from the numbers |
 | `test_ngspice.py` | the same circuits in ngspice with the same models: within 0.1 % (DC), 1 % (over time) |
 | `test_avr_serial.py` | Repath's simulated ATmega328P through the binding (FC-S-025): `mcu_state` reads `hi` the chip printed, with the byte spacing its baud rate gives; `send_serial` types `abc` and `bcd` comes back; pin 13 blinks into the circuit meanwhile, its period the same every time; the temperature sensor, not simulated, shows as a notice; unknown names answer `False` or `null` |
+| `test_arduino_sketch.py` | an Arduino Uno sketch, compiled with the pinned ArduinoCore-avr, runs on the simulated chip with a circuit (FC-S-026): `analogRead` on four dividers within the datasheet's ±2; pin 13's 100 ms on and off; pin 9's PWM at 490.196 Hz and 128/255; one simulated second in under 5 s |
 | `test_board.py` | line_link as the firmware speaks it; `LED 1` lights an LED on D13; `WIRE 1` sent by itself; a capacitor on A0 charging in the board's own time; `plug_in` |
 | `test_lesson_sketches.py` | funground's `04_knob.py`, `02_light.py`, `03_wire.py` run unchanged on a simulated Nano and see solved values |
 | `test_examples.py` | every example runs and its bench solves |

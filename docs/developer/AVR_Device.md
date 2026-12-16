@@ -159,17 +159,37 @@ up to. The polling loop's own instructions cost about 5 %. A real chip runs the 
 this is the simulator being exact, not slow. The blink test checks the period is between 4.0 and 4.4 ms and the same
 every time.
 
-## Next: CIR-23 split 3, a compiled Arduino sketch with the circuit
+## Split 2 of the card: FC-S-026, a compiled Arduino sketch with the circuit (built)
 
-Build Arduino sketches with ArduinoCore-avr (pinned) and a build script; run blink, `analogRead` and `analogWrite`
-(PWM) against the circuit; state the timing each must meet. Only then a firmware board in `funground_circuits`.
+Status: built on branch `circuits/fc-s-026-sketch`, not merged. An ordinary Uno sketch
+(`tests/firmware/arduino/blink_read.ino`: `Serial`, `digitalWrite`, `delay`, `analogRead`, `analogWrite`) is compiled
+by `tools/arduino/build_sketch.sh` with ArduinoCore-avr from GitHub at a pinned commit, the IDE's flags for an Uno,
+and Ubuntu's avr-gcc. The `.hex` is committed with a NOTICE; the build is reproducible byte for byte, and a test checks
+that where avr-gcc is installed. `tests/test_arduino_sketch.py` runs it with a circuit:
 
-## Risks
+| What the sketch does | What a real Uno must do (source) | Tolerance in the test | Simulated |
+|---|---|---|---|
+| `analogRead(A0)` at 1.25, 2.5, 3.75 and 5 V | `Vin × 1024 / Vref`, at most 1023 (datasheet, ADC) | ±2 (the datasheet's absolute accuracy) | 255, 511, 767, 1023 |
+| pin 13 on: `digitalWrite(HIGH); delay(100)` | at least 100 ms (`delay` counts `micros()`) | 100.0 to 100.1 ms | 100.012 ms |
+| pin 13 off: `delay(100)`, `analogRead`, `println` | 100 ms plus one conversion (about 0.1 ms) and a buffered print | 100.0 to 100.5 ms | 100.371 ms |
+| `analogWrite(9, 128)` period | 16 MHz / 64 / 510 = 490.196 Hz, 2040 µs (the core's timer 1 set-up) | 0.1 µs | 2040 µs |
+| `analogWrite(9, 128)` high time | 128/255 of the period: 1024 µs | 0.1 µs | 1024 µs |
+| speed | — | under 5 s per simulated second | about 0.2 s |
 
-- **Vendored version.** The `avr` module is large and young; a Repath update can change it. The netlist shape is our
-  contract with it, so split 2 tests through the netlist, not internals.
-- **Speed with analogue parts.** The spike's circuit was two resistors. An ADC-heavy sketch beside a capacitor may step
-  far more; split 2 should measure one (an LDR read in a loop).
-- **Pin loads.** A bridge drives a node through its logic family's output resistance: 50 Ω by default (which is why
-  run 1's pin read 4.8 V into 1.22 kΩ), not our `PIN_MODEL`'s 25 Ω. A bridge takes its own family, so the two can be
-  made to agree; they must, before a firmware Uno and a Python Uno show the same volts for the same circuit (split 3).
+How the sketch is built, in one picture:
+
+```
+ blink_read.ino ──► + "#include <Arduino.h>" ──► avr-g++ ─┐
+ ArduinoCore-avr @ 11b9130 (GitHub) ──► avr-gcc/g++ ──► core.a ─┼─► avr-gcc -flto --gc-sections ──► .elf ──► .hex
+ avr-libc (Ubuntu) ───────────────────────────────────────────────┘
+```
+
+What the build script does not do that the IDE does: write prototypes for a sketch's functions. Test sketches keep each
+function above its first use.
+
+## Next: split 3, a real Uno on the bench (the maintainer's)
+
+The card asks for agreement "with a real Uno within stated timing". The table above states each timing and its
+source; split 3 runs the same `.hex` on a real board (upload with avrdude, measure pin 13 and pin 9 with a scope or
+logic analyser, read A0 on the same divider) and fills in a "real Uno" column. This needs hardware, so it is the
+maintainer's. After that, a firmware board in `funground_circuits`: `plug_in(uno, firmware=...)`.

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- An Arduino Uno sketch compiled with ArduinoCore-avr runs on the simulated chip with a circuit attached, and its
+  `analogRead`, `delay` and `analogWrite` timings are checked against the datasheet and the core (FC-S-026). The build
+  script, `tools/arduino/build_sketch.sh`, needs no Arduino IDE. No `funground_circuits` name changes.
 - The Repath binding gains `send_serial` and `mcu_state`, as Repath's WebAssembly build has them: type into a simulated
   ATmega328P's serial port, and read what it printed, its notices and faults (FC-S-025). No `funground_circuits` name
   changes. Design note: `docs/developer/AVR_Device.md`.

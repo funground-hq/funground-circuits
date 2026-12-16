@@ -40,6 +40,14 @@ def decide(nano, dark):
     return reading
 
 
+def fade_level(reading, dark=ORIGINAL["dark"]):
+    """The 3-day night light's brightness: 0 (off) at the dark line and above, rising to 255 (full) in pitch dark.
+    The value ``analog_write`` takes, so the LED fades in as the room darkens instead of snapping on."""
+    if reading >= dark:
+        return 0
+    return min(255, round((dark - reading) * 255 / dark))
+
+
 def at(values=None, lux=2.0):
     """The night light at one light level, after the code has decided: what the meters would show (simulated)."""
     v = {**ORIGINAL, **(values or {})}

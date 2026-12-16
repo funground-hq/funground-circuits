@@ -137,3 +137,56 @@ def test_the_3_hour_page_quotes_the_numbers_the_script_prints():
     for quoted in re.findall(r"^(  (?:textbook|simulated|difference|why).*)$",
                              (PAGES / "3_hours.md").read_text(encoding="utf-8"), re.M):
         assert quoted in out, quoted
+
+
+# --- 3 days, day 1: a light that fades with the dark, and what it is made of ---------------------------------------
+
+import night_light_parts as parts            # noqa: E402
+
+from funground_circuits import bodies        # noqa: E402
+
+
+def faded(lux):
+    c, nano = NL.build(lux=lux)
+    reading = nano.analog_read("A0")
+    nano.analog_write(9, NL.fade_level(reading))
+    nano.advance(0.02)                       # ten PWM periods: the card's average current
+    return reading, nano.result.amps("LED1") * 1000
+
+
+def test_the_light_fades_in_as_the_room_darkens_and_is_off_above_the_line():
+    assert NL.fade_level(512) == NL.fade_level(900) == 0
+    assert NL.fade_level(0) == 255
+    levels = [NL.fade_level(r) for r in range(0, 513)]
+    assert levels == sorted(levels, reverse=True)          # darker never dimmer
+    currents = [faded(lux)[1] for lux in (300, 10, 5, 2, 0.5, 0)]
+    assert currents[0] == pytest.approx(0, abs=1e-3) and currents[1] == pytest.approx(0, abs=1e-3)
+    assert currents[2:] == sorted(currents[2:]) and currents[-1] > 10
+
+
+def test_every_size_in_the_parts_list_is_nominal_with_its_source():
+    rows = bodies.parts_list(NL.build()[0])
+    assert [r["name"] for r in rows] == ["Nano", "USB", "LDR1", "R1", "R2", "LED1"]
+    for r in rows:
+        text = str(r["body"])
+        assert "nominal" in text and r["body"].source in text and "±" in text
+    holes = [r["name"] for r in rows if r["body"].needs_hole]
+    assert holes == ["USB", "LDR1", "LED1"]
+    out = "\n".join(parts.report())
+    assert out.startswith("The night light's parts. Sizes are nominal")
+    assert "LED1   yellow LED" in out and "5 mm round, 8.6 mm tall" in out
+
+
+def test_the_board_s_own_parts_are_not_listed_as_parts_to_buy():
+    names = [r["name"] for r in bodies.parts_list(NL.build()[0])]
+    assert "L" not in names and "L resistor" not in names
+
+
+@quoted_on_repath
+def test_the_3_day_page_s_fade_table_matches_the_solver():
+    page = (PAGES / "3_days.md").read_text(encoding="utf-8")
+    for lux, label in ((300, "300 lux (a desk)"), (10, "10 lux"), (5, "5 lux"), (2, "2 lux"), (0.5, "0.5 lux"),
+                       (0, "0 lux (black)")):
+        reading, milliamps = faded(lux)
+        row = f"| {label} | {reading} | {NL.fade_level(reading)} | {milliamps:.1f} mA |".replace("| 0.0 mA |", "| 0 mA |")
+        assert row in page, row

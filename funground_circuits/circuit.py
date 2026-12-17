@@ -85,6 +85,11 @@ class Circuit:
         return self.add(P.MotionSensor6050(name or self._auto("IMU"), pitch=pitch, roll=roll, ad0=ad0),
                         vcc, gnd, sda, scl)
 
+    def oled(self, vcc, gnd, sda, scl, sa0=False, name=None):
+        """An SSD1306 OLED display module, 128 by 64 pixels, at I2C address 0x3C (0x3D with ``sa0``). It starts dark;
+        ``part.picture()`` and ``part.lit(x, y)`` show what it shows."""
+        return self.add(P.OledDisplay(name or self._auto("OLED"), sa0=sa0), vcc, gnd, sda, scl)
+
     def clock_module(self, vcc, gnd, sda, scl, time="2026-01-01 00:00:00", name=None):
         """A DS3231 real-time clock module at I2C address 0x68, holding ``time`` ("YYYY-MM-DD hh:mm:ss") now. Its
         SDA and SCL go to the board's A4 and A5; read and set it with ``board.i2c_read`` and ``board.i2c_write``."""
@@ -557,6 +562,19 @@ class Result:
                 text = ("%s, an MPU-6050 at I2C address 0x%02X, is tilted %g° nose up and %g° right side down, so "
                         "gravity reads %d, %d and %d along its x, y and z axes; it is turning at %g, %g and %g °/s."
                         % (name, p.address, p.pitch, p.roll, ax, ay, az, *p.turn))
+            if tuple(p.nodes[2:4]) != ("A4", "A5"):
+                text += (" Its SDA is on %s and its SCL on %s, so a board cannot reach it: they go to A4 and A5."
+                         % tuple(p.nodes[2:4]))
+        elif isinstance(p, P.OledDisplay):
+            if p.dark:
+                text = "%s, an SSD1306 OLED at I2C address 0x%02X, is dark: %s." % (name, p.address, p.dark)
+            else:
+                shown = sum(map(sum, p.pixels()))
+                text = ("%s, an SSD1306 OLED at I2C address 0x%02X, is on and shows %d of its %d pixels lit."
+                        % (name, p.address, shown, P.OLED_WIDTH * P.OLED_HEIGHT))
+                if not (p.mirror_x and p.mirror_y):
+                    text += (" It is not mirrored both ways (0xA1 and 0xC8), so its picture is %s."
+                             % ("upside down" if not (p.mirror_x or p.mirror_y) else "mirrored"))
             if tuple(p.nodes[2:4]) != ("A4", "A5"):
                 text += (" Its SDA is on %s and its SCL on %s, so a board cannot reach it: they go to A4 and A5."
                          % tuple(p.nodes[2:4]))

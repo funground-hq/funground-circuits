@@ -148,6 +148,21 @@ filters, sample rate, interrupts, FIFO and motion processor (their registers kee
 **Two devices at one address** (an MPU-6050 and a DS3231 are both 0x68) both answer: a write goes to both, and a
 read is their bytes ANDed, as on an open-drain bus. The board says so in `i2c_problem`.
 
+## OLED display module (SSD1306) · `simplified`
+
+`c.oled(vcc, gnd, sda, scl, sa0)`: a 0.96 inch, 128 by 64 pixel OLED with an SSD1306, an I2C device at 0x3C (0x3D
+with `sa0`). On the circuit: its draw (500 Ω, 10 mA at 5 V, whatever is lit; assumed) and 4.7 kΩ pull-ups on SDA and
+SCL (assumed). It needs 3 V on VCC for its module's regulator. On the bus, the SSD1306's command set: each write
+starts with a control byte (0x00 commands, 0x40 data; with bit 7 set, one byte then another control byte). A command
+waiting for its bytes keeps waiting into the next write. It starts dark: display off (0xAE) and charge pump off; it
+shows its memory only after 0x8D 0x14 and 0xAF. Its memory is 8 pages of 128 bytes, bit 0 at the top of each page,
+filled at power-up with a fixed pattern of noise. Modelled: page, horizontal and vertical addressing (0x20), the
+column and page windows (0x21, 0x22), page mode's 0xB0–0xB7 and 0x00–0x17, invert (0xA6, 0xA7), all on (0xA4, 0xA5),
+and the two mirrorings: the screen shows column 0 at the left and page 0 at the top with 0xA1 and 0xC8, as on most
+modules, and is turned half a turn without. A read gives its status byte (bit 6 while the display is off). Kept, but
+changing nothing on the screen: contrast, start line, offset, multiplex, clock, precharge, scrolling. Not modelled:
+brightness, timing, a draw that rises with lit pixels, burn-in.
+
 ## Nano pin · `simplified`
 
 See [Nano_and_line_link.md](Nano_and_line_link.md): an output is 5 V or 0 V behind 25 Ω; an input leaks 100 MΩ; a

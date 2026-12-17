@@ -52,3 +52,12 @@ def test_the_tilt_example_wakes_the_sensor_and_gets_its_angles_back(capsys):
     assert "who am I: ['0x68']" in out and "asleep, it reads: (0, 0, 0)" in out
     assert "tilted pitch   20 roll  -60 -> reads x  -5604 y -13333 z   7698 -> roll  -60.0 pitch   20.0" in out
     assert "'90.0 deg/s'" in out and "temperature: 25.00 C" in out
+
+
+def test_the_oled_example_writes_words_and_a_bar(capsys):
+    runpy.run_path(str(EXAMPLES / "27_oled.py"))
+    out = capsys.readouterr().out
+    assert "as it starts, it is dark: its display is off" in out and "pixels of noise lit" in out
+    assert "#...#.#####.#.....#......###." + "." * 99 in out                          # the top row of HELLO
+    assert "#" * 63 + "." * 65 in out                                                # a bar half way: A0 reads 511
+    assert "is on and shows 535 of its 8192 pixels lit" in out

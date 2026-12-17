@@ -29,6 +29,7 @@ def everything():
     c.diode("w", "GND")
     c.clock_module("V+", "GND", "w", "b")
     c.mpu6050("V+", "GND", "w", "b")
+    c.oled("V+", "GND", "w", "b")
     uno, nano = Uno(), Nano()
     for board in (uno, nano):
         pwm = board.pin("D9")

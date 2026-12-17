@@ -17,6 +17,7 @@ and ``unknowns`` feed it.
 from __future__ import annotations
 
 import math
+import random
 from dataclasses import dataclass, field
 
 THERMAL_VOLTAGE = 1.380649e-23 * 300.15 / 1.602176634e-19   # kT/q at 27 °C (25.865 mV), as SPICE uses
@@ -749,5 +750,180 @@ class MotionSensor6050(_I2cModule):
         self.registers[register] = byte
 
 
+SSD1306 = {"pullup_ohms": 4700.0, "supply_ohms": 500.0}  # FC-S-045: a 0.96 inch 128x64 I2C module, at 5 V
+OLED_WIDTH, OLED_HEIGHT = 128, 64
+OLED_ARGS = {0x81: 1, 0x20: 1, 0x21: 2, 0x22: 2, 0x8D: 1, 0xA8: 1, 0xD3: 1, 0xD5: 1, 0xD9: 1, 0xDA: 1, 0xDB: 1,
+             0xA3: 2, 0x26: 6, 0x27: 6, 0x29: 5, 0x2A: 5}       # commands that take bytes after them, and how many
+
+
+@dataclass
+class OledDisplay(_I2cModule):
+    """An SSD1306 OLED display module, 128 by 64 pixels (the 0.96 inch kind with four pins): a chip with a picture
+    memory of 8 pages, each 128 columns of one byte, every byte eight pixels one above the other (bit 0 at the top).
+    It answers over I2C at 0x3C (0x3D with its address jumper moved: ``sa0``). FC-S-045 (CIR-5).
+
+    Every write starts with a control byte: 0x00 means commands follow, 0x40 means picture bytes follow (0x80 and 0xC0:
+    just one of them, then another control byte). It starts dark: its display off and its charge pump (the circuit
+    that makes the panel's high voltage) off, so a program sends 0x8D, 0x14 and then 0xAF."""
+    sa0: bool = False
+    pullup_ohms: float = SSD1306["pullup_ohms"]
+    supply_ohms: float = SSD1306["supply_ohms"]
+    min_volts = 3.0                                    # the module's regulator needs about this much on VCC
+    kind = "ssd1306"
+    model_name = "SSD1306"
+    fidelity = "simplified"
+    assumptions = ("Simplified: a command-level I2C device, at address 0x3C, with a 128 by 64 picture memory. Its "
+                   "display on and off, charge pump, addressing modes (page, horizontal and vertical), column and "
+                   "page ranges, invert, all-on, and its two mirrorings are modelled; the screen shows column 0 at "
+                   "the left and page 0 at the top once a program mirrors both (0xA1 and 0xC8), as most libraries "
+                   "do, and upside down without. Contrast, start line, offset, multiplex, timing, scrolling and "
+                   "the other settings are kept but change nothing on the screen. Its memory at power-up is a "
+                   "fixed pattern of noise, as a real one's is never clean. The module's 4.7 kilohm pull-ups and "
+                   "its draw (500 ohms, 10 mA at 5 V, whatever is lit) are on the circuit.")
+    units = {"sa0": ("", "address jumper moved (address 0x3D)"), "pullup_ohms": ("Ω", "pull-ups on SDA and SCL"),
+             "supply_ohms": ("Ω", "its own draw, as a resistance")}
+    sources = {"sa0": ("typical", "a module's address jumper as it comes"),
+               "pullup_ohms": ("typical", "a 0.96 inch module's pull-ups (assumed)"),
+               "supply_ohms": ("typical", "about 10 mA at 5 V with part of its screen lit (assumed)")}
+    model_values = (("address", 0x3C, "", 0x3C), ("width", 128, "pixels", 128.0), ("height", 64, "pixels", 64.0),
+                    ("address_sa0", 0x3D, "", 0x3D), ("mirror_x", 0xA1, "", 0xA1), ("mirror_y", 0xC8, "", 0xC8), ("column", 0, "", 0.0),
+                    ("pullup_ohms", 4.7, "kΩ", SSD1306["pullup_ohms"]), ("supply_ohms", 500, "Ω", 500.0),
+                    ("draw", 10, "mA", 10e-3), ("supply", 5, "V", 5.0))
+    unknowns = ("How bright it is, and how its draw rises with every pixel lit, are not modelled.",
+                "A real panel fades where it has been lit for a long time (burn-in); this one never does.")
+
+    def __post_init__(self):
+        self.pointer = 0
+        self._reset()
+
+    def _reset(self):
+        noise = random.Random(1306)
+        self.ram = [[noise.getrandbits(8) for _ in range(OLED_WIDTH)] for _ in range(OLED_HEIGHT // 8)]
+        self.on, self.pump, self.invert, self.all_on = False, False, False, False
+        self.mirror_x, self.mirror_y = False, False   # 0xA1 and 0xC8
+        self.contrast, self.mode = 0x7F, 2             # page addressing, as it starts
+        self.columns, self.pages = (0, OLED_WIDTH - 1), (0, OLED_HEIGHT // 8 - 1)
+        self.column, self.page = 0, 0
+        self.settings = {}                             # every other command it was sent, with its bytes: kept only
+        self._pending = []                             # a command still waiting for its bytes (they can come later)
+
+    @property
+    def address(self):
+        return 0x3D if self.sa0 else 0x3C
+
+    def params(self):
+        return {"sa0": self.sa0}
+
+    @property
+    def dark(self):
+        """Why nothing shows, in words, or "" if it is showing its memory."""
+        if not self.on:
+            return "its display is off, as it starts (0xAF turns it on)"
+        if not self.pump:
+            return "its charge pump is off, so the panel has no high voltage (0x8D, 0x14 turns it on)"
+        return ""
+
+    # --- the bus ---------------------------------------------------------------------------------------------------
+    def i2c_write(self, data, circuit_time):
+        """A write transfer: a control byte, then commands (0x00) or picture bytes (0x40); with its top bit set (0x80,
+        0xC0), just one byte follows and then another control byte."""
+        i = 0
+        while i < len(data):
+            control = data[i]
+            i += 1
+            handle = self._data if control & 0x40 else self._command
+            if control & 0x80:
+                if i < len(data):
+                    handle(data[i])
+                    i += 1
+            else:
+                for byte in data[i:]:
+                    handle(byte)
+                return
+
+    def i2c_read(self, count, circuit_time):
+        """Its status byte, again and again: bit 6 set while its display is off."""
+        return [0x40 if not self.on else 0x00] * count
+
+    def _command(self, byte):
+        if self._pending:
+            self._pending.append(byte)
+            if len(self._pending) > OLED_ARGS[self._pending[0]]:
+                self._apply(*self._pending)
+                self._pending = []
+        elif byte in OLED_ARGS:
+            self._pending = [byte]
+        else:
+            self._apply(byte)
+
+    def _apply(self, cmd, *args):
+        if cmd in (0xAE, 0xAF):
+            self.on = cmd == 0xAF
+        elif cmd == 0x8D:
+            self.pump = bool(args[0] & 0x04)
+        elif cmd == 0x81:
+            self.contrast = args[0]
+        elif cmd in (0xA6, 0xA7):
+            self.invert = cmd == 0xA7
+        elif cmd in (0xA4, 0xA5):
+            self.all_on = cmd == 0xA5
+        elif cmd in (0xA0, 0xA1):
+            self.mirror_x = cmd == 0xA1
+        elif cmd in (0xC0, 0xC8):
+            self.mirror_y = cmd == 0xC8
+        elif cmd == 0x20:
+            if args[0] & 3 != 3:                       # 3 is not a mode: its datasheet calls it invalid
+                self.mode = args[0] & 3
+        elif cmd == 0x21:
+            self.columns = (args[0] & 0x7F, args[1] & 0x7F)
+            self.column = self.columns[0]
+        elif cmd == 0x22:
+            self.pages = (args[0] & 7, args[1] & 7)
+            self.page = self.pages[0]
+        elif 0xB0 <= cmd <= 0xB7:                      # page addressing: which page
+            self.page = cmd & 7
+        elif cmd <= 0x0F:                              # page addressing: the column's low four bits
+            self.column = (self.column & 0x70) | cmd
+        elif 0x10 <= cmd <= 0x17:                      # ... and its high three
+            self.column = (self.column & 0x0F) | ((cmd & 7) << 4)
+        else:
+            self.settings[cmd if not 0x40 <= cmd <= 0x7F else 0x40] = args or cmd
+
+    def _data(self, byte):
+        self.ram[self.page][self.column] = byte
+        (c0, c1), (p0, p1) = self.columns, self.pages
+        if self.mode == 2:                             # page: along the page, back to its start after the last column
+            self.column = self.column + 1 if self.column < OLED_WIDTH - 1 else 0
+        elif self.mode == 0:                           # horizontal: along, then down a page
+            self.column += 1
+            if self.column > c1:
+                self.column = c0
+                self.page = self.page + 1 if self.page < p1 else p0
+        else:                                          # vertical: down, then along a column
+            self.page += 1
+            if self.page > p1:
+                self.page = p0
+                self.column = self.column + 1 if self.column < c1 else c0
+
+    # --- the screen ------------------------------------------------------------------------------------------------
+    def lit(self, x, y):
+        """Whether the pixel ``x`` across (0 to 127, from the left) and ``y`` down (0 to 63) is lit now."""
+        if self.dark:
+            return False
+        if self.all_on:
+            return True
+        column = x if self.mirror_x else OLED_WIDTH - 1 - x
+        row = y if self.mirror_y else OLED_HEIGHT - 1 - y
+        return bool((self.ram[row // 8][column] >> (row % 8)) & 1) != self.invert
+
+    def pixels(self):
+        """The screen as it looks now: 64 rows of 128 booleans, True where lit, top row first."""
+        return [[self.lit(x, y) for x in range(OLED_WIDTH)] for y in range(OLED_HEIGHT)]
+
+    def picture(self, lit="#", dark="."):
+        """The screen as 64 lines of text, one character a pixel."""
+        return ["".join(lit if v else dark for v in row) for row in self.pixels()]
+
+
 KINDS = {cls.kind: cls for cls in (Resistor, Switch, Potentiometer, LightSensor, VoltageSource, Diode, LED,
-                                   Capacitor, RealTimeClock, MotionSensor6050)}
+                                   Capacitor, RealTimeClock, MotionSensor6050, OledDisplay)}

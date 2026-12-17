@@ -76,6 +76,7 @@ Short of time, or want a goal? [The learner ladder](ladder/README.md) takes one 
 | 19 | [A display that talks](19_a_display_that_talks.md) | A compiled sketch writes on a 16×2 I2C display; three ways to get a blank one | 20 |
 | 33 | [A knob that turns forever](33_a_knob_that_turns_forever.md) | A rotary encoder: which way it turns, counting on interrupts, and what polling gets wrong | 20 |
 | 34 | [Temperatures on one wire](34_temperatures_on_one_wire.md) | Two DS18B20s on one wire: the pull-up, addresses, and fine or fast readings | 20 |
+| 35 | [A touch lamp from foil](35_a_touch_lamp_from_foil.md) | A foil plate as a capacitor: timing it through a resistor, baselines, and bigger resistors | 20 |
 
 ## Words you will meet
 

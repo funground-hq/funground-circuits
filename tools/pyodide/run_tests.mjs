@@ -42,7 +42,7 @@ const suites = ["test_circuits.py", "test_board.py", "test_instruments.py", "tes
                 "test_mpu6050.py", "test_oled.py", "test_lcd_backpack.py", "test_dht11.py", "test_slot_sensor.py",
                 "test_line_sensor.py", "test_shift_register.py", "test_motor_driver.py", "test_stepper.py",
                 "test_lcd.py", "test_i2c_lcd.py",
-                "test_rotary_encoder.py", "test_ds18b20.py"];
+                "test_rotary_encoder.py", "test_ds18b20.py", "test_touch_plate.py"];
 copy(path.join(repo, "tests"), "/work/tests", [...suites, "clock_fake.py"]);   // the clock's test stand-in (FC-S-017)
 py.FS.mkdirTree("/work/tests/firmware/arduino");                 // the compiled sketch the LCD tests run (FC-S-038)
 py.FS.writeFile("/work/tests/firmware/arduino/hello_lcd.hex",

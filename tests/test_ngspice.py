@@ -139,3 +139,19 @@ def test_ds18b20s_and_a_module_s_pull_up_agree_with_ngspice():
     c.ds18b20("p", "q", "GND", module=True)
     c.resistor("q", "GND", 1e6)                         # a pin's input
     agree(c, 0.001)
+
+
+def test_a_touched_plate_charging_through_a_megohm_agrees_with_ngspice():
+    c = circuits.Circuit()
+    c.battery("p", "GND", 5)
+    c.resistor("p", "plate", 1e6)
+    c.touch_plate("plate", touched=True)
+    tau = 1e6 * 110e-12
+    times, spice = ngspice.transient(c, 3 * tau, tau / 200, ["plate"])
+    previous = 0.0
+    for t in (tau / 2, tau, 2 * tau, 3 * tau):
+        native = c.run(t - previous).v("plate")
+        previous = t
+        k = min(range(len(times)), key=lambda i: abs(times[i] - t))
+        assert abs(native - spice["plate"][k]) <= 0.01 * spice["plate"][k]
+        assert abs(native - 5 * (1 - math.exp(-t / tau))) <= 0.01 * 5

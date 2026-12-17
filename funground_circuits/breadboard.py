@@ -363,6 +363,140 @@ class Layout:
             return cls.from_dict(json.load(fh), circuit)
 
 
+# --- the circuit the breadboard builds (FC-S-004i) -----------------------------------------------------------------
+JOIN_OHMS = 0.001                            # a strip or wire joining two of the board's nets, taken as 1 mΩ (assumed)
+
+
+class Built:
+    """What ``build`` made: ``circuit`` (with its own board, if the layout's circuit has one), and how it differs
+    from the document: ``left_out`` (parts with no leg on the breadboard), ``off_board`` ((part, terminal) legs not
+    placed), ``split`` (document net -> the nets its legs are really on, when the breadboard does not join them all),
+    ``joined`` (net -> the document nets a strip or wire really joins into it) and ``renamed`` (document net -> the
+    net its legs are on, when only that changed)."""
+
+    def __init__(self, circuit):
+        self.circuit = circuit
+        self.left_out, self.off_board = [], []
+        self.split, self.joined, self.renamed = {}, {}, {}
+
+    @property
+    def same(self):
+        """True when the breadboard builds just the document's circuit: the same parts on the same nets."""
+        return not (self.left_out or self.off_board or self.split or self.joined or self.renamed)
+
+    def differences(self):
+        """How the built circuit differs from the document, one line each, in words."""
+        out = ["%s is not on the breadboard, so it is not in the circuit" % name for name in self.left_out]
+        out += ["%s's %s leg is not on the breadboard, so it is joined to nothing" % leg for leg in self.off_board]
+        for net, pieces in sorted(self.split.items()):
+            out.append("net %s is in %d pieces the breadboard does not join: %s" % (net, len(pieces),
+                                                                                  "; ".join(pieces)))
+        for net, nets in sorted(self.joined.items()):
+            out.append("the breadboard puts legs the document has on %s on one net (%s)" % (" and ".join(nets), net))
+        for net, built in sorted(self.renamed.items()):
+            out.append("net %s is not joined to the board's %s pin: its legs are on a strip of their own (%s)"
+                       % (net, net, built))
+        return out
+
+
+def build(layout):
+    """The circuit the breadboard really builds, as a ``Built``: each set of joined strips (``groups``) is one net,
+    whatever the document says. A part with no leg on the breadboard is left out; a leg not placed is joined to
+    nothing. A layout that matches the document, with every part placed and every join made, builds the document's
+    circuit exactly: the same parts, in the same order, on the same nets, with the board's pins as they are now. So a
+    program run on it gives the same answers, and one run on a wrongly built breadboard shows the real mistake (an
+    LED whose leg is in the wrong column stays dark)."""
+    from .circuit import Circuit                     # here, not at the top: circuit imports nothing of this
+    doc = layout.circuit
+    group = layout._group_of()
+    board_nets = layout._board_nets() if doc.board is not None else set()
+    order = {p.name: k for k, p in enumerate(doc.parts)}
+    legs = sorted(layout.legs(), key=lambda leg: (order.get(leg[0], 0), doc[leg[0]].terminals.index(leg[1])))
+    members = {}                                     # group -> [(part, terminal, hole, document net)]
+    for leg in legs:
+        members.setdefault(group[strip_of(leg[2])], []).append(leg)
+    pins = {}                                        # group -> board nets whose pins are wired into it
+    for strip, g in group.items():
+        if strip[0] == "pin":
+            pins.setdefault(g, []).append(strip[1])
+
+    def where(g):
+        return describe(strip_of(members[g][0][2])) if g in members else describe(sorted(
+            (s for s, h in group.items() if h == g), key=str)[0])
+
+    # each group's net: a pin's, else its first leg's (a board net's own name is kept for its pin)
+    name, claims = {}, {}
+    for g in list(members) + [g for g in pins if g not in members]:
+        if g in pins:                                # two pins here: the one its legs' net names, else GND first
+            mine = {leg[3] for leg in members.get(g, ())}
+            name[g] = sorted(pins[g], key=lambda n: (n not in mine, n not in GROUND_NAMES, n))[0]
+            continue
+        net = members[g][0][3]
+        if net in board_nets or (doc.board is not None and net in GROUND_NAMES):
+            name[g] = "%s at %s" % (net, where(g))
+        else:
+            claims.setdefault(net, []).append(g)
+    for net, gs in claims.items():
+        keep = max(gs, key=lambda g: len(members[g])) if len(gs) > 1 else gs[0]
+        for g in gs:
+            name[g] = net if g == keep else "%s at %s" % (net, where(g))
+
+    out = Built(None)
+    nets_of = {}                                     # document net -> the built nets its legs are on
+    for g, legs_here in members.items():
+        for _part, _terminal, _hole, net in legs_here:
+            nets_of.setdefault(net, set()).add(name[g])
+        doc_nets = sorted({leg[3] for leg in legs_here} | set(pins.get(g, ())), key=str)
+        distinct = []
+        for n in doc_nets:
+            if not any(_same_net(n, m) for m in distinct):
+                distinct.append(n)
+        if len(distinct) > 1:
+            out.joined[name[g]] = distinct
+    for net, built_nets in nets_of.items():
+        if len(built_nets) > 1:                      # where each piece is, and whose legs it holds
+            out.split[net] = ["%s (%s)" % (where(g), ", ".join(
+                "%s %s" % (leg[0], leg[1]) for leg in members[g] if leg[3] == net))
+                for g in members if name[g] in built_nets]
+        elif next(iter(built_nets)).startswith("%s at " % net):   # a board net's legs, not wired to its pin
+            out.renamed[net] = next(iter(built_nets))
+    hole_net = {(leg[0], leg[1]): name[group[strip_of(leg[2])]] for leg in legs}
+
+    data = doc.to_dict()
+    kept = []
+    for d in data["parts"]:
+        placed = [t for t in d["nodes"] if (d["name"], t) in hole_net]
+        if not placed:
+            out.left_out.append(d["name"])
+            continue
+        for t in d["nodes"]:
+            if (d["name"], t) in hole_net:
+                d["nodes"][t] = hole_net[(d["name"], t)]
+            else:
+                d["nodes"][t] = "%s %s, off the breadboard" % (d["name"], t)
+                out.off_board.append((d["name"], t))
+        kept.append(d)
+    data["parts"] = kept
+    data["name"] = doc.name
+    circuit = Circuit.from_dict(data)
+    for g, nets in pins.items():                     # two of the board's nets joined on the breadboard: a short
+        for k, extra in enumerate(sorted(n for n in nets if n != name[g])):
+            circuit.add(P.Resistor("breadboard join %s-%s" % (name[g], extra), ohms=JOIN_OHMS), name[g], extra)
+            out.joined.setdefault(name[g], sorted(set(nets), key=str))
+    circuit.parts.sort(key=lambda p: order.get(p.name, len(order)))   # the document's order: the same equations
+    circuit.time = doc.time
+    for p in circuit.parts:                          # what each part holds now (a capacitor's charge)
+        twin = order.get(p.name)
+        if twin is not None and hasattr(p, "accept"):
+            p.volts, p.amps = doc.parts[twin].volts, doc.parts[twin].amps
+    circuit.revision += 1
+    if circuit.board is not None:
+        circuit.board._solve()
+    circuit.built_from = layout
+    out.circuit = circuit
+    return out
+
+
 # --- the drawing --------------------------------------------------------------------------------------------------
 PITCH = 18.0                                 # px between holes (0.1 inch)
 LEFT = 120.0                                 # room for the board's pins on the left

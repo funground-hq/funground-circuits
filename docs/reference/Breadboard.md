@@ -236,6 +236,45 @@ backwards LED is dark; the loose wire's resistor has one leg in a column of its 
 run beside a program's checks in `checks.run`. A layout that does not match, or is unfinished, is a failed check
 whose reasons are `explain()` lines. It is never an exception. See [Checks.md](Checks.md#the-breadboard).
 
+## The circuit the breadboard builds
+
+*FC-S-004i.* `breadboard.build(layout)` returns a `Built`: `built.circuit` is the circuit the breadboard really makes,
+and the rest says how it differs from the document. `checks.run(..., as_built=layout)` runs a program on it
+([Checks.md](Checks.md#running-on-the-circuit-the-breadboard-builds)).
+
+**How it is made.** Each set of joined strips (`layout.groups()`: strips joined by their own metal and by wires) is
+one net:
+
+| The set of strips holds | Its net is called |
+|---|---|
+| a wire to a board pin | the pin's net (`D9`, `5V`, `GND`) |
+| legs of one document net, in one place | that net, as the document has it |
+| legs of a net in several places | the place with the most legs keeps the name; the others are `a at column 23, a–e` |
+| legs of a board net with no wire to its pin | `D9 at column 20, a–e`: not the pin's net, so not joined to it |
+
+- A part with no leg on the breadboard is left out. A leg not placed is on a net of its own (`LED1 cathode, off the
+  breadboard`), joined to nothing.
+- Two of the board's pins wired into one set are joined by a 1 mΩ resistor (`breadboard join D9-D10`, assumed): a
+  short, as the breadboard really makes one.
+- Its board is the document's kind, with its pins set as they are now. Capacitors keep their charge.
+- The parts keep the document's order, so a layout that matches gives the same equations and the same answers, to
+  the last bit.
+
+| `Built` | Means |
+|---|---|
+| `circuit` | the circuit, with its own board; the document is never changed |
+| `same` | True when it is just the document's circuit |
+| `left_out`, `off_board` | parts with no leg placed; (part, leg) not placed |
+| `split` | document net → its pieces, where each is and whose legs it holds |
+| `joined` | net → the document nets the breadboard puts on it (a layout made before the circuit changed, or two pins joined) |
+| `renamed` | board net → its legs' own net, when no wire reaches its pin |
+| `differences()` | all of that in words, one line each |
+
+What it cannot show yet: a breadboard that joins two nets as it is being built is refused by `place` and `wire`
+(the rule above). So the mistakes it runs are gaps (a leg one column off, a missing wire, a part not placed) and
+layouts made before the circuit changed. Running a refused placement, such as an LED turned round, is a later story
+(FC-S-004j).
+
 ## How true it is
 
 - **True:** the strips of a half-size breadboard (columns of five, the centre channel), the 0.1 inch spacing, and
@@ -246,7 +285,7 @@ whose reasons are `explain()` lines. It is never an exception. See [Checks.md](C
     LED's legs will not stretch across ten columns.
   - Parts are drawn as small symbols, not to scale.
 - **Not drawn:** contact resistance and the clip's own capacitance. The view adds nothing to the circuit, so the
-  answers are the document's.
+  answers are the document's, and the built circuit's (`build`) are the same when the layout matches.
 
 ## Later slices (not in this one)
 
@@ -255,3 +294,4 @@ whose reasons are `explain()` lines. It is never an exception. See [Checks.md](C
 | FC-S-004c | move a part or a wire with the mouse; a refused move snaps back and shows the reason |
 | FC-S-004d | lead spacing per part (an LED's legs are 0.1 inch apart, a resistor's bend to 0.4–0.5 inch), as a warning |
 | FC-S-004h | the Nano's real pinout (two rows of 15, 0.6 inch apart), so a Nano sits on the breadboard as a real one does |
+| FC-S-004j | let a placement the rule refuses be made on purpose (an LED turned round, a short), and run it as built |

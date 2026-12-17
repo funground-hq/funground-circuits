@@ -119,6 +119,20 @@ The first report passes. The second has the LED turned round on the breadboard. 
 because the program is fine. The breadboard's checks fail, and each failure says which legs are in the wrong strip.
 That is what you would want to know before you switch a real board on.
 
+The last two reports run the program on the breadboard itself, as it is built (`as_built=layout`). With the
+breadboard right, the answers are the same as the document's. Then the LED's anode goes one column too far, into
+column 23. Nothing is refused, because that column is empty, but nothing joins it to the resistor either. On a real
+board the LED would stay dark, and here it does too:
+
+```
+Run on the circuit the breadboard builds: not the document's:
+      - net a is in 2 pieces the breadboard does not join: column 24, a–e (R2 b); column 23, a–e (LED1 anode)
+FAIL  LED1 is lit at 1.5 s (at 1.500 s): it carries 0.00 mA
+```
+
+The program is the same and the circuit drawing is the same. Only where one leg went is different, and that is
+enough.
+
 ## Your turn
 
 Lay out lesson 5's button on a breadboard. A push button's two legs must go in different strips. Which strips, and

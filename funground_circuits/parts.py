@@ -448,5 +448,65 @@ class Capacitor(Part):
         return {"volts": v, "amps": i, "watts": v * i}
 
 
+# A foil touch sensor (FC-S-056, CAP): a piece of foil on a pin, read by how long it takes to charge.
+TOUCH = {
+    "plate_farads": 10e-12,       # typical: a few square centimetres of foil, its wire and the pin, to their
+                                  # surroundings (assumed; measure yours)
+    "body_farads": 100e-12,       # typical: a person to their surroundings, the 100 pF of the human-body model
+    "send_ohms": 1e6,             # the CapacitiveSensor library's suggested resistor, 1 megohm and up
+    "timeout_seconds": 2.0,       # the library's CS_Timeout_Millis: 2000 ms
+}
+
+
+@dataclass
+class TouchPlate(Capacitor):
+    """A touch sensor made of foil (FC-S-056, CAP): a plate of foil on a pin, which is a small capacitor to the
+    things round it. Touch it and your body joins it, and the capacitor is ten times bigger. A board times how long a
+    resistor takes to charge it (``board.capacitive_sense``): longer means touched.
+
+    ``plate_farads``: the foil, its wire and the pin, to their surroundings; ``body_farads``: what a touch adds;
+    ``touched``: a finger on it. Its capacitance (``farads``) follows these."""
+    touched: bool = False
+    plate_farads: float = TOUCH["plate_farads"]
+    body_farads: float = TOUCH["body_farads"]
+    kind = "touch_plate"
+    terminals = ("plate", "gnd")
+    fidelity = "simplified"
+    units = {"touched": ("", "a finger on it"), "plate_farads": ("F", "the foil, its wire and the pin, to their "
+             "surroundings"), "body_farads": ("F", "what a touch adds"), "start_volts": ("V", "voltage at the start")}
+    sources = {"touched": ("ideal", "funground's default: nobody touching"),
+               "plate_farads": ("typical", "a few square centimetres of foil and its wire (assumed: measure yours)"),
+               "body_farads": ("typical", "the human-body model's 100 pF, a person to their surroundings"),
+               "start_volts": ("ideal", "funground's default: empty")}
+    model_values = (("plate_farads", 10, "pF", 10e-12), ("body_farads", 100, "pF", 100e-12),
+                    ("step_error", 0.1, "%", 0.001))
+    assumptions = ("Simplified: the foil is a capacitor from its pin to GND, 10 pF untouched; a touch adds the body's "
+                   "100 pF at once, all of it, as if the finger were on bare foil. A real body's capacitance is to "
+                   "the room and the earth, not to the board's GND, and only part of it couples through a cover. "
+                   "Repath sizes the time steps so the error in each stays under about 0.1 %.")
+    unknowns = ("How much a real body adds depends on the person, their shoes, the room and the cover on the foil: "
+                "measure untouched and touched readings on the bench and set the threshold between them.",
+                "Mains hum picked up by a body, and the board's own noise, are not modelled: real readings jump "
+                "about.")
+
+    def __post_init__(self):
+        self.farads = self._total()
+        super().__post_init__()
+
+    def _total(self):
+        plate = getattr(self, "plate_farads", TOUCH["plate_farads"])
+        body = getattr(self, "body_farads", TOUCH["body_farads"])
+        return plate + (body if getattr(self, "touched", False) else 0.0)
+
+    def __setattr__(self, name, value):
+        super().__setattr__(name, value)
+        if name in ("touched", "plate_farads", "body_farads"):
+            super().__setattr__("farads", self._total())
+
+    def params(self):
+        return {"touched": self.touched, "plate_farads": self.plate_farads, "body_farads": self.body_farads,
+                "start_volts": self.start_volts}
+
+
 KINDS = {cls.kind: cls for cls in (Resistor, Switch, Potentiometer, LightSensor, VoltageSource, Diode, LED,
-                                   Capacitor)}
+                                   Capacitor, TouchPlate)}

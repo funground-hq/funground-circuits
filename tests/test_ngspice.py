@@ -89,3 +89,19 @@ def test_pwm_through_an_rc_filter_agrees_with_ngspice():
         c.run(when - c.time)
         k = min(range(len(times)), key=lambda i: abs(times[i] - when))
         assert c["C1"].volts == pytest.approx(spice["f"][k], abs=0.01 * 5 * 64 / 255)
+
+
+def test_a_touched_plate_charging_through_a_megohm_agrees_with_ngspice():
+    c = circuits.Circuit()
+    c.battery("p", "GND", 5)
+    c.resistor("p", "plate", 1e6)
+    c.touch_plate("plate", touched=True)
+    tau = 1e6 * 110e-12
+    times, spice = ngspice.transient(c, 3 * tau, tau / 200, ["plate"])
+    previous = 0.0
+    for t in (tau / 2, tau, 2 * tau, 3 * tau):
+        native = c.run(t - previous).v("plate")
+        previous = t
+        k = min(range(len(times)), key=lambda i: abs(times[i] - t))
+        assert abs(native - spice["plate"][k]) <= 0.01 * spice["plate"][k]
+        assert abs(native - 5 * (1 - math.exp(-t / tau))) <= 0.01 * 5

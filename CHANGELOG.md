@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **A touch plate made of foil** (FC-S-056, CAP): `c.touch_plate(pin)`, a 10 pF capacitor that grows by a body's
+  100 pF while touched (typical numbers, said to be so). `board.capacitive_sense(send, receive, samples)` times it as
+  the CapacitiveSensor library does: each edge is solved through in the circuit's own time, so the readings follow
+  the RC formula (and ngspice), the pin's own input leak included. It gives −2 with a reason when there is no
+  resistor. A bench card you hold to touch, a traced record, example 38 (a touch lamp) and lesson 35. Its firmware
+  side is not there yet: fg_link has no command for touch sensing (DEV-28).
 - **An Uno** (FC-S-021, CIR-22): `circuits.Uno(circuit)`, the same chip as the Nano on the bigger board. A0 to A5
   only, the same PWM pins, 5 V and 3.3 V, and the L light driven through a buffer that follows pin 13, as on the R3.
   Its headers are listed in order as printed on the board, and `uno_picture.wiring_svg` draws them with a lead from

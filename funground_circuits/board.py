@@ -184,6 +184,8 @@ class Nano:
         self.circuit = circuit or Circuit(self.TYPE)
         self.step = step
         self._last_read = {}
+        self.touch_problem = ""                       # why the last capacitive_sense gave -2
+        self.touch_last = None                         # its last cycle: (seconds to HIGH, seconds to LOW)
         c = self.circuit
         c.add(Supply("5V supply", volts=5.0, ohms=0.05,
                      rating=P.Rating(max_current=0.5, source="the USB supply's 500 mA fuse")), "5V", "GND")
@@ -308,6 +310,74 @@ class Nano:
         """Move the circuit's own time on (capacitors charge); the sketch's frame rate never sets the step."""
         if seconds > 0:
             self.result = self.circuit.run(seconds, self.step)
+
+    # --- a touch sensor, as the CapacitiveSensor library times it (FC-S-056, CAP) -----------------------------------
+    def capacitive_sense(self, send, receive, samples=30):
+        """How long, in microseconds, a resistor from pin ``send`` takes to charge and then discharge pin ``receive``
+        and what is on it (a foil plate), added up over ``samples`` cycles, as ``cs.capacitiveSensorRaw(samples)``.
+        Bigger means more capacitance: a finger on the foil.
+
+        Each cycle, as the library does it: ``receive`` is held LOW for 10 µs and let go, ``send`` goes HIGH, and the
+        time until ``receive`` reads HIGH is measured; ``receive`` is charged right up, ``send`` goes LOW, and the time
+        until it reads LOW is measured. The circuit is solved through each edge in its own time. One cycle is
+        measured; the plate gives the same every time here, so the rest are counted as the same and the board's time
+        moves on by all of them. -2 (the library's timeout) if an edge takes over 2 s, with the reason in
+        ``touch_problem``.
+
+        The library counts turns of a loop, not microseconds: how many a microsecond depends on the chip, its clock
+        and the library's version, so compare readings with each other, not with a real board's numbers."""
+        tx, rx = self._check(send), self._check(receive)
+        if tx == rx:
+            raise ValueError("send and receive must be two different pins, not both %s" % tx)
+        samples = int(samples)
+        if samples < 1:
+            raise ValueError("samples must be 1 or more, not %r" % (samples,))
+        self.touch_problem = ""
+        limit = P.TOUCH["timeout_seconds"]
+        self.write(tx, 0)
+        self.write(rx, 0)                              # the plate emptied
+        self.advance(10e-6)
+        self.mode(rx, "input")
+        self.write(tx, 1)
+        rise = self._edge(rx, True, limit)
+        if rise is None:
+            self.touch_problem = ("%s never read HIGH within %g s of %s going HIGH: is there a resistor from %s to %s?"
+                                  % (rx, limit, tx, tx, rx))
+            self.write(tx, 0)
+            return -2
+        self.write(rx, 1)                              # charged right up, for a moment
+        self.advance(1e-6)
+        self.mode(rx, "input")
+        self.write(tx, 0)
+        fall = self._edge(rx, False, limit)
+        if fall is None:
+            self.touch_problem = ("%s never read LOW within %g s of %s going LOW: something holds it up"
+                                  % (rx, limit, tx))
+            return -2
+        self.touch_last = (rise, fall)
+        if samples > 1:
+            self.advance((samples - 1) * (rise + fall + 11e-6))
+        return int(round(samples * (rise + fall) * 1e6))
+
+    def _edge(self, net, rising, limit):
+        """Seconds until ``net`` crosses the pin's HIGH (or LOW) threshold, stepping the circuit through its own time;
+        None if it has not by ``limit``. The crossing is found between two steps, each at most a twentieth of the time
+        so far."""
+        target = PIN_MODEL["high_above"] if rising else PIN_MODEL["low_below"]
+        before = self.result.v(net) if self.result.ok else 0.0
+        t = 0.0
+        while t < limit:
+            dt = min(max(0.25e-6, 0.05 * t), limit - t)
+            self.result = self.circuit.run(dt)
+            if not self.result.ok:
+                return None
+            v = self.result.v(net)
+            t += dt
+            if (v >= target) if rising else (v <= target):
+                share = (target - before) / (v - before) if v != before else 1.0
+                return t - dt + share * dt
+            before = v
+        return None
 
     def now(self):
         """Solve for this moment, without moving time, and return the Result (also kept as ``nano.result``)."""

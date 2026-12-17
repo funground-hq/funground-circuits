@@ -27,6 +27,7 @@ def everything():
     c.potentiometer("V+", "w", "GND")
     c.switch("b", "GND")
     c.diode("w", "GND")
+    c.touch_plate("b")
     uno, nano = Uno(), Nano()
     for board in (uno, nano):
         pwm = board.pin("D9")

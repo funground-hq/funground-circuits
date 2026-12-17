@@ -85,6 +85,12 @@ class Circuit:
     def capacitor(self, a, b, farads, start_volts=0.0, name=None):
         return self.add(P.Capacitor(name or self._auto("C"), farads=farads, start_volts=start_volts), a, b)
 
+    def touch_plate(self, plate, gnd="GND", touched=False, name=None):
+        """A touch sensor made of foil (``F1``, ...) on net ``plate``: a small capacitor to ``gnd`` that grows when
+        touched. Join it to a pin, and that pin to another through a resistor of 1 megohm or more; read it with
+        ``board.capacitive_sense(send, receive)``. ``.touched`` puts a finger on it."""
+        return self.add(P.TouchPlate(name or self._auto("F"), touched=touched), plate, gnd)
+
     def records(self, board=False):
         """Every part's record (``Part.record``); the board's own parts too with ``board=True``."""
         return [p.record() for p in self.parts if board or not getattr(p, "board_part", False)]
@@ -534,6 +540,10 @@ class Result:
         elif isinstance(p, P.Potentiometer):
             text = ("%s is turned %d%% of the way; its wiper sits at %s." % (name, round(100 * p.turn),
                                                                             _si(r["wiper_volts"], "V")))
+        elif isinstance(p, P.TouchPlate):
+            text = ("%s, a foil touch plate, is %s: %s to its surroundings (%s of foil and wire%s), with %s on it."
+                    % (name, "touched" if p.touched else "not touched", _si(p.farads, "F"), _si(p.plate_farads, "F"),
+                       (", %s of body" % _si(p.body_farads, "F")) if p.touched else "", _si(r["volts"], "V")))
         elif isinstance(p, P.Switch):
             text = "%s is %s: %s flows through it." % (name, "closed" if p.closed else "open", _si(r["amps"], "A"))
         else:

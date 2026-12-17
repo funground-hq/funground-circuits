@@ -180,12 +180,16 @@ class Bench:
                         p.closed = pressed
                     elif clicked:
                         p.closed = not p.closed
+                elif isinstance(p, P.TouchPlate):
+                    p.touched = pressed                 # a finger on the foil while the mouse is held on its card
                 elif isinstance(p, (P.Potentiometer, P.LightSensor)) and clicked and slider:
                     self._dragging = (p, x, w)
         self._scope_mouse(mx, my, clicked)
         for p in self.cards():                          # a button let go of outside its card opens again
             if isinstance(p, P.Switch) and p.momentary and p is not self.hover:
                 p.closed = False
+            if isinstance(p, P.TouchPlate) and p is not self.hover:
+                p.touched = False
         if self._dragging:
             if not pressed:
                 self._dragging = None
@@ -277,6 +281,10 @@ class Bench:
             f.fill(*FAINT)
             f.text_size(10)
             f.text("hold to press" if p.momentary else "click to switch", x + 12, y + h - 8)
+        elif isinstance(p, P.TouchPlate):
+            f.fill(*FAINT)
+            f.text_size(10)
+            f.text("hold to touch", x + 12, y + h - 8)
 
     def _readings(self, p):
         if not self.result or not self.result.ok:
@@ -291,6 +299,8 @@ class Bench:
             else:
                 lines[0] = "%s · %s" % (p.mode.replace("_", " "), ("HIGH" if p.level else "LOW") if p.mode ==
                                         "output" else "reads %d" % self.nano._last_read.get(p.nodes[0], 0))
+        elif isinstance(p, P.TouchPlate):
+            lines.append("%s · %s" % ("touched" if p.touched else "not touched", _si(p.farads, "F")))
         else:
             lines.append("P  " + _si(r["watts"], "W"))
         if hasattr(self.result.solution, "pieces"):   # a pin is doing PWM: every meter shows the average, as a real one
@@ -390,6 +400,13 @@ class Bench:
             f.line(cx + 4, cy + 10, cx, cy + 6)
         elif isinstance(p, P.Resistor):
             _zigzag(cx, cy)
+        elif isinstance(p, P.TouchPlate):                # a square of foil, and a fingertip on it when touched
+            f.rect(cx - 14, cy - 10, 28, 20, 2)
+            f.line(cx, cy + 10, cx, cy + 20)
+            if p.touched:
+                f.fill(230, 190, 160)
+                f.circle(cx + 4, cy - 2, 14)
+                f.no_fill()
         elif isinstance(p, P.Capacitor):
             f.line(cx - 4, cy - 14, cx - 4, cy + 14)
             f.line(cx + 4, cy - 14, cx + 4, cy + 14)
@@ -562,7 +579,8 @@ def _kind_label(p, board="Nano"):
         return "on the board"
     if isinstance(p, P.Switch) and p.momentary:
         return "push button"
-    return {"led": "LED", "light_sensor": "light sensor (LDR)"}.get(p.kind, p.kind.replace("_", " "))
+    return {"led": "LED", "light_sensor": "light sensor (LDR)",
+            "touch_plate": "touch plate (foil)"}.get(p.kind, p.kind.replace("_", " "))
 
 
 def _value_label(p):

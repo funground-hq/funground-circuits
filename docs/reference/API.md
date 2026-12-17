@@ -26,6 +26,7 @@ before the values are the nets its ends join, in order.
 | `c.potentiometer(a, wiper, b, ohms=10000, turn=0.5, name=None)` | end a, wiper, end b | `turn`: 0 puts the wiper at b, 1 at a |
 | `c.light_sensor(a, b, lux=300.0, name=None)` | a, b | `lux`: the light on it |
 | `c.capacitor(a, b, farads, start_volts=0.0, name=None)` | a, b | `farads`; `start_volts` its charge at the start |
+| `c.touch_plate(plate, gnd="GND", touched=False, name=None)` | plate, GND | a foil touch plate (`F1`...): 10 pF, 110 pF while `.touched`. Join its pin to another through 1 MΩ or more |
 | `c.add(part, *nets)` *(developer)* | | any `Part` object |
 
 ```python
@@ -106,6 +107,7 @@ with `onboard_led`, the L light on D13.
 | `nano.analog_read(pin)` | 0 to 1023 from the pin's voltage (10 bits, 5 V reference) |
 | `nano.volts(net)` | the voltage at any net now |
 | `nano.advance(seconds)` | move the circuit's time on (capacitors charge) |
+| `nano.capacitive_sense(send, receive, samples=30)` | as `cs.capacitiveSensorRaw(samples)`: microseconds for a resistor from `send` to charge `receive` (a touch plate) to HIGH and let it fall to LOW, added up over the samples; the board's time moves on by them. Bigger: touched. `-2` (the library's timeout, 2 s) with the reason in `nano.touch_problem` |
 | `nano.now()` | solve for this moment without moving time; returns the Result (also `nano.result`) |
 | `nano.result` | the last `Result` |
 | `nano.pin(pin)` *(developer)* | the `Pin` part for a pin |

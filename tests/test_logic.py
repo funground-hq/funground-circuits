@@ -307,12 +307,15 @@ def test_the_bench_labels_each_chip():
     assert _kind_label(c["U3"]) == "counter (74HC393)" and _kind_label(c["U4"]) == "digit decoder (74HC4511)"
 
 
-def test_the_bench_draws_logic_chips_and_a_one_digit_display(tmp_path):
-    """Every chip's card and the digit's card draw headless (the display card held four digits only before)."""
+def test_the_bench_draws_logic_chips_and_a_one_digit_display():
+    """Every chip's card and the digit's card draw headless (the display card held four digits only before). No
+    tmp_path fixture: Pyodide's stand-in for pytest has none (it skips here anyway, with no funground)."""
     funground = pytest.importorskip("funground")
     import os
+    import tempfile
+    from pathlib import Path
     from funground import api
-    sketch = tmp_path / "logic_bench.py"
+    sketch = Path(tempfile.mkdtemp()) / "logic_bench.py"
     sketch.write_text('''import funground as f
 import funground_circuits as circuits
 c = circuits.Circuit("Logic on the bench")

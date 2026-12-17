@@ -11,6 +11,12 @@
   generator whose `yield` is `delay`, or a `loop(board, t)`) in the circuit's time and judges checks on pin levels,
   blink timing, PWM duty and currents, with events (the room goes dark, a button is pressed). The report names the
   first failed check and its time. Lesson 13 and `docs/reference/Checks.md`.
+- **A case for the night light** (FC-S-020, the 3-day rung's days 2 and 3). `case.plan(circuit)` works out a tray,
+  a lid and a USB slot from the parts list, as plain numbers: every hole is the part plus its tolerance plus a
+  clearance, each with its reason, and every choice not in the circuit is an assumption line. Your caliper readings
+  replace the nominal sizes. `case.make_solids(plan)` turns the plan into a tray, a lid and a test coupon to print,
+  with funground-solid, through the new optional extra `case`. `examples/ladder/night_light_case.py` saves them as
+  3MF files and a picture.
 
 ## 0.1.0 (not yet on PyPI)
 

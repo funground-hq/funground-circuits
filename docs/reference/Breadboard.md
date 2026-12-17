@@ -230,6 +230,12 @@ Lesson 9 (how true is it?) has no circuit of its own.
 ![Lesson 7's mistakes on a breadboard. The LED with no resistor glows red and reads 115 mA, 574% of rated; the
 backwards LED is dark; the loose wire's resistor has one leg in a column of its own.](../images/breadboard_mistakes.svg)
 
+## Checking a breadboard with a program
+
+*FC-S-004f.* `checks.matches_circuit(layout)` and `checks.all_placed(layout)` (both: `*checks.breadboard(layout)`)
+run beside a program's checks in `checks.run`. A layout that does not match, or is unfinished, is a failed check
+whose reasons are `explain()` lines. It is never an exception. See [Checks.md](Checks.md#the-breadboard).
+
 ## How true it is
 
 - **True:** the strips of a half-size breadboard (columns of five, the centre channel), the 0.1 inch spacing, and
@@ -249,4 +255,3 @@ backwards LED is dark; the loose wire's resistor has one leg in a column of its 
 | FC-S-004c | move a part or a wire with the mouse; a refused move snaps back and shows the reason |
 | FC-S-004d | lead spacing per part (an LED's legs are 0.1 inch apart, a resistor's bend to 0.4–0.5 inch), as a warning |
 | FC-S-004h | the Nano's real pinout (two rows of 15, 0.6 inch apart), so a Nano sits on the breadboard as a real one does |
-| FC-S-004f | breadboard checks in `checks.run`, so a lesson can ask "is LED1 the right way round on the board?" |

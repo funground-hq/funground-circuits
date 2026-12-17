@@ -334,3 +334,11 @@ def test_more_lesson_documents_are_the_lessons_circuits():
     c.resistor("D11", "loose", 220, name="loose wire")
     saved = json.loads((LESSONS / "07_mistakes.json").read_text(encoding="utf-8"))
     assert saved == json.loads(json.dumps(c.to_dict()))
+
+
+def test_a_leg_on_a_board_pin_s_net_left_off_the_pin_s_strip_is_a_gap():
+    c, _nano = night_light()
+    layout = bb.Layout(c).place("R1", "d8", "d12").wire("pin:GND", "T-1")      # R1's GND end, not joined to the rail
+    assert ("GND", ["R1 b", "the board's GND pin"]) in layout.gaps()
+    layout.wire("a12", "T-12")
+    assert all(net != "GND" for net, _ in layout.gaps())

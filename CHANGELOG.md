@@ -18,6 +18,11 @@
   beside its document in `examples/breadboard/`, from 01 to 13, and each one is checked in `test_examples.py`. The
   Uno is drawn as the R3, at the breadboard's scale and with every header pin in its real position, so a wire to
   `pin:D9` lands on the `~9` hole (`breadboard.board_picture`).
+- **Checking a breadboard** (FC-S-004f): `checks.matches_circuit(layout)` and `checks.all_placed(layout)` (both:
+  `*checks.breadboard(layout)`) run beside a program's checks in `checks.run`. A layout that does not match the
+  circuit, is unfinished, is for another circuit, or cannot be read, is a failed check, never an exception. Its
+  reasons are `outcome.lines`, printed by `outcome.explain()` and in the report. `layout.gaps()` now also reports a
+  leg on a board pin's net that is not joined to that pin's strip.
 - **An Uno** (FC-S-021, CIR-22): `circuits.Uno(circuit)`, the same chip as the Nano on the bigger board. A0 to A5
   only, the same PWM pins, 5 V and 3.3 V, and the L light driven through a buffer that follows pin 13, as on the R3.
   Its headers are listed in order as printed on the board, and `uno_picture.wiring_svg` draws them with a lead from

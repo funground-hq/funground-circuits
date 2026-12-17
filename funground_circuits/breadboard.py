@@ -312,6 +312,9 @@ class Layout:
             pinned = {g for s, g in group.items() if s[0] == "pin" and _same_net(s[1], net)}
             if net in board_nets and not pinned:
                 places.setdefault(("pin", net), []).append("the board's %s pin" % net)
+            for g in pinned:                          # the pin's own wires reach a strip with none of these legs
+                if g not in places:
+                    places[g] = ["the board's %s pin" % net]
             if len(places) > 1:
                 out.append((net, [", ".join(v) for v in places.values()]))
         return out

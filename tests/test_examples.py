@@ -20,6 +20,7 @@ BENCH += [EXAMPLES / "37_two_thermometers.py"]                  # two DS18B20s o
 BENCH += [EXAMPLES / "38_touch_lamp.py"]                        # a foil touch plate (FC-S-056)
 BENCH += [EXAMPLES / "39_four_digit_display.py"]               # a multiplexed display (FC-S-058)
 BENCH += [EXAMPLES / "40_pixel_ring.py"]                        # a WS2812B ring (FC-S-059)
+BENCH += [EXAMPLES / "41_card_lock.py"]                         # an RC522 and a servo (FC-S-060)
 
 
 def test_first_circuit_prints_explanations(capsys):
@@ -99,6 +100,8 @@ def test_hello_lcd_example_shows_the_screen_and_the_three_mistakes(capsys):
 @pytest.mark.parametrize("path", BENCH, ids=lambda p: p.name)
 def test_bench_examples_draw(path):
     funground = pytest.importorskip("funground")
+    if path.name == "41_card_lock.py" and os.environ.get("FUNGROUND_CIRCUITS_ENGINE") == "native":
+        pytest.skip("its servo (#26's, FC-S-035) is solved by the repath engine only")
     from funground import api
 
     os.environ["FUNGROUND_HEADLESS"] = "1"

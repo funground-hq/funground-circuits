@@ -55,6 +55,8 @@ class Circuit:
         self.parts.append(part)
         self._x = None
         self.revision += 1
+        if hasattr(part, "watch"):                     # a part that moves with time (a servo) is told of it
+            self.__dict__.setdefault("watchers", []).append(part)
         return part
 
     def _auto(self, prefix):
@@ -242,10 +244,11 @@ class Circuit:
         """A passive piezo buzzer (a 27 mm disc): play it with ``board.tone(pin, hertz)``."""
         return self.add(P.Piezo(name or self._auto("PZ"), farads=farads), a, b)
 
-    def servo(self, plus, gnd, signal, load="moving", name=None):
-        """A hobby servo (SG90-like) as a load: ``load`` is "idle", "moving" or "stalled". Turn it with
-        ``board.servo_write(pin, degrees)``."""
-        return self.add(P.Servo(name or self._auto("SERVO"), load=load), plus, gnd, signal)
+    def servo(self, plus, gnd, signal, load="moving", angle=90.0, name=None):
+        """A hobby servo (SG90-like) as a load: ``load`` is "idle", "moving" or "stalled"; its arm at ``angle``. Turn
+        it with ``board.servo_write(pin, degrees)`` (or ``board.servo(pin)``): its arm turns as the board's time
+        goes on."""
+        return self.add(P.Servo(name or self._auto("SERVO"), load=load, angle=angle), plus, gnd, signal)
 
     def tmp36(self, vs, out, gnd, celsius=25.0, name=None):
         """A TMP36 temperature sensor: ``out`` is 0.5 V plus 10 mV per degree Celsius."""
@@ -281,6 +284,11 @@ class Circuit:
         pin (through a resistor of a few hundred ohms, as is usual). Drive it with ``board.neopixel(pin, count)``."""
         return self.add(P.PixelRing(name or self._auto("RING"), count=count), vdd, din, gnd)
 
+    def card_reader(self, sda, sck, mosi, miso, rst, vcc="3V3", gnd="GND", uids="DEADBEEF", name=None):
+        """An RC522 card reader module (``RFID1``, ...) on SPI, powered at 3.3 V; ``uids`` the cards it knows (8 hex
+        digits each). Drive it with ``rfid.MFRC522(board, ss, rst)``; ``.hold(card)`` puts a card on it."""
+        return self.add(P.CardReader(name or self._auto("RFID"), uids=uids), vcc, gnd, sda, sck, mosi, miso, rst)
+
     def records(self, board=False):
         """Every part's record (``Part.record``); the board's own parts too with ``board=True``."""
         return [p.record() for p in self.parts if board or not getattr(p, "board_part", False)]
@@ -296,7 +304,10 @@ class Circuit:
         raise KeyError(name)
 
     def remove(self, name):
-        self.parts.remove(self[name])
+        part = self[name]
+        self.parts.remove(part)
+        if part in getattr(self, "watchers", ()):
+            self.watchers.remove(part)
         self._x = None
         self.revision += 1
 
@@ -758,8 +769,10 @@ def _explain_servo(p, r, circuit):
     angle = P.servo_angle(q)
     told = ("%s's pulses tell it to turn to %d degrees" % (q.name, round(angle)) if angle is not None else
             "nothing sends it servo pulses, so it holds where it is")
-    return ("%s is %s: %s. It draws %s from its %s supply." % (p.name, p.load, told, _si(r["amps"], "A"),
-                                                              _si(r["volts"], "V")))
+    turning = ", turning to %.0f" % p.target if p.moving and p.target is not None else ""
+    arm = "Its arm is at %.0f degrees%s." % (p.angle, turning)
+    return ("%s is %s: %s. %s It draws %s from its %s supply." % (p.name, p.load, told, arm, _si(r["amps"], "A"),
+                                                                 _si(r["volts"], "V")))
 
 
 def _explain_switch(p, r):
@@ -898,6 +911,9 @@ class Result:
         bus = i2c.bus_problems(self.circuit, self.solution)
         weak = {q.part for q in bus if q.kind == "i2c_weak_pullups"}   # said better there: no pull-up on the bus
         found = [q for q in found if not (q.kind == "floating" and q.part in weak)] + bus
+        for p in self.circuit.parts:                   # what a part says about itself (a 3.3 V part's inputs)
+            if hasattr(p, "warnings"):
+                found += [Problem(kind, p.name, message) for kind, message in p.warnings(self.solution)]
         return found
 
     def explain(self, name):
@@ -1094,6 +1110,11 @@ class Result:
             lit = sum(1 for rgb in p.pixels if any(rgb))
             text = ("%s, a ring of %d colour pixels, has %d lit and draws %s from its supply at %s."
                     % (name, p.count, lit, _si(r["amps"], "A"), _si(r["volts"], "V")))
+        elif isinstance(p, P.CardReader):
+            card = p.card
+            text = ("%s, an RC522 card reader, has %s on it and draws %s at %s."
+                    % (name, ("card %s" % card.hex().upper()) if card else "no card", _si(r["amps"], "A"),
+                       _si(r["volts"], "V")))
         elif isinstance(p, P.Switch):
             text = "%s is %s: %s flows through it." % (name, "closed" if p.closed else "open", _si(r["amps"], "A"))
         elif isinstance(p, P.SoilProbe):

@@ -180,4 +180,17 @@ def test_a_lit_pixel_ring_on_a_supply_agrees_with_ngspice():
     c.resistor("D6", "din", 330)
     ring = c.pixel_ring("vdd", "din")
     ring.latch([(128, 64, 255)] * 16)
+
+
+def test_a_card_reader_behind_dividers_agrees_with_ngspice():
+    """FC-S-060: the reader's load and inputs, and its MISO driving HIGH. (Its servo is now #26's, solved by Repath
+    alone, with no ngspice model.)"""
+    c = circuits.Circuit()
+    uno = circuits.Uno(c)
+    for pin, net in ((10, "sda"), (13, "sck"), (11, "mosi"), (9, "rst")):
+        c.resistor("D%d" % pin, net, 1000)
+        c.resistor(net, "GND", 2000)
+        uno.write(pin, 1)
+    reader = c.card_reader("sda", "sck", "mosi", "D12", "rst")
+    reader.chip.miso_level = 1
     agree(c, 0.001)

@@ -77,6 +77,7 @@ A knob on A0 of a Nano, as saved:
 | `led` | `anode`, `cathode` | `color`, `forward_volts` (at 10 mA) |
 | `segment` | `anode`, `cathode` | as `led`, and `display`, `digit` (1 to 4), `segment` (a to g, dp), `common` (`cathode` or `anode`). A display's 32 come back as parts; `FourDigitDisplay.find(circuit, name)` gives back the object that reads them |
 | `pixel_ring` | `vdd`, `din`, `gnd` | `count`, `colors` (each pixel's latched colour as `RRGGBB`, space-separated) |
+| `rc522` | `vcc`, `gnd`, `sda`, `sck`, `mosi`, `miso`, `rst` | `uids` (each card's UID in hex, space-separated), `present` (which card is on it; -1 none) |
 | `capacitor` | `a`, `b` | `farads`, `start_volts` |
 | `inductor` | `a`, `b` | `henries`, `start_amps` |
 | `relay` | `coil_a`, `coil_b`, `com`, `no`, `nc` | `ohms`, `henries`, `pull_in`, `drop_out`, `contact_ohms` |
@@ -90,7 +91,7 @@ A knob on A0 of a Nano, as saved:
 | `nmos` | `drain`, `gate`, `source` | `threshold` (V), `gain` (A/V²) |
 | `regulator` | `in`, `gnd`, `out` | `volts`, `dropout` (V), `quiescent` (A) |
 | `piezo` | `a`, `b` | `farads`, `start_volts` |
-| `servo` | `plus`, `gnd`, `signal` | `load` (`idle`, `moving` or `stalled`) |
+| `servo` | `plus`, `gnd`, `signal` | `load` (`idle`, `moving` or `stalled`), `angle` (where its arm is, degrees) |
 | `tmp36` | `vs`, `out`, `gnd` | `celsius` |
 | `hcsr04` | `vcc`, `trig`, `echo`, `gnd` | `distance_cm` (null: nothing in range) |
 | `i2c_lcd` | `vcc`, `gnd`, `sda`, `scl` | `address` (8 to 119, usually 39 = 0x27), `pullups` |

@@ -79,6 +79,7 @@ Short of time, or want a goal? [The learner ladder](ladder/README.md) takes one 
 | 35 | [A touch lamp from foil](35_a_touch_lamp_from_foil.md) | A foil plate as a capacitor: timing it through a resistor, baselines, and bigger resistors | 20 |
 | 36 | [Four digits on twelve pins](36_four_digits_on_twelve_pins.md) | A seven-segment display, multiplexed: one digit at a time, flicker, and one pin carrying a whole digit | 25 |
 | 37 | [A ring of colour pixels](37_a_ring_of_colour_pixels.md) | WS2812B pixels: a frame down one wire, GRB, latching, and the power budget | 25 |
+| 38 | [A card lock](38_a_card_lock.md) | An RC522 reader over SPI, register by register; 5 V into a 3.3 V part; a servo | 30 |
 
 ## Words you will meet
 

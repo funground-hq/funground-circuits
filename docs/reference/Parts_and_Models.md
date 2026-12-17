@@ -234,6 +234,14 @@ draws its share of 20 mA at full (*typical*: 60 mA a pixel at full white), model
 sized for 5 V, so it draws a little less as VDD sags, where real pixels hold their current. DIN is a 100 MΩ input
 (*assumed*). Not known: a dark pixel's own current (here nothing), how bright a colour looks, a ring's own colour
 order. DOUT isn't modelled: one ring to a pin. Checked against ngspice with a lit ring on a supply with 0.5 Ω in it.
+## Card reader (RC522) · `simplified`
+
+An MFRC522 on SPI (FC-S-060), at register level: its registers, FIFO, CRC unit and timer as the datasheet has them,
+and MIFARE Classic cards with 4-byte UIDs that answer REQA, WUPA, anticollision, SELECT and HLTA (ISO/IEC 14443-3).
+No authentication or block reads, one card at a time, no IRQ pin. SPI bytes take 2 µs (a 4 MHz clock); a card's
+answer comes after its bits at 106 kbit/s. Electrically: 26 mA from VCC (*typical*), VCC 2.5 to 3.6 V, an input reads
+HIGH at 0.7 of VCC and takes at most VCC + 0.5 V (*datasheet*), each input 100 MΩ and MISO behind 50 Ω (*assumed*).
+A 5 V HIGH on an input is an `over_rating` problem, whether it is there at rest or only while sending.
 
 ## LED · `simplified`
 
@@ -425,8 +433,11 @@ pin's edges ([Repath_Engine.md § Limits](../developer/Repath_Engine.md#limits))
 544 µs for 0° and 2400 µs for 180°, as Arduino's `Servo` library sends them. As a load: it draws 10 mA `idle`,
 250 mA `moving` and 650 mA `stalled` from its supply (an SG90 as commonly measured, not a datasheet, so `typical`),
 falling away as the supply falls towards nothing; its signal input is 10 kΩ to gnd (assumed). A stalled servo on the
-board's 5V passes the USB supply's 500 mA and is reported. `explain()` gives the angle its pulses ask for. Not
-modelled: the motor, its speed and torque, and the bursts a moving servo really draws.
+board's 5V passes the USB supply's 500 mA and is reported. `explain()` gives the angle its pulses ask for and where
+its arm is. Its arm (`angle`) turns at 600 °/s (*typical*) towards that angle as the board's time goes on
+(`nano.advance`), and not at all with its supply under 4 V (*assumed*) or without pulses; `load` follows, `moving` while
+it turns and `idle` when it is there (a `stalled` servo stays stalled) (FC-S-060's motion, folded in). Not modelled:
+its torque, the load on its arm, its start-up surge, and the bursts a moving servo really draws.
 
 ## TMP36 temperature sensor · `typical` · Repath only
 

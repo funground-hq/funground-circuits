@@ -51,7 +51,7 @@ before the values are the nets its ends join, in order.
 | `c.nmos(drain, gate, source, threshold=2.1, name=None)` | drain, gate, source | a 2N7000-like N-channel MOSFET (`M1`, ...); Repath only |
 | `c.regulator(inp, gnd, out, volts=5.0, name=None)` | in, gnd, out | a 7805-like linear regulator (`U1`, ...); Repath only |
 | `c.piezo(a, b, farads=20e-9, name=None)` | a, b | a passive piezo buzzer (`PZ1`, ...); play it with `board.tone` |
-| `c.servo(plus, gnd, signal, load="moving", name=None)` | plus (red), gnd (brown), signal (orange) | an SG90-like servo as a load: `load` is idle, moving or stalled; Repath only |
+| `c.servo(plus, gnd, signal, load="moving", angle=90.0, name=None)` | plus (red), gnd (brown), signal (orange) | an SG90-like servo as a load: `load` is idle, moving or stalled; `.angle` where its arm is, turning as time goes on; Repath only |
 | `c.tmp36(vs, out, gnd, celsius=25.0, name=None)` | vs, out, gnd | a TMP36 temperature sensor (`TEMP1`, ...); Repath only |
 | `c.ultrasonic(vcc, trig, echo, gnd, distance_cm=100.0, name=None)` | vcc, trig, echo, gnd | an HC-SR04 distance sensor (`US1`, ...); `None` means nothing in range; Repath only |
 | `c.i2c_lcd(vcc, gnd, sda, scl, address=0x27, pullups=True, name=None)` | vcc, gnd, sda, scl | a 16×2 display on an I2C backpack (`LCD1`, ...), with its own 4.7 kΩ pull-ups unless `pullups=False`; a compiled sketch fills it (`firmware.run`); Repath only |
@@ -59,6 +59,7 @@ before the values are the nets its ends join, in order.
 | `c.ds18b20(vdd, dq, gnd, celsius=22.0, module=False, name=None)` | VDD, DQ, GND | a DS18B20 temperature sensor (`T1`...). Many can share one DQ, with one 4.7 kΩ pull-up to VDD (`module=True`: a breakout board that has one) |
 | `c.touch_plate(plate, gnd="GND", touched=False, name=None)` | plate, GND | a foil touch plate (`F1`...): 10 pF, 110 pF while `.touched`. Join its pin to another through 1 MΩ or more |
 | `c.pixel_ring(vdd, din, gnd="GND", count=16, name=None)` | VDD, DIN, GND | a ring of WS2812B colour pixels (`RING1`...); `.pixels` its latched colours. Drive it with `nano.neopixel(pin, count)` |
+| `c.card_reader(sda, sck, mosi, miso, rst, vcc="3V3", gnd="GND", uids="DEADBEEF", name=None)` | VCC, GND, SDA, SCK, MOSI, MISO, RST | an RC522 module (`RFID1`...); `.hold(card)` puts a card on it (an index, a UID in hex, or None) |
 | `c.add(part, *nets)` *(developer)* | | any `Part` object |
 
 ```python
@@ -165,6 +166,8 @@ with `onboard_led`, the L light on D13.
 | `nano.ds18b20_resolution(pin, bits, which=None)` | 9 to 12 bits, for one sensor or all |
 | `nano.capacitive_sense(send, receive, samples=30)` | as `cs.capacitiveSensorRaw(samples)`: microseconds for a resistor from `send` to charge `receive` (a touch plate) to HIGH and let it fall to LOW, added up over the samples; the board's time moves on by them. Bigger: touched. `-2` (the library's timeout, 2 s) with the reason in `nano.touch_problem` |
 | `nano.neopixel(pin, count)` | a strip of WS2812B pixels on `pin`, as `Adafruit_NeoPixel strip(count, pin)`: `set_pixel_color(n, r, g, b)` or `(n, packed)`, `fill(color, first, count)`, `clear()`, `set_brightness(0..255)`, `color(r, g, b)`, `color_hsv(hue)`, `get_pixel_color(n)`, `num_pixels()`. `show()` checks the wiring and voltages, sends the frame (green, red, blue; `strip.frame`), latches it and moves the board's time on by it (`strip.last_show_seconds`); `False` with `strip.problem` if the ring cannot take it. `strip.current()`: the ring's supply current |
+| `nano.spi_transfer(ss, data)` | one SPI exchange with the device whose chip select is on `ss` (SCK D13, MOSI D11, MISO D12): the bytes back. 2 µs a byte of the board's time. All zeros, with the reason in `nano.spi_problem`, if no reader is chosen, it is unpowered or held in reset, or a HIGH does not reach it as HIGH |
+| `nano.servo(pin)` | as `Servo s; s.attach(pin)`: `write(angle)` (544 or more: microseconds), `write_microseconds(us)`, `read()`, `detach()`. A pulse every 20 ms, 1500 µs to start |
 | `nano.now()` | solve for this moment without moving time; returns the Result (also `nano.result`) |
 | `nano.result` | the last `Result` |
 | `nano.pin(pin)` *(developer)* | the `Pin` part for a pin |
@@ -214,6 +217,14 @@ and `"<name> 1"` to `"<name> 4"` (digit pins), or the nets given in `pins`, e.g.
 time: `nano.advance(seconds)` tells it how long each state lasted, and between writes no time passes. Run a
 multiplexing program with `checks.run` (its `yield` is the delay) or call `nano.advance` between digits. On the bench
 it is one card, drawn as it glows, with its refresh rate under it.
+## Card reader (`funground_circuits.rfid`)
+
+`MFRC522(board, ss=10, rst=9)` is the Arduino MFRC522 library in Python: every call is register reads and writes over
+`board.spi_transfer`. `pcd_init()`, `pcd_reset()`, `version()` (0x92), `pcd_read_register(reg)`,
+`pcd_write_register(reg, *values)`, `pcd_calculate_crc(data)`, `pcd_transceive_data(send, valid_bits, check_crc)`,
+`picc_is_new_card_present()`, `picc_read_card_serial()` (then `.uid`, `.sak`), `picc_halt_a()`. It polls the chip
+every 0.5 ms of the board's time. `Chip` is the MFRC522's side (registers, FIFO, CRC, timer); `Card` a MIFARE
+Classic's (REQA, WUPA, anticollision, SELECT, HLTA); `crc_a(data)` and `bcc(uid)` as ISO/IEC 14443-3.
 
 ## Bench
 

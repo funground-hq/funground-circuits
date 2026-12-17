@@ -23,6 +23,9 @@ Optional layers switch on by themselves when their tool is there:
 | The reference circuits, board, document | nothing | always |
 | Against ngspice | the `ngspice` program on the PATH (`apt install ngspice`) | `tests/test_ngspice.py` |
 | The bench examples | funground (`pip install -e ".[bench]"`) | `tests/test_examples.py` |
+| The night light's case as solids | funground-solid (`pip install -e ".[case]"`; until its release, from funground's `fs-scene-resources` branch, as CI does) | the solid half of `tests/test_case.py` (its plan half always runs) |
+| The committed test firmware matches its C source | `avr-gcc` and `avr-libc` (`apt install gcc-avr avr-libc binutils-avr`; `tests/firmware/build.sh` rebuilds them) | the last test in `tests/test_avr_serial.py` |
+| The committed Arduino sketch's `.hex` matches its source | the same, plus git and GitHub (`tools/arduino/build_sketch.sh` fetches the pinned ArduinoCore-avr once) | the last test in `tests/test_arduino_sketch.py` |
 | fg_link's words, against its source | `FUNGROUND_EXAMPLES` as below (the checkout's `fg_link/fg_link/fg_link.ino`) | the last test in `tests/test_fg_link.py` (the rest always run) |
 | funground's board lessons, unchanged | funground, and `FUNGROUND_EXAMPLES` set to a funground checkout's `examples/lessons/board` | `tests/test_lesson_sketches.py` |
 
@@ -32,6 +35,9 @@ Optional layers switch on by themselves when their tool is there:
 |---|---|
 | `test_circuits.py` | R1–R8, the reference circuits: Ohm's law, two dividers with Kirchhoff's current law at every net, an LED on a pin, the LED reversed, no resistor (the warning cites the numbers), an open wire, a capacitor's time constant (and that the frame rate does not change it), a knob into the converter; a short and a missing ground reported; the document's round trip; explanations made from the numbers |
 | `test_ngspice.py` | the same circuits in ngspice with the same models: within 0.1 % (DC), 1 % (over time) |
+| `test_avr_serial.py` | Repath's simulated ATmega328P through the binding (FC-S-025): `mcu_state` reads `hi` the chip printed, with the byte spacing its baud rate gives; `send_serial` types `abc` and `bcd` comes back; pin 13 blinks into the circuit meanwhile, its period the same every time; the temperature sensor, not simulated, shows as a notice; unknown names answer `False` or `null` |
+| `test_arduino_sketch.py` | an Arduino Uno sketch, compiled with the pinned ArduinoCore-avr, runs on the simulated chip with a circuit (FC-S-026): `analogRead` on four dividers within the datasheet's ±2; pin 13's 100 ms on and off; pin 9's PWM at 490.196 Hz and 128/255; one simulated second in under 5 s |
+| `test_real_uno_harness.py` | the real-Uno comparison's harness (FC-S-027, `tools/arduino/real_uno.py`), with no board: a board doing exactly what the simulator does agrees; 0.3 % slow agrees and is named; 1 % slow differs on times but not duty; readings 4 counts off differ; a sigrok CSV is read; exit status 1 on a difference |
 | `test_board.py` | line_link as the firmware speaks it; `LED 1` lights an LED on D13; `WIRE 1` sent by itself; a capacitor on A0 charging in the board's own time; `plug_in` |
 | `test_lesson_sketches.py` | funground's `04_knob.py`, `02_light.py`, `03_wire.py` run unchanged on a simulated Nano and see solved values |
 | `test_examples.py` | every example runs and its bench solves |
@@ -65,6 +71,19 @@ Pyodide does not have. If a new test in those two files needs more of pytest, ex
 
 The Pyodide version is pinned exactly in `tools/pyodide/package.json` (314.0.8) and in its lock file. It must match the
 version Play loads: when Play moves, move this pin with it.
+
+## Lessons that check themselves
+
+A lesson that promises readings has a test that checks them: `tests/test_lesson_11.py` checks every number lesson
+11 gives, in plain Python, so it runs in Pyodide too. `tools/lesson11_run.py` drives the lesson's sketch on the drawn
+bench as a learner would: it moves the mouse, clicks the voltmeter's card and the scope, pauses, and reads what the
+bench shows. `tests/test_lesson_11_bench.py` runs it on desktop CI (Linux and Windows). Its recorded runs, with
+pictures, are in [runs/](runs/): [desktop](runs/Lesson_11_desktop_run.md), [Pyodide](runs/Lesson_11_pyodide_run.md).
+To record a new desktop run:
+
+```
+SDL_VIDEODRIVER=dummy python tools/lesson11_run.py --images docs/images --report docs/developer/runs/Lesson_11_desktop_run.md
+```
 
 ## Pictures for the docs
 

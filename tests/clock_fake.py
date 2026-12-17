@@ -1,7 +1,8 @@
 """A stand-in for funground core's simulation clock, for circuits' tests only (FC-S-017).
 
 It follows ADR-P2 §§ 2 and 3 to the letter and does nothing else: no events, controllers or links. The real clock is
-core's to write (ADR-P2 § 8). When it lands, these tests run against it instead and this file goes.
+core's: ``funground.core_contracts.clock.Clock`` (ADR-P2 § 8, C1; funground #40, not merged). When it lands, these
+tests run against it instead and this file goes.
 """
 from __future__ import annotations
 

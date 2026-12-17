@@ -2,6 +2,102 @@
 
 ## Unreleased
 
+- **Circuits over time** (FC-S-028, CIR-12): every capacitor's time constant is a line in `Result.assumptions()`,
+  `time constant, C1: τ = R × C = …`, with R the resistance the capacitor actually sees (a divider halves it), and
+  `Result.time_constants()` gives the numbers. The scope gets a **time base**: `Bench(..., scope_time_base=0.1)` is
+  100 ms a division, ten across, with grid lines at fixed circuit times; on the shared clock a division is a whole
+  number of steps. Lesson 14, *Smoothing PWM*, builds an RC filter (`examples/15_smoothing_pwm.py`).
+- CIR-11 (the Nano) closed out against the Uno (FC-S-029): funground's board lessons and the frame-rate test now run on
+  both boards, and PWM dimming is checked on both, with the same current.
+- **Modules** (FC-S-042, CIR-5): the parts the catalogue's three biggest abilities still lacked. `c.relay(...)` (an
+  SRD-05VDC-SL-C: a coil and latched contacts with its datasheet's pull-in and drop-out, Repath only) and
+  `c.relay_module(...)` (with its transistor, resistor and diode); `c.motion_sensor(...)` (an HC-SR501 PIR, 3.3 V out);
+  `c.sound_sensor(...)` (an LM393 module, open collector with a 10 kΩ pull-up); `c.soil_probe(...)`. Each has an honest
+  record, an explanation, a bench card (hold to wave, hold to clap, a moisture slider) and an ngspice form. A relay's
+  unused contact is not an open circuit. Lesson 21, "Modules"; `examples/24_modules.py`.
+- **A DC motor** (FC-S-041, CIR-26): `c.motor(plus, minus)`, a simplified 130 motor (winding, back-EMF, inertia and
+  friction), Repath only, its speed and current carried from run to run; `load_torque=` and `stalled=`. `explain()`
+  gives its speed, back-EMF and stall current. In a circuit with a coil, a run's first 2 µs are stepped finely so a
+  switch-off spike's height does not depend on how the run is cut. `instruments.capture()` records a fine trace.
+  Lesson 20, "A motor kicks back", draws the switch-off with and without a flyback diode; `examples/23_motor.py`.
+- **Coils over time** (FC-S-040, CIR-12 slice): `c.inductor(a, b, henries)`, Repath only, its current carried from
+  run to run. Switched off without a diode, the spike is reported as an `over_voltage` problem with the simplified
+  model's number and the voltage a real switch breaks down at (each transistor and diode now has its datasheet
+  `max_volts`); with a flyback diode it is clamped to the supply plus a diode drop. In a circuit with a coil a pin
+  changes level over 250 ns, about a small transistor's switch-off time.
+- **Bigger loads** (FC-S-039, CIR-21 slice 2): `c.npn(..., model="2N2222")` (600 mA) and `model="TIP120"`, a
+  Darlington (5 A, 2 W in free air) built from two of Repath's transistors with its own resistors and diode;
+  `c.diode(..., model="1N4007")` (1 A). Each has a record naming its datasheet and what is not modelled. A plain diode
+  across another part (a flyback diode) is no longer reported as `reversed`, and `explain()` says why it is there.
+  Lesson 17 gains "Bigger loads"; `examples/22_big_loads.py`.
+- **Words on an OLED** (FC-S-045, CIR-5): `c.oled(...)`, an SSD1306 128×64 OLED module at 0x3C (0x3D with `sa0`),
+  command by command: the control byte, display and charge pump (it starts dark), the three addressing modes, column
+  and page windows, invert, all-on and mirroring, with noise in its memory until a program clears it. `picture()`,
+  `pixels()` and `lit(x, y)` show the screen, and the bench draws it pixel for pixel. Lesson 24, "Words on an OLED";
+  `examples/27_oled.py`. The I2C trio (DS3231, MPU-6050, SSD1306) is complete.
+- **Tilt on I2C** (FC-S-044, CIR-5): `c.mpu6050(...)`, an MPU-6050 module at 0x68 (0x69 with AD0), register by
+  register: asleep at power-up, WHO_AM_I, full-scale settings, and gravity, temperature and turning as signed 16-bit
+  readings from `pitch`, `roll` and `turn`. Noise, bias and drift are not modelled, and its record says so. Two
+  devices at one address now both answer, with an open-drain read and a warning in `i2c_problem`. The DS3231 and the
+  MPU-6050 share one I2C module base. Lesson 23, "Tilt with an MPU-6050"; `examples/26_tilt.py`.
+- **A 16×2 LCD on an I2C backpack** (FC-S-053): `c.lcd_backpack(vcc, gnd, sda, scl, address)`, a PCF8574 on the
+  board's I2C master whose bytes set the LCD's pins, driving the HD44780 ported from Repath (the same
+  `hd44780.py`, `a00.py` and `tools/repath/make_a00.py` as FC-S-052). `LiquidCrystal_I2C` is the library on a
+  simulated board, with its waits as board time. Bytes are timed as on a 100 kHz bus. Example 35 scans the bus,
+  shows a wrong address's NACK, then puts a DS3231's time on the LCD. Lesson 32.
+- **A clock on I2C** (FC-S-043, CIR-5): `c.clock_module(...)`, a DS3231 module at address 0x68, register by register
+  (the time in BCD from the circuit's own clock, 12-hour mode, its temperature, control and status); and the board's
+  own I2C master, `board.i2c_write(address, data)` and `board.i2c_read(address, count, register)`, meaning what
+  fg_link's `I2C W` and `I2C R` mean. A transfer is answered only with SDA and SCL on A4 and A5, the lines resting
+  HIGH and the device powered; `board.i2c_problem` says why not. Lesson 22, "A clock on I2C"; `examples/25_clock.py`.
+- **A weather station** (FC-S-046, CIR-5): `c.dht11(...)`, a DHT11 temperature and humidity sensor on a module, and
+  `board.dht_read(pin)`, which asks it as Arduino's DHT libraries do and gives its five bytes (humidity, 0,
+  temperature, 0, checksum). It keeps to its range, needs a second after power and between readings, and the board
+  names why it did not answer in `dht_problem`. The bench shows its readings with a temperature slider. Lesson 25,
+  "A weather station with a DHT11"; `examples/28_weather.py`.
+- **A slotted optical sensor and pulse counting** (FC-S-050): `c.slot_sensor(vcc, gnd, out, slots,
+  turns_per_second)`, a wheel turning in a beam, and `board.count_pulses(pin, edge)` / `pulses` / `stop_counting`,
+  like `attachInterrupt` on pins 2 and 3. Edges are worked out from the wheel's position, so the count is exact at
+  any step size. The bench draws the wheel with a speed slider. Example 32 and lesson 29 show an interrupt counting
+  100 pulses a second that polling at 50 reads a second does not see at all.
+- **A line sensor** (FC-S-051): `c.line_sensor(vcc, gnd, do, ao, over, trip)`, a TCRT5000 module with AO low
+  over white and high over black, and DO decided by its knob. A part's `outputs_may_be_unused` terminals are not
+  called open, so a module with AO left unwired is no problem. The bench card has a reflectance slider and draws
+  the floor's shade. Example 33 and lesson 30 calibrate the knob and steer a robot along tape with two sensors.
+- **Both ways, and how fast** (FC-S-048, CIR-5): `c.motor_driver(...)`, an L293D: two H-bridges with enables, its
+  datasheet's drops at 0.6 A and 600 mA rating, and PWM on an enable followed piece by piece, so `analog_write` sets
+  the share. Repath's steady answers now record each PWM pin's state, as the native solver's do. Lesson 27, "Both
+  ways, and how fast: an L293D"; `examples/30_motor_driver.py`.
+- **Turning by steps** (FC-S-049, CIR-5): `c.uln2003(...)`, a ULN2003's seven switches to GND, and `c.stepper(...)`,
+  a 28BYJ-48 whose rotor follows its coils a half step at a time on the logic hook: 4096 half steps a shaft turn,
+  2 ms between steps, and steps it misses counted when it is rushed. Bench cards show the ULN2003's LEDs and the
+  rotor. Lesson 28, "Turning by steps"; `examples/31_stepper.py`.
+- **A 16×2 character LCD** (FC-S-052): `c.lcd(rs, e, data, ...)` driven from a board's pins in 4-bit or 8-bit
+  mode, with its controller ported from vendored Repath's HD44780 model (`hd44780.py`, its tests too) and its
+  character ROM generated from Repath's table (`tools/repath/make_a00.py`). `LiquidCrystal(board, rs, e, d4..d7)`
+  is Arduino's library on a simulated board, waiting as it does. The explanation names the three classic faults:
+  contrast, never started (a row of boxes), and characters lost while it was busy. The bench draws the glass.
+  The logic hook gains `see(circuit)` (as in #39): a part reads the circuit's time before it senses.
+  Example 34, lesson 31.
+- **Eight LEDs from three pins** (FC-S-047, CIR-5): `c.shift_register(...)`, a 74HC595 with its logic (shift, latch,
+  output enable, clear, Q7S for chaining), and `board.shift_out(data, clock, value, bit_order)` as Arduino's
+  `shiftOut`. Logic chips act on each solve, all together, so two chained chips shift as one. Each output is a switch
+  to VCC or GND; its 70 mA total is checked, so eight bright LEDs are flagged. The bench shows its outputs as dots.
+  Lesson 26, "Eight LEDs from three pins"; `examples/29_shift_register.py`.
+- **A 16×2 display on I2C, filled by a compiled sketch** (FC-S-038, CIR-5): `c.i2c_lcd(vcc, gnd, sda, scl,
+  address=0x27)`, Repath only, with its backpack's 4.7 kΩ pull-ups and a record carrying each layer's fidelity. The
+  provisional `firmware.run(circuit, hex, seconds)` runs a compiled Uno sketch on Repath's chip with the circuit
+  attached and returns the display's screen as text (`run.lcd()`), the watched voltages and the chip's notices. Three
+  I2C checks, with UM10204's numbers, join every result's problems: not on the bus (A4 and A5), pull-ups too weak
+  (rise time against 1 µs) and too strong (under 1.53 kΩ together); a run adds `i2c_no_answer`. The bench draws the
+  screen from its dots. The Repath binding gains `lcd_state`, as Repath's WebAssembly build has it. Lesson 19,
+  `examples/21_hello_lcd.py`, `tests/firmware/arduino/hello_lcd.ino` and its hex.
+- An Arduino Uno sketch compiled with ArduinoCore-avr runs on the simulated chip with a circuit attached, and its
+  `analogRead`, `delay` and `analogWrite` timings are checked against the datasheet and the core (FC-S-026). The build
+  script, `tools/arduino/build_sketch.sh`, needs no Arduino IDE. No `funground_circuits` name changes.
+- The Repath binding gains `send_serial` and `mcu_state`, as Repath's WebAssembly build has them: type into a simulated
+  ATmega328P's serial port, and read what it printed, its notices and faults (FC-S-025). No `funground_circuits` name
+  changes. Design note: `docs/developer/AVR_Device.md`.
 - **An Uno** (FC-S-021, CIR-22): `circuits.Uno(circuit)`, the same chip as the Nano on the bigger board. A0 to A5
   only, the same PWM pins, 5 V and 3.3 V, and the L light driven through a buffer that follows pin 13, as on the R3.
   Its headers are listed in order as printed on the board, and `uno_picture.wiring_svg` draws them with a lead from
@@ -11,6 +107,54 @@
   generator whose `yield` is `delay`, or a `loop(board, t)`) in the circuit's time and judges checks on pin levels,
   blink timing, PWM duty and currents, with events (the room goes dark, a button is pressed). The report names the
   first failed check and its time. Lesson 13 and `docs/reference/Checks.md`.
+- **A case for the night light** (FC-S-020, the 3-day rung's days 2 and 3). `case.plan(circuit)` works out a tray,
+  a lid and a USB slot from the parts list, as plain numbers: every hole is the part plus its tolerance plus a
+  clearance, each with its reason, and every choice not in the circuit is an assumption line. Your caliper readings
+  replace the nominal sizes. `case.make_solids(plan)` turns the plan into a tray, a lid and a test coupon to print,
+  with funground-solid, through the new optional extra `case`. `examples/ladder/night_light_case.py` saves them as
+  3MF files and a picture.
+- **Find the fault** (FC-S-032, CIR-10): `faults.case(name)` gives a broken circuit (a dark LED, a broken wire, a
+  dim LED), a story and a meters-only probe. `case.answer(part, fault, why)` says whether the part and kind of fault
+  are right and whether the why quotes a reading the meters show (in the unit written, to the figures written).
+  `case.explain()` shows the solver's own view after a right answer. Answers go into a `faults.Log` that prints and
+  saves as JSON. Lesson 16 and `examples/17_find_the_fault.py`.
+- **Lesson 11 checks itself** (FC-S-033, CIR-9): `tests/test_lesson_11.py` checks every reading lesson 11 promises,
+  also in Pyodide; `tools/lesson11_run.py` drives its sketch on the drawn bench as a learner would (on desktop CI,
+  Linux and Windows). Recorded runs in `docs/developer/runs/`. The lesson now says D9 gives 4.995 V, not 4.99 V.
+- **Every part has a record** (FC-S-030, CIR-6): `part.record()`, `circuit.records()` and `circuit.card()` list
+  each value with its unit and where it came from (your circuit, the board, or a default and its source), the
+  model's assumptions with their numbers, the rating labelled `typical` or `datasheet`, and what is not known. Made
+  of funground's honest model (ADR-014): funground's own when it ships `core_contracts`, a copy otherwise. Every
+  number in every line is traced. Lesson 9 shows it.
+- **Power and safety** (FC-S-031, CIR-13): a battery has a capacity (`mah=`, or typical for 1.5 to 9 V), shown in
+  its record, or said to be unknown. `result.battery_life()` says how long it lasts at the circuit's draw, with its
+  assumptions (steady draw, 80 % usable, no shelf loss) as labelled lines. A closed switch across a battery that has
+  internal resistance is now solved and reported as a `short`, with the current. Lesson 15 and
+  `examples/16_battery_life.py`.
+- **A transistor, a MOSFET and a regulator** (FC-S-034, CIR-21): `c.npn(collector, base, emitter)` (2N3904's SPICE
+  numbers, `typical`), `c.nmos(drain, gate, source)` (2N7000-like, `simplified`) and `c.regulator(inp, gnd, out)`
+  (7805-like, `simplified`, made of Repath's reference, op-amp and transistor), each with a record, a datasheet
+  rating, a bench card and an explanation that says off, fully on or part-way on. A regulator below its dropout is a
+  `dropout` problem; a gate joined to nothing is reported. The transistor and the MOSFET agree with ngspice to 2 mV.
+  Repath only: the native engine refuses them by name. Lesson 17 switches five LEDs from one pin with each.
+- **A piezo buzzer, a servo and a TMP36** (FC-S-035, CIR-5), the three parts that unlock the most projects in
+  funground's catalogue of 55 (a tone: 9 projects; an analogue sensor: 12; a servo: 4). `c.piezo` with
+  `board.tone` / `no_tone`; `c.servo` (a load of 10, 250 or 650 mA) with `board.servo_write`; `c.tmp36` (0.5 V and
+  10 mV a degree, from an amplifier powered by its own supply). Each has a record; the explanations name the note, the
+  angle and the temperature; a stalled servo on USB and a TMP36 below 2.7 V are reported. Lesson 18 and
+  `examples/19_project_parts.py`: a thermometer with a dial and an alarm.
+- **An HC-SR04 distance sensor** (FC-S-036, CIR-5; PULSE: 3 projects): `c.ultrasonic(vcc, trig, echo, gnd)` and
+  `board.pulse_in(echo)`, which times the echo in µs as Arduino's `pulseIn` and moves the circuit's time on with it.
+  It answers only a trig pulse of 10 µs or more and only on 4.5 V or more, so a sketch that forgets
+  `delayMicroseconds(10)` gets 0, as on a real one. `examples/20_distance.py`; lesson 18 measures with it.
+- A test plan and harness for checking the simulated Uno against a real one (FC-S-027):
+  `docs/developer/Real_Uno_Timing.md` and `tools/arduino/real_uno.py`. The real-board run is pending.
+- An Arduino Uno sketch compiled with ArduinoCore-avr runs on the simulated chip with a circuit attached, and its
+  `analogRead`, `delay` and `analogWrite` timings are checked against the datasheet and the core (FC-S-026). The build
+  script, `tools/arduino/build_sketch.sh`, needs no Arduino IDE. No `funground_circuits` name changes.
+- The Repath binding gains `send_serial` and `mcu_state`, as Repath's WebAssembly build has them: type into a simulated
+  ATmega328P's serial port, and read what it printed, its notices and faults (FC-S-025). No `funground_circuits` name
+  changes. Design note: `docs/developer/AVR_Device.md`.
 - **fg_link on the simulated Uno** (FC-S-023, CIR-24): `plug_in(uno, firmware="fg_link")` answers funground's fg_link 2
   as the firmware does: pins, PWM, tones and servos as switching pins, WATCH, COUNT, STOP and the wire report. Every
   refusal is the firmware's own words; what needs parts the simulation lacks (PULSE, SHIFT, STEP, DHT, I2C) is refused

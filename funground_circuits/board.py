@@ -49,6 +49,7 @@ PWM_HERTZ = {3: 16e6 / 64 / 510, 5: 16e6 / 64 / 256, 6: 16e6 / 64 / 256, 9: 16e6
 DIGITAL = ["D%d" % n for n in range(2, 14)]
 ANALOG = ["A%d" % n for n in range(8)]
 UNO_ANALOG = ["A%d" % n for n in range(6)]
+I2C_PINS = ("A4", "A5")      # SDA and SCL on a Nano and an Uno (the Uno's SDA and SCL header pins are the same nets)
 
 
 @dataclass
@@ -173,6 +174,9 @@ class Buffer(Pin):
         return self.drive_volts, PIN_MODEL["output_ohms"]
 
 
+_TIME_EPS = 1e-9                  # seconds: two moments closer than this are the same moment
+
+
 class Nano:
     """A simulated Arduino Nano wired into ``circuit``. Nets named D2..D13, A0..A7, 5V, 3V3 and GND are its pins."""
 
@@ -184,6 +188,16 @@ class Nano:
         self.circuit = circuit or Circuit(self.TYPE)
         self.step = step
         self._last_read = {}
+        self._rose, self._pulses = {}, {}              # HIGH pulses written on each net: when it rose, how long it was
+
+        self.i2c_problem = ""                          # why the last I2C transfer got no answer, in words
+        self.dht_problem = ""                          # why the last DHT11 read got no answer, in words
+
+        self._counters = {}                            # net -> what counts its edges (count_pulses)
+        self._encoders = {}                          # CLK's net -> what track_encoder counts
+        self.onewire_problem = ""                     # why the last 1-Wire command found nothing
+        self.touch_problem = ""                       # why the last capacitive_sense gave -2
+        self.touch_last = None                         # its last cycle: (seconds to HIGH, seconds to LOW)
         c = self.circuit
         c.add(Supply("5V supply", volts=5.0, ohms=0.05,
                      rating=P.Rating(max_current=0.5, source="the USB supply's 500 mA fuse")), "5V", "GND")
@@ -259,6 +273,11 @@ class Nano:
     def write(self, name, level):
         """Drive a pin HIGH (1) or LOW (0). The pin becomes an output, and the circuit is solved again."""
         p = self.pin(name)
+        was_high = p.mode == "output" and p.duty is None and p.level
+        if level and not was_high:                     # remember each HIGH pulse, in the circuit's time (pulse_in)
+            self._rose[p.nodes[0]] = self.circuit.time
+        elif not level and was_high and p.nodes[0] in self._rose:
+            self._pulses[p.nodes[0]] = self.circuit.time - self._rose.pop(p.nodes[0])
         p.mode, p.level, p.duty = "output", 1 if level else 0, None    # as on an Arduino, a write stops PWM
         self._solve()
 
@@ -277,6 +296,60 @@ class Nano:
         p = self.pin(net)
         p.mode, p.level, p.duty, p.hertz = "output", 0, value / 255.0, PWM_HERTZ[number]
         self._solve()
+
+    def tone(self, name, hertz):
+        """A square wave of ``hertz`` on a pin, HIGH for half of each period, as Arduino's ``tone``: any digital pin,
+        31 Hz and up. For a piezo buzzer or a small speaker. ``no_tone`` stops it."""
+        if hertz < 31:
+            raise ValueError("tone needs 31 Hz or more (the chip's timer cannot go slower), not %g" % hertz)
+        p = self.pin(name)
+        p.mode, p.level, p.duty, p.hertz = "output", 0, 0.5, float(hertz)
+        self._solve()
+
+    def no_tone(self, name):
+        """Stop a tone: the pin stays an output, LOW, as Arduino's ``noTone`` leaves it."""
+        self.write(name, 0)
+
+    def servo_write(self, name, degrees):
+        """Tell a servo on a pin to turn to ``degrees`` (0 to 180), as Arduino's ``Servo.write``: a pulse every 20 ms
+        (50 Hz), 544 µs long for 0 degrees and 2400 µs for 180."""
+        low, high = P.SERVO_PULSE
+        degrees = min(180.0, max(0.0, float(degrees)))
+        p = self.pin(name)
+        p.mode, p.level, p.duty, p.hertz = "output", 0, (low + (high - low) * degrees / 180.0) * 50.0, 50.0
+        self._solve()
+
+    def pulse_in(self, name, level=1, timeout=1.0):
+        """How long, in microseconds, the pin stays HIGH, as Arduino's ``pulseIn(pin, HIGH)``: for an HC-SR04's echo.
+
+        The sensor whose echo is on this pin answers a trig pulse of 10 µs or more written since the last pulse_in
+        (``write(trig, 1)``, ``advance(10e-6)``, ``write(trig, 0)``), if its supply is 4.5 V or more. Its echo is
+        then solved HIGH, and must read HIGH here. The circuit's time moves on by the echo, or by ``timeout`` when
+        nothing answers, and 0 is returned then, as on an Arduino.
+        """
+        if level != 1:
+            raise ValueError("pulse_in times HIGH pulses here (an HC-SR04's echo): use level=1")
+        net = self.pin(name).nodes[0]
+        for s in (p for p in self.circuit.parts if isinstance(p, P.Ultrasonic) and p.nodes[2] == net):
+            width = self._pulses.pop(s.nodes[1], 0.0)
+            powered = P._voltage(self.result.solution, s.nodes[0], s.nodes[3]) >= P.ULTRASONIC["min_supply"] \
+                if self.result.ok else False
+            if width < P.ULTRASONIC["trigger_seconds"] - 1e-12 or not powered:
+                continue
+            s.echoing = True
+            try:
+                self._solve()
+                high = self.digital_read(net) == 1
+            finally:
+                s.echoing = False
+            seconds = s.echo_seconds()
+            if high and seconds <= timeout:
+                self.advance(seconds)
+                self._solve()
+                return round(seconds * 1e6)
+        self.advance(timeout)
+        self._solve()
+        return 0
 
     def digital_read(self, name):
         """1 or 0 from the pin's voltage, with the chip's thresholds. In between, the last reading stays."""
@@ -299,17 +372,482 @@ class Nano:
         top = 2 ** PIN_MODEL["adc_bits"]
         return min(top - 1, max(0, int(v * top / PIN_MODEL["supply_volts"])))
 
+    # --- I2C, register by register (FC-S-043) -----------------------------------------------------------------------
+    def i2c_write(self, address, data=()):
+        """Write ``data`` (bytes, as numbers 0 to 255) to the I2C device at ``address``, as Arduino's ``Wire``
+        ``beginTransmission``, ``write`` and ``endTransmission`` do, and as fg_link's ``I2C W`` does. For a device with
+        registers the first byte is the register to start at. True if a device acknowledged; if not, False, and
+        ``i2c_problem`` says why in words."""
+        devices = self._i2c_devices(address)
+        for device in devices:
+            device.i2c_write([int(b) & 0xFF for b in data], self.circuit.time)
+        return bool(devices)
+
+    def i2c_read(self, address, count, register=None):
+        """Read ``count`` bytes from the I2C device at ``address``, as ``Wire.requestFrom`` does and as fg_link's
+        ``I2C R`` does: from ``register`` if given (written first), else from where the last transfer left off. A list
+        of numbers, or None if nothing answered (``i2c_problem`` says why)."""
+        if register is not None and not self.i2c_write(address, [register]):
+            return None
+        devices = self._i2c_devices(address)
+        if not devices:
+            return None
+        out = [0xFF] * int(count)                      # open drain: where two devices answer, a 0 from either wins
+        for device in devices:
+            out = [a & b for a, b in zip(out, device.i2c_read(int(count), self.circuit.time))]
+        return out
+
+    def _i2c_devices(self, address):
+        """The devices that acknowledge ``address`` now (more than one if two share it), or [] with the reason in
+        ``i2c_problem``. As
+        ``Wire.begin()`` does, SDA (A4) and SCL (A5) become inputs with the chip's own pull-ups."""
+        sda, scl = I2C_PINS
+        for net in I2C_PINS:
+            p = self.pin(net)
+            if p.mode == "input":
+                p.mode = "input_pullup"
+        self._solve()
+        self.i2c_problem = ""
+        if not self.result.ok:
+            self.i2c_problem = "the circuit could not be solved, so the bus could not be used"
+            return []
+        for net, role in ((sda, "SDA"), (scl, "SCL")):
+            v = self.result.v(net)
+            if v < PIN_MODEL["high_above"]:
+                self.i2c_problem = ("%s (%s) sits at %.2f V when the bus is idle: an I2C line must rest HIGH through a "
+                                    "pull-up, and something is holding it down" % (role, net, v))
+                dead = [p for p in self.circuit.parts if hasattr(p, "i2c_read") and net in p.nodes[2:4]
+                        and self.result.v(p.nodes[0]) - self.result.v(p.nodes[1]) < p.min_volts]
+                if dead:
+                    p = dead[0]
+                    self.i2c_problem += (". %s is not powered (%.2f V across its VCC and GND, below the %.1f V it "
+                                         "needs), and its pull-ups, tied to its VCC, drag the line down"
+                                         % (p.name, self.result.v(p.nodes[0]) - self.result.v(p.nodes[1]), p.min_volts))
+                return []
+        found = [p for p in self.circuit.parts if getattr(p, "address", None) == address and hasattr(p, "i2c_read")]
+        on_bus = [p for p in found if tuple(p.nodes[2:4]) == I2C_PINS]
+        if not on_bus:
+            if found:
+                p = found[0]
+                self.i2c_problem = ("%s is at address 0x%02X, but its SDA is on %s and its SCL on %s: they must go to "
+                                    "%s and %s" % (p.name, address, p.nodes[2], p.nodes[3], sda, scl))
+            else:
+                self.i2c_problem = "nothing answers at address 0x%02X (a NACK)" % address
+            return []
+        powered = []
+        for device in on_bus:
+            supply = self.result.v(device.nodes[0]) - self.result.v(device.nodes[1])
+            if supply < device.min_volts:
+                self.i2c_problem = ("%s has %.2f V across its VCC and GND, below the %.1f V it needs, so it cannot "
+                                    "answer" % (device.name, supply, device.min_volts))
+            else:
+                powered.append(device)
+        if len(powered) > 1:
+            names = ", ".join(p.name for p in powered[:-1]) + " and " + powered[-1].name
+            self.i2c_problem = ("%s %s answer at address 0x%02X, so every transfer goes to %s at once and a read is "
+                                "their answers mixed (where one sends a 0, the line reads 0). Give one another address "
+                                "(an MPU-6050's AD0 pin HIGH makes it 0x69)"
+                                % (names, "both" if len(powered) == 2 else "all", address,
+                                   "both" if len(powered) == 2 else "all of them"))
+        return powered
+
+    def dht_read(self, name):
+        """Read a DHT11 on pin ``name``, as Arduino's DHT libraries do: the pin is pulled LOW for 18 ms to ask, then
+        becomes an input with its pull-up, and the sensor answers with five bytes: humidity, 0, temperature, 0 and a
+        checksum. This takes 23 ms of circuit time. A list of five numbers, or None if nothing answered, with the reason
+        in words in ``dht_problem``."""
+        net = self._check(name)
+        if net not in DIGITAL and net not in self.ANALOG_PINS:
+            raise ValueError("%s is not one of the %s's pins" % (net, self.TITLE))
+        asked = self.circuit.time
+        self.write(net, 0)                             # the start signal
+        self.advance(0.018)
+        self.mode(net, "input_pullup")                 # let go: the pull-ups bring DATA back HIGH
+        sensors = [p for p in self.circuit.parts if isinstance(p, P.HumiditySensor) and p.nodes[1] == net]
+        self.dht_problem = self._dht_problem(net, sensors, asked)
+        self.advance(0.005)                            # its answer: 40 bits, about 5 ms
+        if self.dht_problem:
+            return None
+        sensors[0].last_read = asked
+        return sensors[0].reading()
+
+    def _dht_problem(self, net, sensors, asked):
+        if not sensors:
+            return "nothing answers on %s: no DHT11's DATA is joined to it" % net
+        if len(sensors) > 1:
+            return ("%s all have DATA on %s and answer at once, so their bits collide: give each its own pin"
+                    % (" and ".join(p.name for p in sensors), net))
+        s = sensors[0]
+        if not self.result.ok:
+            return "the circuit could not be solved, so %s could not be read" % s.name
+        vcc, data, gnd = s.nodes
+        volts = self.result.v(vcc) - self.result.v(gnd)
+        if volts < s.min_volts:
+            return "%s does not answer: it has %.2f V between VCC and GND and needs %g V" % (s.name, volts, s.min_volts)
+        if self.result.v(net) < PIN_MODEL["high_above"]:
+            return ("%s stays LOW (%.2f V) after the start signal, so %s cannot answer: something holds DATA down"
+                    % (net, self.result.v(net), s.name))
+        if asked - s.powered_at < s.settle_seconds:
+            return ("%s was powered only %.2f s ago and does not answer yet: it needs %g s to settle first"
+                    % (s.name, asked - s.powered_at, s.settle_seconds))
+        if s.last_read is not None and asked - s.last_read < s.settle_seconds:
+            return ("%s was read only %.2f s ago and does not answer: it needs %g s between readings"
+                    % (s.name, asked - s.last_read, s.settle_seconds))
+        return ""
+
+    COUNT_PINS = ("D2", "D3")                         # attachInterrupt's pins on an ATmega328P
+
+    def count_pulses(self, name, edge="FALLING"):
+        """Count edges on pin ``name`` from now, as ``attachInterrupt(digitalPinToInterrupt(pin), isr, edge)`` with an
+        ISR that adds one does: every edge, however fast, even between two of the program's reads. ``edge``:
+        "FALLING", "RISING" or "CHANGE". Only pins 2 and 3 can. ``pulses(name)`` reads the count."""
+        net = self._check(name)
+        if net not in self.COUNT_PINS:
+            raise ValueError("%s cannot count pulses: on a%s %s only pins 2 and 3 have an interrupt"
+                             % (net, "n" if self.TITLE[0] in "AEIOU" else "", self.TITLE))
+        if edge not in ("FALLING", "RISING", "CHANGE"):
+            raise ValueError("edge is FALLING, RISING or CHANGE, not %r" % (edge,))
+        self.pin(net)
+        self._solve()
+        self._counters[net] = {"edge": edge, "count": 0, "level": self._level(net)}
+
+    def pulses(self, name):
+        """How many edges ``count_pulses`` has counted on pin ``name`` so far."""
+        net = self._check(name)
+        if net not in self._counters:
+            raise ValueError("%s is not counting: call count_pulses(%r) first" % (net, name))
+        return self._counters[net]["count"]
+
+    def stop_counting(self, name):
+        """As ``detachInterrupt``: stop counting on pin ``name``; returns its count (0 if it was not counting)."""
+        return self._counters.pop(self._check(name), {}).get("count", 0)
+
+    def _level(self, net):
+        v = self.result.v(net) if self.result.ok else 0.0
+        return 1 if v >= PIN_MODEL["high_above"] else 0
+
+    def _count_changes(self):
+        """After a solve: a counted pin whose level changed since the counter last looked (a button, a wheel moved by
+        hand) adds one if that is its edge."""
+        for net, counter in self._counters.items():
+            level = self._level(net)
+            if level != counter["level"]:
+                wanted = {"FALLING": level == 0, "RISING": level == 1, "CHANGE": True}[counter["edge"]]
+                counter["count"] += wanted
+                counter["level"] = level
+
+    def _turn_wheels(self, seconds):
+        """Turn every slotted sensor's wheel on by ``seconds``, counting the edges each makes on a counted pin."""
+        for p in self.circuit.parts:
+            if not isinstance(p, P.SlotSensor):
+                continue
+            counter = self._counters.get(p.nodes[2])
+            if counter is not None:
+                falling, rising = p.edges(seconds)
+                counter["count"] += {"FALLING": falling, "RISING": rising, "CHANGE": falling + rising}[counter["edge"]]
+            p.move(seconds)
+
+    def shift_out(self, data, clock, value, bit_order="MSBFIRST"):
+        """Send the eight bits of ``value`` out of pin ``data``, one at each rise of pin ``clock``, as Arduino's
+        ``shiftOut`` does: for each bit, ``data`` is written, then ``clock`` HIGH, then ``clock`` LOW. ``bit_order``:
+        "MSBFIRST" (bit 7 first) or "LSBFIRST" (bit 0 first)."""
+        if bit_order not in ("MSBFIRST", "LSBFIRST"):
+            raise ValueError("bit_order is MSBFIRST or LSBFIRST, not %r" % (bit_order,))
+        bits = range(7, -1, -1) if bit_order == "MSBFIRST" else range(8)
+        for k in bits:
+            self.write(data, int(value) >> k & 1)
+            self.write(clock, 1)
+            self.write(clock, 0)
+
     def volts(self, net):
         """The voltage at a net now: the circuit is solved again first, so a knob turned since is seen."""
         self._solve()
         return self.result.v(net) if self.result.ok else 0.0
 
     def advance(self, seconds):
-        """Move the circuit's own time on (capacitors charge); the sketch's frame rate never sets the step."""
-        if seconds > 0:
-            for watcher in getattr(self.circuit, "watchers", ()):   # a display sees how long this state lasts
-                watcher.watch(self.result, seconds)
-            self.result = self.circuit.run(seconds, self.step)
+        """Move the circuit's own time on (capacitors charge, slotted sensors' wheels turn, a turning encoder
+        clicks round); the sketch's frame rate never sets the step. A turning encoder's every change is made at its
+        moment, the circuit solved there, and each tracked encoder (``track_encoder``) counts it, as interrupts on its
+        pins would."""
+        if not seconds > 0:
+            return
+        left = seconds
+        while left > _TIME_EPS:
+            moving = [p for p in self.circuit.parts if isinstance(p, P.RotaryEncoder) and p.next_step()]
+            if not moving:
+                self._run_for(left)
+                return
+            for p in moving:
+                if getattr(p, "_wait", None) is None:
+                    p._wait = p.step_seconds
+            dt = min(p._wait for p in moving)
+            if dt > left + _TIME_EPS:                  # no change before this advance ends
+                self._run_for(left)
+                for p in moving:
+                    p._wait -= left
+                return
+            dt = min(dt, left)
+            if dt > _TIME_EPS:
+                self._run_for(dt)
+            for p in moving:
+                p._wait -= dt
+                if p._wait <= _TIME_EPS:               # its change is due now
+                    p.step()
+                    p._wait = p.step_seconds if p.next_step() else None
+            self._solve()
+            self._follow_encoders()
+            left -= dt
+
+    def _run_for(self, seconds):
+        """Run the circuit on by ``seconds`` with nothing changed by hand (slotted sensors' wheels turn)."""
+        wheels = any(isinstance(p, P.SlotSensor) for p in self.circuit.parts)
+        if wheels and self._counters:
+            self._solve()                          # a flag moved by hand since the last solve is counted first
+        for watcher in getattr(self.circuit, "watchers", ()):   # a display sees how long this state lasts
+            watcher.watch(self.result, seconds)
+        self.result = self.circuit.run(seconds, self.step)
+        if wheels:
+            self._turn_wheels(seconds)
+            counters, self._counters = self._counters, {}
+            try:
+                self._solve()                      # the wheels where they are now: their edges are counted
+            finally:
+                self._counters = counters
+            for net, counter in counters.items():
+                counter["level"] = self._level(net)
+
+    # --- a rotary encoder, as the Encoder library counts it (FC-S-054, QUAD) ---------------------------------------
+    INTERRUPT_PINS = ("D2", "D3")
+    _QUADRATURE = ((1, 1), (0, 1), (0, 0), (1, 0))    # CLK and DT turning clockwise: CLK (A) goes LOW first
+
+    def track_encoder(self, clk, dt):
+        """Count a rotary encoder's every change from now, as the Encoder library does with both its pins on
+        interrupts (``Encoder knob(2, 3)``): +1 a change clockwise, -1 anticlockwise, 4 a click. Only pins 2 and 3 have
+        an interrupt. ``encoder_read(clk)`` reads the count. Swap the pins and it counts the other way."""
+        a, b = self._check(clk), self._check(dt)
+        for net in (a, b):
+            if net not in self.INTERRUPT_PINS:
+                raise ValueError("%s cannot track an encoder: on a%s %s only pins 2 and 3 have an interrupt, and "
+                                 "the encoder needs both" % (net, "n" if self.TITLE[0] in "AEIOU" else "", self.TITLE))
+        if a == b:
+            raise ValueError("CLK and DT must be two different pins, not both %s" % a)
+        self.pin(a), self.pin(b)
+        self._solve()
+        self._encoders[a] = {"dt": b, "count": 0, "missed": 0,
+                             "levels": (self._encoder_level(a), self._encoder_level(b))}
+
+    def encoder_read(self, clk):
+        """How many changes ``track_encoder`` has counted on the encoder whose CLK is on ``clk`` (4 a click)."""
+        return self._tracked(clk)["count"]
+
+    def encoder_write(self, clk, count=0):
+        """Set the count, as ``knob.write(0)`` does."""
+        self._tracked(clk)["count"] = int(count)
+
+    def encoder_missed(self, clk):
+        """Changes that came too fast to tell which way (both pins changed between two looks): 0 when tracked on
+        interrupts, as here; a program that reads the pins itself, too slowly, misses some."""
+        return self._tracked(clk)["missed"]
+
+    def _tracked(self, clk):
+        net = self._check(clk)
+        if net not in self._encoders:
+            raise ValueError("no encoder is tracked on %s: call track_encoder(%r, dt) first" % (net, clk))
+        return self._encoders[net]
+
+    def _encoder_level(self, net):
+        v = self.result.v(net) if self.result.ok else 0.0
+        if v >= PIN_MODEL["high_above"]:
+            return 1
+        if v <= PIN_MODEL["low_below"]:
+            return 0
+        return self._last_read.get(net, 0)
+
+    def _follow_encoders(self):
+        for a, e in self._encoders.items():
+            now = (self._encoder_level(a), self._encoder_level(e["dt"]))
+            if now == e["levels"]:
+                continue
+            was = self._QUADRATURE.index(e["levels"])
+            moved = (self._QUADRATURE.index(now) - was) % 4
+            if moved == 1:
+                e["count"] += 1
+            elif moved == 3:
+                e["count"] -= 1
+            else:
+                e["missed"] += 1
+            e["levels"] = now
+
+    # --- DS18B20 temperature sensors on a 1-Wire bus (FC-S-055, ONEW), as OneWire and DallasTemperature do ------------
+    ONEWIRE_READ_SECONDS = 0.012       # a reset, a sensor's address and nine bytes back, at about 70 µs a bit
+
+    def onewire_search(self, name):
+        """The addresses of every DS18B20 that answers on pin ``name``, in the order a 1-Wire search finds them (as
+        ``sensors.getAddress(addr, i)`` gives them). Empty if none answers; ``onewire_problem`` then says why."""
+        return [p.address_text for p in self._onewire(name)]
+
+    def ds18b20_request(self, name, wait=True):
+        """Ask every DS18B20 on pin ``name`` to measure, as ``sensors.requestTemperatures()``: each one converts,
+        taking up to 750 ms at 12 bits. With ``wait`` (the library's default) the board's time moves on until the
+        slowest is done. Returns the seconds a conversion takes, or 0 if none answers (``onewire_problem`` says why)."""
+        sensors = self._onewire(name)
+        if not sensors:
+            return 0.0
+        now = self.circuit.time
+        for p in sensors:
+            p.pending, p.done_at = p.measure(), now + p.convert_seconds
+        seconds = max(p.convert_seconds for p in sensors)
+        if wait:
+            self.advance(seconds)
+            self._finish_conversions(sensors)
+        return seconds
+
+    def ds18b20_read(self, name, which=0):
+        """The temperature in °C of one DS18B20 on pin ``name``, as ``sensors.getTempC(addr)``: ``which`` is its place
+        in the search's order (0, 1, ...) or its address. What it last converted; 85 °C until its first conversion
+        is done. A read takes 12 ms of circuit time. ``DEVICE_DISCONNECTED_C`` (-127) if it does not answer, with
+        the reason in ``onewire_problem``."""
+        sensors = self._onewire(name)
+        p = self._which(name, sensors, which)
+        if p is None:
+            return P.DEVICE_DISCONNECTED_C
+        self._finish_conversions(sensors)
+        self.advance(self.ONEWIRE_READ_SECONDS)
+        raw = int.from_bytes(p.scratchpad()[:2], "little", signed=True)
+        return raw / 16.0
+
+    def ds18b20_resolution(self, name, bits, which=None):
+        """Set the resolution, 9 to 12 bits, of one DS18B20 on pin ``name`` (``which``), or of every one (None), as
+        ``sensors.setResolution(bits)``: fewer bits, coarser steps, faster conversions."""
+        if bits not in P.DS18B20["convert_seconds"]:
+            raise ValueError("a DS18B20's resolution is 9, 10, 11 or 12 bits, not %r" % (bits,))
+        sensors = self._onewire(name)
+        chosen = sensors if which is None else [p for p in [self._which(name, sensors, which)] if p is not None]
+        for p in chosen:
+            p.bits = bits
+        return len(chosen)
+
+    def _onewire(self, name):
+        """The DS18B20s that answer on a pin, in search order; ``onewire_problem`` says why any do not."""
+        net = self._check(name)
+        on_bus = [p for p in self.circuit.parts if isinstance(p, P.TemperatureProbe) and p.nodes[1] == net]
+        self._finish_conversions(on_bus)               # any conversion whose time is up is done, read or not
+        self.onewire_problem = ""
+        if not on_bus:
+            self.onewire_problem = "nothing answers on %s: no DS18B20's DQ is joined to it" % net
+            return []
+        self.mode(net, "input")                        # the OneWire library lets go of the line: no pull-up of its own
+        if not self.result.ok:
+            self.onewire_problem = "the circuit could not be solved, so nothing on %s could be read" % net
+            return []
+        if self.result.v(net) < PIN_MODEL["high_above"]:
+            self.onewire_problem = ("%s stays LOW (%.2f V) when the board lets go of it, so no DS18B20 can answer: a "
+                                    "1-Wire bus needs a pull-up, 4.7 kilohms from DQ to VDD"
+                                    % (net, self.result.v(net)))
+            return []
+        answering, quiet = [], []
+        for p in on_bus:
+            vdd, _dq, gnd = p.nodes
+            volts = self.result.v(vdd) - self.result.v(gnd)
+            if vdd == gnd or abs(volts) < 0.1:
+                quiet.append("%s has VDD on GND: that is parasite power, which is not simulated; give VDD 5 V"
+                             % p.name)
+            elif volts < p.min_volts:
+                quiet.append("%s has %.2f V on VDD and needs %g V" % (p.name, volts, p.min_volts))
+            else:
+                answering.append(p)
+        if quiet:
+            self.onewire_problem = "; ".join(quiet)
+        return sorted(answering, key=lambda p: [(b >> k) & 1 for b in p.address for k in range(8)])
+
+    def _which(self, name, sensors, which):
+        if isinstance(which, int):
+            if 0 <= which < len(sensors):
+                return sensors[which]
+            if sensors or not self.onewire_problem:
+                self.onewire_problem = ("there is no sensor %d on %s: %d answer%s" % (which, self._check(name),
+                                        len(sensors), "s" if len(sensors) == 1 else ""))
+            return None
+        wanted = which.hex(" ").upper() if isinstance(which, (bytes, bytearray)) else str(which).upper()
+        for p in sensors:
+            if p.address_text == wanted:
+                return p
+        self.onewire_problem = "no sensor with address %s answers on %s%s" % (
+            wanted, self._check(name), ("; " + self.onewire_problem) if self.onewire_problem else "")
+        return None
+
+    def _finish_conversions(self, sensors):
+        for p in sensors:
+            if p.done_at is not None and self.circuit.time >= p.done_at - 1e-9:
+                p.converted, p.done_at, p.pending = p.pending, None, None
+
+    # --- a touch sensor, as the CapacitiveSensor library times it (FC-S-056, CAP) -----------------------------------
+    def capacitive_sense(self, send, receive, samples=30):
+        """How long, in microseconds, a resistor from pin ``send`` takes to charge and then discharge pin ``receive``
+        and what is on it (a foil plate), added up over ``samples`` cycles, as ``cs.capacitiveSensorRaw(samples)``.
+        Bigger means more capacitance: a finger on the foil.
+
+        Each cycle, as the library does it: ``receive`` is held LOW for 10 µs and let go, ``send`` goes HIGH, and the
+        time until ``receive`` reads HIGH is measured; ``receive`` is charged right up, ``send`` goes LOW, and the time
+        until it reads LOW is measured. The circuit is solved through each edge in its own time. One cycle is
+        measured; the plate gives the same every time here, so the rest are counted as the same and the board's time
+        moves on by all of them. -2 (the library's timeout) if an edge takes over 2 s, with the reason in
+        ``touch_problem``.
+
+        The library counts turns of a loop, not microseconds: how many a microsecond depends on the chip, its clock
+        and the library's version, so compare readings with each other, not with a real board's numbers."""
+        tx, rx = self._check(send), self._check(receive)
+        if tx == rx:
+            raise ValueError("send and receive must be two different pins, not both %s" % tx)
+        samples = int(samples)
+        if samples < 1:
+            raise ValueError("samples must be 1 or more, not %r" % (samples,))
+        self.touch_problem = ""
+        limit = P.TOUCH["timeout_seconds"]
+        self.write(tx, 0)
+        self.write(rx, 0)                              # the plate emptied
+        self.advance(10e-6)
+        self.mode(rx, "input")
+        self.write(tx, 1)
+        rise = self._edge(rx, True, limit)
+        if rise is None:
+            self.touch_problem = ("%s never read HIGH within %g s of %s going HIGH: is there a resistor from %s to %s?"
+                                  % (rx, limit, tx, tx, rx))
+            self.write(tx, 0)
+            return -2
+        self.write(rx, 1)                              # charged right up, for a moment
+        self.advance(1e-6)
+        self.mode(rx, "input")
+        self.write(tx, 0)
+        fall = self._edge(rx, False, limit)
+        if fall is None:
+            self.touch_problem = ("%s never read LOW within %g s of %s going LOW: something holds it up"
+                                  % (rx, limit, tx))
+            return -2
+        self.touch_last = (rise, fall)
+        if samples > 1:
+            self.advance((samples - 1) * (rise + fall + 11e-6))
+        return int(round(samples * (rise + fall) * 1e6))
+
+    def _edge(self, net, rising, limit):
+        """Seconds until ``net`` crosses the pin's HIGH (or LOW) threshold, stepping the circuit through its own time;
+        None if it has not by ``limit``. The crossing is found between two steps, each at most a twentieth of the time
+        so far."""
+        target = PIN_MODEL["high_above"] if rising else PIN_MODEL["low_below"]
+        before = self.result.v(net) if self.result.ok else 0.0
+        t = 0.0
+        while t < limit:
+            dt = min(max(0.25e-6, 0.05 * t), limit - t)
+            self.result = self.circuit.run(dt)
+            if not self.result.ok:
+                return None
+            v = self.result.v(net)
+            t += dt
+            if (v >= target) if rising else (v <= target):
+                share = (target - before) / (v - before) if v != before else 1.0
+                return t - dt + share * dt
+            before = v
+        return None
 
     def now(self):
         """Solve for this moment, without moving time, and return the Result (also kept as ``nano.result``)."""
@@ -329,6 +867,17 @@ class Nano:
         """Solve for this moment. Capacitors keep their charge: a 1 ns step holds each one at its voltage."""
         self.sync()
         self.result = self.circuit.now()
+        self._after_solve()
+
+    def _after_solve(self):
+        if not self.result.ok:
+            return
+        for p in self.circuit.parts:
+            if isinstance(p, P.SlotSensor):
+                vcc, gnd = p.nodes[:2]
+                p.powered = self.result.v(vcc) - self.result.v(gnd) >= p.min_volts
+        if self._counters:
+            self._count_changes()
 
 
 class Uno(Nano):
@@ -379,6 +928,7 @@ class Uno(Nano):
             first = self.circuit.now()
             self.circuit["L buffer"].drive_volts = first.v("D13") if first.ok else 0.0
         self.result = self.circuit.now()
+        self._after_solve()
 
     def advance(self, seconds):
         self._follow_13()
@@ -488,16 +1038,36 @@ class LineLink:
         pass
 
 
-def serial_module(nano: Nano, clock=None):
-    """A stand-in for pyserial's ``serial`` module whose every port is this simulated board."""
+def _link(board, clock, firmware):
+    if firmware == "line_link":
+        return LineLink(board, clock)
+    if firmware == "fg_link":
+        from .fg_link import FgLink                    # here: fg_link imports this module
+        return FgLink(board, clock)
+    raise ValueError("firmware is 'line_link' or 'fg_link', not %r" % (firmware,))
+
+
+def serial_module(nano: Nano, clock=None, firmware="line_link"):
+    """A stand-in for pyserial's ``serial`` module whose every port is this simulated board, running ``firmware``:
+    "line_link" (the board lessons' first program) or "fg_link" (funground's one firmware for the Uno; an Uno only).
+    ``module.links`` keeps every connection made, so its transcript can be read afterwards."""
+    if firmware not in ("line_link", "fg_link"):
+        raise ValueError("firmware is 'line_link' or 'fg_link', not %r" % (firmware,))
     module = types.ModuleType("serial")
-    module.Serial = lambda *args, **kwargs: LineLink(nano, clock)
+    module.links = []
+
+    def connect(*args, **kwargs):
+        link = _link(nano, clock, firmware)
+        module.links.append(link)
+        return link
+    module.Serial = connect
     module.SerialException = OSError
     return module
 
 
-def plug_in(nano: Nano, clock=None):
-    """Make ``import serial`` (and so funground's lesson helper ``board.py``) talk to this simulated board."""
-    sys.modules["serial"] = serial_module(nano, clock)
+def plug_in(nano: Nano, clock=None, firmware="line_link"):
+    """Make ``import serial`` (and so funground's lesson helper ``board.py``) talk to this simulated board, running
+    ``firmware`` ("line_link" or "fg_link")."""
+    sys.modules["serial"] = serial_module(nano, clock, firmware)
     sys.modules.pop("board", None)                             # a helper imported before would keep the old serial
     return nano

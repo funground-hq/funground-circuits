@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+import os
 
 import pytest
 
@@ -89,6 +90,71 @@ def test_pwm_through_an_rc_filter_agrees_with_ngspice():
         c.run(when - c.time)
         k = min(range(len(times)), key=lambda i: abs(times[i] - when))
         assert c["C1"].volts == pytest.approx(spice["f"][k], abs=0.01 * 5 * 64 / 255)
+
+
+# FC-S-034 (CIR-21): a transistor and a MOSFET, with the same model numbers in both ------------------------------------
+
+@pytest.mark.skipif(os.environ.get("FUNGROUND_CIRCUITS_ENGINE") == "native", reason="Repath only")
+@pytest.mark.parametrize("base_ohms", [1000, 100_000], ids=["saturated", "part-way on"])
+def test_an_npn_switch_agrees_with_ngspice(base_ohms):
+    c = circuits.Circuit()
+    c.battery("p", "GND", 5)
+    c.battery("in", "GND", 5)
+    c.resistor("in", "b", base_ohms)
+    c.resistor("p", "c", 100)
+    c.npn("c", "b", "GND")
+    spice = ngspice.operating_point(c)
+    r = c.solve()
+    for net in ("b", "c"):
+        assert r.v(net) == pytest.approx(spice[net], abs=0.002)
+
+
+@pytest.mark.skipif(os.environ.get("FUNGROUND_CIRCUITS_ENGINE") == "native", reason="Repath only")
+@pytest.mark.parametrize("gate", [5.0, 3.0], ids=["fully on", "part-way on"])
+def test_an_nmos_switch_agrees_with_ngspice(gate):
+    c = circuits.Circuit()
+    c.battery("p", "GND", 5)
+    c.battery("g", "GND", gate)
+    c.resistor("p", "d", 100)
+    c.nmos("d", "g", "GND")
+    spice = ngspice.operating_point(c)
+    assert c.solve().v("d") == pytest.approx(spice["d"], abs=0.002)
+
+
+def test_a_rotary_encoder_s_contacts_and_pull_ups_agree_with_ngspice():
+    c = circuits.Circuit()
+    c.battery("p", "GND", 5)
+    knob = c.rotary_encoder("p", "GND", "clk", "dt", "sw")
+    for net in ("clk", "dt", "sw"):
+        c.resistor(net, "GND", 1e6)                     # a pin's input, so no net floats
+    for steps, pressed in ((0, False), (1, True), (2, False), (3, True)):
+        knob.steps, knob.pressed = steps, pressed
+        agree(c, 0.001)
+
+
+def test_ds18b20s_and_a_module_s_pull_up_agree_with_ngspice():
+    c = circuits.Circuit()
+    c.battery("p", "GND", 5)
+    c.ds18b20("p", "q", "GND")
+    c.ds18b20("p", "q", "GND", module=True)
+    c.resistor("q", "GND", 1e6)                         # a pin's input
+    agree(c, 0.001)
+
+
+def test_a_touched_plate_charging_through_a_megohm_agrees_with_ngspice():
+    c = circuits.Circuit()
+    c.battery("p", "GND", 5)
+    c.resistor("p", "plate", 1e6)
+    c.touch_plate("plate", touched=True)
+    tau = 1e6 * 110e-12
+    times, spice = ngspice.transient(c, 3 * tau, tau / 200, ["plate"])
+    previous = 0.0
+    for t in (tau / 2, tau, 2 * tau, 3 * tau):
+        native = c.run(t - previous).v("plate")
+        previous = t
+        k = min(range(len(times)), key=lambda i: abs(times[i] - t))
+        assert abs(native - spice["plate"][k]) <= 0.01 * spice["plate"][k]
+        assert abs(native - 5 * (1 - math.exp(-t / tau))) <= 0.01 * 5
 
 
 def test_a_digit_held_on_through_its_segment_resistors_agrees_with_ngspice():

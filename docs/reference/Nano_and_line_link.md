@@ -1,5 +1,9 @@
 # The simulated Nano and line_link
 
+Everything on this page holds for the Uno too, except its pins (A0 to A5 only) and its L light (driven by a buffer
+that follows pin 13): see [Uno](Uno.md). funground's board lessons, PWM dimming and the frame-rate rule are tested on
+both boards (FC-S-029).
+
 ## The board's nets
 
 | Net | What it is |

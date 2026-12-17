@@ -33,6 +33,16 @@ def nano_pwm():
     return nano
 
 
+def uno_pwm():
+    c = circuits.Circuit("pwm on an uno")
+    uno = circuits.Uno(c)
+    c.resistor("D9", "A0", 10_000)
+    c.capacitor("A0", "GND", 10e-6)
+    uno.analog_write(9, 64)
+    uno.write(13, True)                                # the L light's buffer follows pin 13 every step too
+    return uno
+
+
 def record(source, frames):
     """Run ``source`` on the fake clock through ``frames`` (seconds each) and keep each step's published values."""
     seen = {}
@@ -94,7 +104,7 @@ def test_a_circuit_that_cannot_be_solved_publishes_only_the_time_never_a_stale_v
 
 # --- the frame rate no longer sets the answer (ADR-P2's servo criterion 1, for a circuit) -------------------------
 
-@pytest.mark.parametrize("make", [rc, nano_pwm], ids=["rc", "pwm into rc"])
+@pytest.mark.parametrize("make", [rc, nano_pwm, uno_pwm], ids=["rc", "pwm into rc", "pwm into rc on an uno"])
 def test_the_same_steps_give_the_same_values_at_any_frame_rate(make):
     runs = [record(make(), frames) for frames in
             (frames_at(30), frames_at(60), frames_at(144), jittery(), jittery(seed=11))]

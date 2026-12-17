@@ -1,4 +1,5 @@
-"""funground's board lessons, unchanged, against the simulated Nano (spike FC-01's "coupled" bar).
+"""funground's board lessons, unchanged, against the simulated Nano and Uno (spike FC-01's "coupled" bar; on the Uno
+since FC-S-029, closing CIR-11 out against the Uno work).
 
 The lesson files are read from a funground checkout: set FUNGROUND_EXAMPLES to its ``examples/lessons/board`` folder.
 Skipped when funground is not installed or the folder is not given. Nothing in the sketches is edited: ``plug_in``
@@ -41,10 +42,11 @@ def run_lesson(name, frames):
     return namespace
 
 
-@pytest.fixture
-def nano():
+@pytest.fixture(params=[circuits.Nano, circuits.Uno], ids=["nano", "uno"])
+def nano(request):
+    """The board the lesson talks to: each test runs on a Nano and on an Uno, unchanged."""
     c = circuits.Circuit("lesson bench")
-    board = circuits.Nano(c)
+    board = request.param(c)
     yield board
     sys.modules.pop("serial", None)
     sys.modules.pop("board", None)

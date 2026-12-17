@@ -187,7 +187,8 @@ class Bench:
                 elif isinstance(p, (P.MotionSensor, P.SoundSensor)) and pressed:   # held: motion, or a sound
                     setattr(p, "motion" if isinstance(p, P.MotionSensor) else "loud", True)
                     self._holding.add(p.name)
-                elif isinstance(p, (P.Potentiometer, P.LightSensor, P.SoilProbe, P.HumiditySensor, P.SlotSensor)) and clicked and slider:
+                elif isinstance(p, (P.Potentiometer, P.LightSensor, P.SoilProbe, P.HumiditySensor, P.SlotSensor,
+                                    P.LineSensor)) and clicked and slider:
                     self._dragging = (p, x, w)
         self._scope_mouse(mx, my, clicked)
         for p in self.cards():                          # a button let go of outside its card opens again
@@ -212,6 +213,9 @@ class Bench:
 
                 elif isinstance(p, P.SlotSensor):
                     p.turns_per_second = round(10 * t, 1)     # 0 to 10 turns a second
+
+                elif isinstance(p, P.LineSensor):
+                    p.reflectance = round(t, 2)               # black tape at the left, white paper at the right
                 else:
                     p.lux = round(10 ** (t * 4), 1)          # 1 to 10,000 lux, on a log scale
 
@@ -308,6 +312,9 @@ class Bench:
 
         elif isinstance(p, P.SlotSensor):
             self._slider(x, y, w, h, min(1.0, max(0.0, p.turns_per_second / 10)), "%g turns/s" % p.turns_per_second)
+
+        elif isinstance(p, P.LineSensor):
+            self._slider(x, y, w, h, p.reflectance, "%d%% reflected" % round(100 * p.reflectance))
         elif isinstance(p, P.Switch):
             f.fill(*FAINT)
             f.text_size(10)
@@ -388,6 +395,9 @@ class Bench:
 
         elif isinstance(p, P.SlotSensor):
             lines.append("%s · %g/s" % ("blocked" if p.blocked else "open", abs(p.rate)))
+
+        elif isinstance(p, P.LineSensor):
+            lines.append("DO %s" % ("LOW" if p.sees_white else "HIGH"))
         else:
             lines.append("P  " + _si(r["watts"], "W"))
         if hasattr(self.result.solution, "pieces"):   # a pin is doing PWM: every meter shows the average, as a real one
@@ -490,6 +500,16 @@ class Bench:
             f.fill(*((235, 50, 40) if not p.blocked else (215, 210, 200)))
             f.no_stroke()
             f.circle(cx + 20, cy, 6)                     # its light: red while the beam gets through
+            f.stroke(*INK)
+            f.no_fill()
+        elif isinstance(p, P.LineSensor):                # the floor under it, as grey as it is, and its two eyes
+            shade = int(30 + 210 * min(1.0, max(0.0, p.reflectance)))
+            f.fill(shade)
+            f.rect(cx - 26, cy + 8, 52, 10)
+            f.fill(*((235, 50, 40) if p.sees_white else (215, 210, 200)))
+            f.circle(cx - 8, cy - 6, 9)                  # its indicator: lit while DO is LOW
+            f.no_fill()
+            f.circle(cx + 8, cy - 6, 9)
             f.stroke(*INK)
             f.no_fill()
         elif isinstance(p, P.LightSensor):
@@ -772,7 +792,7 @@ def _kind_label(p, board="Nano"):
             "sound_sensor": "sound sensor", "soil_probe": "soil moisture probe", "ds3231": "clock (DS3231, I2C)",
             "mpu6050": "motion sensor (MPU-6050, I2C)", "ssd1306": "OLED display (SSD1306, I2C)",
             "lcd_i2c": "16x2 LCD, I2C backpack", "dht11": "temperature + humidity (DHT11)",
-            "slot_sensor": "slotted optical sensor"}.get(p.kind, p.kind.replace("_", " "))
+            "slot_sensor": "slotted optical sensor", "line_sensor": "line sensor"}.get(p.kind, p.kind.replace("_", " "))
 
 
 def _value_label(p):
@@ -831,4 +851,7 @@ def _value_label(p):
 
     if isinstance(p, P.SlotSensor):
         return "%d slots" % p.slots
+
+    if isinstance(p, P.LineSensor):
+        return "sees %s" % p.over
     return ""

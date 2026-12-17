@@ -94,6 +94,21 @@ each edge from the wheel's position, so it counts exactly however big the simula
 sees the pin when it is read. Below 3 V the module does nothing useful and the explanation says so. Real modules
 can give a few extra edges as a slot's edge crosses the beam; this one does not, and some are wired with OUT the
 other way round.
+## Line sensor (TCRT5000 module) · `simplified`
+
+An infrared light and a light sensor looking down at the floor, and an LM393 comparator. The sensor is a
+resistance of 1 kΩ ÷ `reflectance` (at most 1 MΩ) under a 10 kΩ pull-up, so AO is a share of VCC. DO is pulled
+LOW through 60 Ω while that share is under `trip` (the knob), and is HIGH through its own 10 kΩ pull-up
+otherwise. It decides from the share alone, so whatever else is wired to AO does not move it. It draws 250 Ω from
+VCC, about 20 mA at 5 V. Below 3 V it does not work, and the explanation says so.
+
+| Floor | reflectance | AO share of VCC | `analog_read` at 5 V | DO (knob in the middle) |
+|---|---|---|---|---|
+| white paper | 0.8 | 11% | 113 | LOW |
+| light wood | 0.3 | 25% | 255 | LOW |
+| black tape | 0.05 | 67% | 682 | HIGH |
+
+Height above the floor, shine, room light, and a comparator flickering at the tape's edge are not modelled.
 
 ## Diode · `simplified`
 

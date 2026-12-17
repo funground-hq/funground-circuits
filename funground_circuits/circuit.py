@@ -157,6 +157,14 @@ class Circuit:
         return self.add(P.SlotSensor(name or self._auto("U"), slots=slots, turns_per_second=turns_per_second),
                         vcc, gnd, out)
 
+    def line_sensor(self, vcc, gnd, do, ao=None, over="white", trip=0.5, name=None):
+        """A line sensor module (``U1``, ...) looking down at the floor: ``over`` is "white" or "black" (or set its
+        ``reflectance``, 0 to 1). DO is LOW over white and HIGH over a black line; AO is low over white, high over
+        black. ``trip`` is its knob. Leave ``ao`` out if nothing uses it."""
+        p = P.LineSensor(name or self._auto("U"), trip=trip)
+        p.over = over
+        return self.add(p, vcc, gnd, do, ao or p.name + " AO")
+
     def potentiometer(self, a, wiper, b, ohms=10000, turn=0.5, name=None):
         return self.add(P.Potentiometer(name or self._auto("POT"), ohms=ohms, turn=turn), a, wiper, b)
 
@@ -704,7 +712,8 @@ class Result:
             for t, n in zip(p.terminals, p.nodes):
                 ends.setdefault(n, []).append((p, t))
         for n, touching in ends.items():
-            if len(touching) == 1 and n not in GROUND_NAMES and not getattr(touching[0][0], "board_part", False):
+            if (len(touching) == 1 and n not in GROUND_NAMES and not getattr(touching[0][0], "board_part", False)
+                    and touching[0][1] not in getattr(touching[0][0], "outputs_may_be_unused", ())):
                 p, t = touching[0]
                 if isinstance(p, P.Relay) and t in ("no", "nc"):
                     continue                           # a contact left unused: most projects use only one of the two
@@ -856,6 +865,13 @@ class Result:
                        p.slots, ("turns %g times a second%s: %g pulses a second on OUT"
                                  % (abs(p.turns_per_second), " backwards" * (p.turns_per_second < 0), abs(p.rate)))
                        if p.turns_per_second else "is still"))
+            if r["volts"] < p.min_volts:
+                text += " It has %s on VCC, too little to work: it needs %g V." % (_si(r["volts"], "V"), p.min_volts)
+        elif isinstance(p, P.LineSensor):
+            text = ("%s, a line sensor, gets %d%% of its light back from the floor, so AO is %d%% of VCC: %s its "
+                    "knob's %d%%, so it sees %s and DO is %s."
+                    % (name, round(100 * p.reflectance), round(100 * p.share), "under" if p.sees_white else "over",
+                       round(100 * p.trip), p.over, "LOW" if p.sees_white else "HIGH"))
             if r["volts"] < p.min_volts:
                 text += " It has %s on VCC, too little to work: it needs %g V." % (_si(r["volts"], "V"), p.min_volts)
         elif isinstance(p, P.LightSensor):

@@ -2,7 +2,10 @@
 every crate built into it (tools/release/notices.py; the wheels workflow checks they are up to date)."""
 from __future__ import annotations
 
+import os
+import tarfile
 import tomllib
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -39,3 +42,30 @@ def test_funground_circuits_depends_on_the_repath_wheel_it_is_released_with():
     assert ours["version"] == repath["version"] == cargo["version"]
     (need,) = [Requirement(d) for d in ours["dependencies"] if d.startswith("funground-circuits-repath")]
     assert need.specifier.contains(repath["version"])
+
+
+# --- the built files themselves (the wheels workflow sets FUNGROUND_CIRCUITS_DIST to the folder it built them in) ----
+
+def _built():
+    folder = os.environ.get("FUNGROUND_CIRCUITS_DIST")
+    if not folder:
+        pytest.skip("FUNGROUND_CIRCUITS_DIST is not set: the built files are checked by the wheels workflow")
+    files = sorted(Path(folder).glob("*.whl")) + sorted(Path(folder).glob("*.tar.gz"))
+    assert files, f"no wheel or sdist in {folder}"
+    return files
+
+
+def _names(file):
+    if file.suffix == ".whl":
+        with zipfile.ZipFile(file) as z:
+            return z.namelist()
+    with tarfile.open(file) as t:
+        return t.getnames()
+
+
+def test_every_built_file_carries_the_licence_and_repath_s_the_notices():
+    for file in _built():
+        bases = {Path(n).name for n in _names(file)}
+        assert "LICENSE" in bases, f"{file.name} carries no LICENSE"
+        if file.name.startswith("funground_circuits_repath-"):
+            assert "THIRD_PARTY_NOTICES.txt" in bases, f"{file.name} carries no THIRD_PARTY_NOTICES.txt"

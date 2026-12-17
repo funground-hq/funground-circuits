@@ -123,10 +123,12 @@ class Circuit:
             part = kind(d["name"], **d.get("params", {}))
             c.add(part, *(d["nodes"][t] for t in kind.terminals))
         if "board" in data:
-            from .board import Nano                    # here, not at the top: board imports this module
-            if data["board"].get("type") != "nano":
-                raise ValueError("unknown board %r" % data["board"].get("type"))
-            Nano.from_dict(c, data["board"])
+            from .board import BOARDS                  # here, not at the top: board imports this module
+            board = BOARDS.get(data["board"].get("type"))
+            if board is None:
+                raise ValueError("unknown board %r: known boards are %s" % (data["board"].get("type"),
+                                                                            ", ".join(sorted(BOARDS))))
+            board.from_dict(c, data["board"])
         return c
 
     # --- solving --------------------------------------------------------------------------------------------------

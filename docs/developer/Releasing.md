@@ -53,13 +53,17 @@ passed, and only once approved in the GitHub environment `pypi`. It downloads al
 `pypa/gh-action-pypi-publish` (pinned by commit, v1.14.3), using **PyPI trusted publishing**: PyPI trusts this
 repository, this workflow file and that environment, and gives the run a short-lived token. No secret is stored.
 
-**Set up once, by the maintainer** (this cannot be done from a coding session):
+**Set up once, by the maintainer** (this cannot be done from a coding session), in this order:
 
-1. On pypi.org, signed in as the account that owns `funground`: Account settings, Publishing, *Add a new pending
+1. On GitHub, in this repository: Settings, Environments, `pypi` (GitHub made it on the first run, with no rules;
+   otherwise New environment). Add yourself as a **required reviewer**, so that every upload waits for your approval.
+   This comes first: once PyPI trusts the environment, any run that reaches it uploads unless a reviewer stops it.
+2. On pypi.org, signed in as the account that owns `funground`: Account settings, Publishing, *Add a new pending
    publisher*, once for each name, `funground-circuits` and `funground-circuits-repath`:
    owner `funground-hq`, repository `funground-circuits`, workflow `wheels.yml`, environment `pypi`.
-2. On GitHub, in this repository: Settings, Environments, New environment `pypi`. Add yourself as a required
-   reviewer, so that every upload waits for your approval.
+
+The publish job runs only for a run started by hand **on `main`**, and a run waiting for approval is never cancelled
+by a newer one.
 
 **Each release:** Actions, "wheels", Run workflow on `main`. When the builds pass, approve the `publish` job.
 PyPI never takes the same version twice, so a new release first raises both versions.
@@ -70,4 +74,7 @@ Optionally, try it first on TestPyPI (the same steps on test.pypi.org, with `rep
 ## After publishing
 
 - The README's install section loses the `maturin build` lines: `pip install funground-circuits` is enough.
-- The learners' install (`docs/learn/README.md`) becomes `pip install "funground-circuits[bench]"`.
+- The learners' install (`docs/learn/README.md`, "not on PyPI yet") becomes `pip install "funground-circuits[bench]"`.
+- The README's Install section, and the message `funground_circuits/repath_engine.py` gives when Repath is missing
+  ("not on PyPI yet"), say `pip install funground-circuits-repath` instead.
+- The CHANGELOG's 0.1.0 heading gets its date.

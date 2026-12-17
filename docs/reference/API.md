@@ -44,7 +44,7 @@ c.resistor("m", "GND", 2000)
 | `c.nets` | every net name, in the order first used |
 | `c.parts` | the parts, in the order added |
 | `c.time` | the circuit's own clock, in seconds |
-| `c.board` | the `Nano` wired in, or None |
+| `c.board` | the `Nano` or `Uno` wired in, or None |
 
 ### Solving
 
@@ -108,29 +108,55 @@ with `onboard_led`, the L light on D13.
 | `nano.pin(pin)` *(developer)* | the `Pin` part for a pin |
 | `circuits.PIN_MODEL` | the numbers behind every pin (output resistance, pull-up, thresholds, ratings) and where they come from |
 
-Every read solves the circuit again first, so a knob turned or a switch clicked since is seen.
+Every read solves the circuit again first, so a knob turned or a switch clicked since is seen. Reading a pin nothing
+is wired to makes it an input; with nothing on it, it reads 0.
+
+## Uno
+
+`circuits.Uno(circuit=None, onboard_led=True, step=None)`: a simulated Arduino Uno (R3) wired into `circuit`. The same
+chip as the Nano, so everything in the table above works the same, with these differences
+([Uno.md](Uno.md)):
+
+| | Nano | Uno |
+|---|---|---|
+| analogue inputs | `A0`…`A7` | `A0`…`A5`; `A6` or `A7` is a `ValueError` that says so |
+| the L light | on D13 through 1 kΩ: pin 13 feeds it | driven by a buffer that follows pin 13: pin 13 gives it nothing, and it lights with `input_pullup` |
+| `circuit.to_dict()["board"]["type"]` | `"nano"` | `"uno"` |
+
+`funground_circuits.board.UNO_HEADERS` lists the R3's four headers in order, as printed on the board (`~` marks PWM);
+`board.header_net(label)` gives a label's net. `funground_circuits.uno_picture.wiring_svg(uno, title=None)` returns an
+SVG of the board from above with a lead from every pin the circuit uses to its parts.
 
 ## Bench
 
-`circuits.Bench(nano_or_circuit, scope=(), scope_seconds=5.0, x=0, y=0, columns=3, title=None, voltmeter=None)`: draws
-the circuit with funground (needs funground installed). `voltmeter=("a", "GND")` adds a voltmeter card, + lead on `a`
-and − lead on GND.
+`circuits.Bench(nano_or_circuit, scope=(), scope_seconds=5.0, x=0, y=0, columns=3, title=None, voltmeter=None,
+clock=None)`: draws the circuit with funground (needs funground installed). `voltmeter=("a", "GND")` adds a voltmeter
+card, + lead on `a` and − lead on GND. `clock=` hands time to the shared simulation clock, which then runs fixed steps
+of the circuit ([Simulation_Clock.md](../developer/Simulation_Clock.md); for builders, ADR-P2).
 
 | | |
 |---|---|
 | `bench.update(seconds=None)` | in `draw()`, before drawing: works the controls with the mouse, then moves time on by `seconds` (default: the frame's own `f.delta_time`, at most 0.1 s) |
 | `bench.draw()` | draws the cards, the scope, the explanation of the part under the mouse and every problem |
-| `bench.paused` | True stops the circuit's time (Space toggles it) |
+| `bench.paused` | True stops the circuit's time (Space toggles it). With a clock, it is the clock's own pause, whoever set it |
 | `bench.frame_seconds` | None for real time; a number to move time on by exactly that each frame |
 | `bench.scope` | the `Scope`, or None |
 | `bench.voltmeter` | the `Voltmeter`, or None |
 | `bench.arrows` | True draws an arrow under each part the way its current flows (A toggles it) |
+| `bench.step()` | with a clock: one step of it, paused or not |
 | `bench.cursor`, `bench.marker` | the circuit times the mouse points at on the scope, and that was last clicked there; None when there is none |
 
 Mouse: click a switch; hold a button; drag the slider at the bottom of a knob's or a light sensor's card; click the
 left or right half of the voltmeter's card to move its + or − lead to the next net; point at the scope to read it at
 that moment, and click there to leave a marker (Δt and ΔV are measured from it). Keys: Space pauses, A shows or hides
 the current arrows.
+
+## The circuit as a clock domain
+
+`from funground_circuits.domain import CircuitDomain`: `CircuitDomain(nano_or_circuit, on_step=None)` is what the
+shared clock steps (ADR-P2). `domain.advance_to(t)` moves the circuit to the clock's time `t` exactly;
+`domain.publish()` gives this step's values in SI units (`time`, `<part>.volts`/`.amps`/`.watts`, `net.<net>.volts`);
+`domain.result` is the step's Result. See [Simulation_Clock.md](../developer/Simulation_Clock.md).
 
 ## Scope
 

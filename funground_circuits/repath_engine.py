@@ -93,7 +93,11 @@ def binding():
         try:
             import funground_circuits_repath
             _reached = _Desktop(funground_circuits_repath)
-        except ImportError:
+        except ImportError as missing:
+            if missing.name != "funground_circuits_repath":
+                # The wheel is there but cannot load (a wrong platform, a missing library): say so, not "not installed".
+                raise ValueError(f"the funground-circuits-repath wheel is installed but could not be loaded: {missing}"
+                                 ) from missing
             try:
                 import repath_wasm                  # Play: the page registers Repath's WebAssembly under this name
                 _reached = _Play(repath_wasm)

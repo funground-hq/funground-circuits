@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **An Uno** (FC-S-021, CIR-22): `circuits.Uno(circuit)`, the same chip as the Nano on the bigger board. A0 to A5
+  only, the same PWM pins, 5 V and 3.3 V, and the L light driven through a buffer that follows pin 13, as on the R3.
+  Its headers are listed in order as printed on the board, and `uno_picture.wiring_svg` draws them with a lead from
+  every pin a circuit uses to its parts. Lesson 12 moves the night light onto it. Reading an unwired pin now makes it
+  an input that reads 0, on either board.
+- **Checking a program** (FC-S-022, CIR-25): `checks.run(board, program, checks, seconds)` runs a program (a
+  generator whose `yield` is `delay`, or a `loop(board, t)`) in the circuit's time and judges checks on pin levels,
+  blink timing, PWM duty and currents, with events (the room goes dark, a button is pressed). The report names the
+  first failed check and its time. Lesson 13 and `docs/reference/Checks.md`.
 - **A case for the night light** (FC-S-020, the 3-day rung's days 2 and 3). `case.plan(circuit)` works out a tray,
   a lid and a USB slot from the parts list, as plain numbers: every hole is the part plus its tolerance plus a
   clearance, each with its reason, and every choice not in the circuit is an assumption line. Your caliper readings

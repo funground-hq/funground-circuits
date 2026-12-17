@@ -808,7 +808,7 @@ class TMP36(_RepathOnly):
             return self._sensed
         return 0.5 + 0.010 * self.reading_celsius()
 
-    def sense(self, time):
+    def sense_at(self, time):
         """The circuit's time is ``time`` (the circuit calls this before each solve): move its response on."""
         if not (self.respond or self.noise):
             self._sensed = None

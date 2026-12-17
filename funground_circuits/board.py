@@ -797,6 +797,7 @@ class Nano:
             return 0.0
         now = self.circuit.time
         for p in sensors:
+            p.sense_at(now)                             # where its response has got to, and this conversion's noise
             p.pending, p.done_at = p.measure(), now + p.convert_seconds
         seconds = max(p.convert_seconds for p in sensors)
         if wait:

@@ -277,11 +277,15 @@ class Circuit:
         """A rotary encoder module: VCC, GND, and its CLK (A), DT (B) and SW (push) pins. ``.turn(clicks)`` turns it."""
         return self.add(P.RotaryEncoder(name or self._auto("K")), vcc, gnd, clk, dt, sw)
 
-    def ds18b20(self, vdd, dq, gnd, celsius=22.0, module=False, name=None):
+    def ds18b20(self, vdd, dq, gnd, celsius=22.0, module=False, error_celsius=0.0, respond=False, noise=False, seed=0,
+                name=None):
         """A DS18B20 temperature sensor (``T1``, ...). Many can share one DQ wire; it needs a 4.7 kilohm pull-up from DQ
         to VDD (``module=True``: on a breakout board that has one). Read it with ``board.ds18b20_request(pin)`` and
-        ``board.ds18b20_read(pin, which)``."""
-        return self.add(P.TemperatureProbe(name or self._auto("T"), celsius=celsius, module=module), vdd, dq, gnd)
+        ``board.ds18b20_read(pin, which)``. ``error_celsius`` reads that far off; ``noise`` makes each conversion
+        wander (from ``seed``); ``respond`` follows the air with a time constant of a minute."""
+        return self.add(P.TemperatureProbe(name or self._auto("T"), celsius=celsius, module=module,
+                                           error_celsius=error_celsius, respond=respond, noise=noise, seed=seed),
+                        vdd, dq, gnd)
 
     def touch_plate(self, plate, gnd="GND", touched=False, name=None):
         """A touch sensor made of foil (``F1``, ...) on net ``plate``: a small capacitor to ``gnd`` that grows when

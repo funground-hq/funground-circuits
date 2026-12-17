@@ -100,8 +100,9 @@ more *fine*? (Only finer: the steps are smaller, but each reading can still be u
 
 ## How true is it?
 
-The simulated sensor reads exactly what it feels. A real one can be up to 0.5 °C off (between −10 and 85 °C), each
-by its own amount, and lags behind a change, more so inside a steel probe. The bits on the wire aren't simulated,
+The simulated sensor reads exactly what it feels, unless you ask. A real one can be up to 0.5 °C off (between −10
+and 85 °C), each by its own amount, wanders a little from one conversion to the next, and lags behind a change, more
+so inside a steel probe: `c.ds18b20(..., error_celsius=0.3, noise=True, respond=True)` does all three. The bits on the wire aren't simulated,
 only whole commands, so a very long cable with too weak a pull-up works here but fails on the bench. Parasite power
 (VDD joined to GND, the sensor powered from DQ itself) isn't simulated: give VDD 3 to 5 V. The card's record
 (`probe.record()`) lists every number and where it comes from.

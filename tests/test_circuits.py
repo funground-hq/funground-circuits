@@ -374,6 +374,23 @@ def test_without_repath_a_circuit_says_so_and_never_falls_back(monkeypatch):
         circuits.Circuit()
 
 
+def test_a_repath_wheel_that_cannot_load_says_why_not_that_it_is_missing(monkeypatch):
+    import builtins
+    import sys
+    from funground_circuits import repath_engine
+    real = builtins.__import__
+
+    def broken(name, *args, **kwargs):
+        if name == "funground_circuits_repath":
+            raise ImportError("libfoo.so: cannot open shared object file", name="libfoo")
+        return real(name, *args, **kwargs)
+    monkeypatch.setattr(repath_engine, "_reached", None)
+    monkeypatch.delitem(sys.modules, "funground_circuits_repath", raising=False)
+    monkeypatch.setattr(builtins, "__import__", broken)
+    with pytest.raises(ValueError, match="installed but could not be loaded: libfoo.so"):
+        repath_engine.binding()
+
+
 def test_the_model_a_learner_is_told_is_the_one_that_solved(monkeypatch):
     # The parts' words describe Repath's diode; the native reference's diode is straight beyond 1 A (FC-S-012).
     from funground_circuits import repath_engine

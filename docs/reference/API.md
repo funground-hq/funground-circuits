@@ -145,7 +145,9 @@ The document is never changed by it ([Breadboard.md](Breadboard.md)).
 ## Bench
 
 `circuits.Bench(nano_or_circuit, scope=(), scope_seconds=5.0, x=0, y=0, columns=3, title=None, voltmeter=None,
-clock=None)`: draws the circuit with funground (needs funground installed). `voltmeter=("a", "GND")` adds a voltmeter
+clock=None, breadboard=None)`: draws the circuit with funground (needs funground installed). `breadboard=layout` (a
+`breadboard.Layout` of this circuit) draws the parts on a breadboard instead of as cards, live
+([Breadboard.md](Breadboard.md#on-the-bench-live)). `voltmeter=("a", "GND")` adds a voltmeter
 card, + lead on `a` and − lead on GND. `clock=` hands time to the shared simulation clock, which then runs fixed steps
 of the circuit ([Simulation_Clock.md](../developer/Simulation_Clock.md); for builders, ADR-P2).
 
@@ -160,11 +162,15 @@ of the circuit ([Simulation_Clock.md](../developer/Simulation_Clock.md); for bui
 | `bench.arrows` | True draws an arrow under each part the way its current flows (A toggles it) |
 | `bench.step()` | with a clock: one step of it, paused or not |
 | `bench.cursor`, `bench.marker` | the circuit times the mouse points at on the scope, and that was last clicked there; None when there is none |
+| `bench.breadboard`, `bench.view` | the layout, or None; `"breadboard"` or `"cards"` (B toggles it when there is a layout) |
+| `bench.selected` | the part whose card shows under the breadboard (the last one pointed at); set it to show one from the start |
+| `bench.shown()` | the cards on screen now, with their boxes: all of them, or on the breadboard the selected one and the voltmeter |
 
 Mouse: click a switch; hold a button; drag the slider at the bottom of a knob's or a light sensor's card; click the
 left or right half of the voltmeter's card to move its + or − lead to the next net; point at the scope to read it at
 that moment, and click there to leave a marker (Δt and ΔV are measured from it). Keys: Space pauses, A shows or hides
-the current arrows.
+the current arrows, B switches between the breadboard and the cards. On the breadboard, point at a part to show its
+card under the board, and click a switch or hold a button there as on its card.
 
 ## The circuit as a clock domain
 

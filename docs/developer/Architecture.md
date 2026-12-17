@@ -255,6 +255,6 @@ Repath by default ([Repath_Engine.md](Repath_Engine.md)), or the native referenc
 | Not here | Why | Next step |
 |---|---|---|
 | Inductors, transistors, motors, op-amps | each needs a learning project that needs it; Repath has the models | wired in against a concrete lesson (FC-S-009) |
-| A live breadboard pane, and schematic drawing | the breadboard is drawn as SVG from a layout beside the document (FC-S-004 slice 1, `breadboard.py`); the bench shows cards | the breadboard in `Bench` (FC-S-004b); a schematic view module |
+| Schematic drawing; moving parts on the breadboard with the mouse | the breadboard is drawn from a layout beside the document, as SVG and live on the bench (FC-S-004, FC-S-004b) | mouse moves (FC-S-004c); a schematic view module |
 | Running Arduino C (`.ino`) | funground's learners write Python; firmware would need an AVR emulator (avr8js, MIT) on the `Pin` boundary | only if learners ask for it |
 | `from funground import circuits` | a public name in funground's core is a decision for its maintainer | a stub as for `funground.ml` |

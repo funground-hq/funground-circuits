@@ -198,6 +198,20 @@ is then rounded to a whole number of steps, at least one, and the scope keeps a 
 
 `clock` is a function returning seconds (default `time.monotonic`). Protocol: [Nano_and_line_link.md](Nano_and_line_link.md).
 
+## Find the fault
+
+`from funground_circuits import faults` (lesson 16).
+
+| | |
+|---|---|
+| `faults.CASES` | the cases by name: `"dark LED"`, `"broken wire"`, `"dim LED"` |
+| `faults.FAULTS` | the kinds of fault and what each means: `"backwards"`, `"open"`, `"wrong value"`, `"short"` |
+| `case = faults.case(name, log=None)` | start a case: `case.story`, `case.circuit`, `case.probe`, `case.hint()` |
+| `case.probe` | meters only: `.volts(a, b="GND")`, `.amps(part)`, `.flow(part)`, `.table()`, `.readings()`, `.parts`, `.nets` |
+| `case.answer(part, fault, why)` | an `Answer`: `.right` (part and fault), `.backed` (the why quotes a reading), `.quoted`, `.feedback`, `str()` |
+| `case.explain()` | after a right answer: the solver's problems and its explanation of each part |
+| `faults.Log(learner="")` | every answer: `.answers`, `.solved()`, `str()`, `.save(path)`, `Log.load(path)` |
+
 ## Parts *(developer)*
 
 The classes behind the helpers: `Resistor`, `LED`, `Diode`, `Capacitor`, `Switch`, `Potentiometer`, `LightSensor`,

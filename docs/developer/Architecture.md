@@ -62,6 +62,7 @@ flowchart TB
 | `uno_picture.py` | the Uno seen from above as SVG text, its pins where the R3 has them, leads to the parts | funground, solving |
 | `scope.py` | `(time, volts)` histories | drawing |
 | `instruments.py` | reading a solved answer: current direction, a voltmeter's leads, whether a rating is known ([Instruments.md](Instruments.md)) | drawing, solving |
+| `faults.py` | find-the-fault cases: broken circuits, a meters-only probe, answers checked for a quoted reading, a log | drawing |
 | `domain.py` | a circuit as a domain of the shared clock: `advance_to(t)`, `publish()` ([Simulation_Clock.md](Simulation_Clock.md)) | funground, the clock itself |
 | `bench.py` | funground's drawing calls and the mouse | how anything is solved |
 | `backends.py`, `ngspice.py` | the document and an external engine | drawing, the board's protocol |

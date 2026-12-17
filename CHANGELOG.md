@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Digital logic** (CIR-14): four 74HC logic chips on the logic hook the 74HC595 uses. `c.gates(chip, vcc, gnd, gates)`
+- **Digital logic** (FC-S-062, CIR-14): four 74HC logic chips on the logic hook the 74HC595 uses. `c.gates(chip, vcc, gnd, gates)`
   is a 74HC00 (NAND), 74HC08 (AND), 74HC32 (OR) or 74HC86 (XOR); `c.flip_flops(...)` a 74HC74; `c.counter(...)` a
   74HC393; `c.decoder(...)` a 74HC4511. What they share is one base class, `parts._LogicChip`. Gates wired into each
   other settle over several solves; two gates of one chip racing each other are settled by the faster one, fixed by

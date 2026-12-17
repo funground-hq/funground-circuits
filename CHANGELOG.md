@@ -24,6 +24,11 @@
   replace the nominal sizes. `case.make_solids(plan)` turns the plan into a tray, a lid and a test coupon to print,
   with funground-solid, through the new optional extra `case`. `examples/ladder/night_light_case.py` saves them as
   3MF files and a picture.
+- **Find the fault** (FC-S-032, CIR-10): `faults.case(name)` gives a broken circuit (a dark LED, a broken wire, a
+  dim LED), a story and a meters-only probe. `case.answer(part, fault, why)` says whether the part and kind of fault
+  are right and whether the why quotes a reading the meters show (in the unit written, to the figures written).
+  `case.explain()` shows the solver's own view after a right answer. Answers go into a `faults.Log` that prints and
+  saves as JSON. Lesson 16 and `examples/17_find_the_fault.py`.
 
 ## 0.1.0 (not yet on PyPI)
 

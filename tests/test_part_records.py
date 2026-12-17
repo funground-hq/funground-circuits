@@ -33,6 +33,8 @@ def everything():
     c.piezo("a", "GND")
     c.servo("V+", "GND", "w")
     c.tmp36("V+", "t", "GND")
+    c.clock_module("V+", "GND", "w", "b")
+    c.mpu6050("V+", "GND", "w", "b")
     uno, nano = Uno(), Nano()
     for board in (uno, nano):
         pwm = board.pin("D9")

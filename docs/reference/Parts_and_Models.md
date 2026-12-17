@@ -174,6 +174,43 @@ supply outside 2.7 to 5.5 V is reported (`unpowered` below, `over_rating` above)
 
 These five are solved by Repath only (the piezo is a capacitor, which both engines solve): with `FUNGROUND_CIRCUITS_ENGINE=native` a circuit that has one raises
 `ValueError` naming the part, rather than solving it wrong.
+## Clock module (DS3231) · `simplified`
+
+`c.clock_module(vcc, gnd, sda, scl, time)`: a DS3231 on a ZS-042-style module, an I2C device at address 0x68. On the
+circuit it is its module: its draw from VCC (45 kΩ, about 110 µA at 5 V; datasheet: 110 µA standby) and its 4.7 kΩ
+pull-ups from SDA and SCL to VCC (assumed). On the bus it is register by register, as its datasheet numbers them:
+0 to 6 the time in BCD (seconds, minutes, hours with bit 6 for 12-hour mode and bit 5 for PM, day of the week 1 to 7,
+date, month, year 00 to 99 from 2000), 7 to 13 its alarms, 14 control (0x1C at power-up), 15 status (0x88 at power-up:
+OSF, which can only be cleared, and EN32kHz), 16 aging, 17 and 18 its temperature (whole degrees, then quarters in
+the top two bits). A write's first byte sets the register pointer; reads and writes move it on and wrap after 18. A
+date that does not exist (the 31st of February) is not taken.
+
+Its time is the circuit's own clock counted on from when it was set (`time` at `set_at`), exactly. Not modelled: its
+drift (up to 2 ppm), measuring its own temperature (it reports `celsius`, within 3 °C on a real one), its alarms going
+off, the bus's bit timing and clock stretching, and the memory chip on the same module (nothing answers there).
+
+**The board's I2C master** (`board.i2c_write`, `board.i2c_read`) answers only when the bus would work on a real board:
+the device's SDA and SCL on A4 and A5, both lines resting HIGH in the solved circuit (A4 and A5 are pulled-up inputs,
+as `Wire.begin()` leaves them), and the device powered (2.3 V for a DS3231). Otherwise it NACKs, and
+`board.i2c_problem` says which. Repath's own I2C bus is inside its simulated chip and takes only its built-in LCD, so
+these devices live in Python, for programs on the Python board and fg_link's `I2C W` and `I2C R`.
+
+## Motion sensor module (MPU-6050) · `simplified`
+
+`c.mpu6050(vcc, gnd, sda, scl, pitch, roll, ad0)`: an MPU-6050 on a GY-521 module, an I2C device at 0x68 (0x69 with
+AD0 HIGH). On the circuit: its draw (1.25 kΩ, about 4 mA at 5 V; datasheet: 3.9 mA with both sensors on) and 2.2 kΩ
+pull-ups on SDA and SCL (assumed). It needs 3 V on VCC for its module's regulator. On the bus, its register map:
+WHO_AM_I (0x75) is 0x68 whatever AD0 says; PWR_MGMT_1 (0x6B) starts at 0x40, asleep, and every measurement reads 0
+until bit 6 is cleared; bit 7 resets every register. From 0x3B, fourteen read-only bytes: acceleration x, y, z, the
+temperature, turning x, y, z, each signed 16-bit, high byte first. Acceleration is gravity alone, from `pitch` (about
+y) and `roll` (about x): (−sin pitch, sin roll cos pitch, cos roll cos pitch) g, at 16384, 8192, 4096 or 2048
+counts a g by ACCEL_CONFIG (0x1C) bits 4 and 3. Turning is `turn_x`, `turn_y`, `turn_z` exactly, at 131, 65.5, 32.8
+or 16.4 counts a degree a second by GYRO_CONFIG (0x1B). Both clip at the 16-bit limits. The temperature is
+(°C − 36.53) × 340 counts, the datasheet's formula. Not modelled: noise, bias and drift; force from moving it; the
+filters, sample rate, interrupts, FIFO and motion processor (their registers keep what is written).
+
+**Two devices at one address** (an MPU-6050 and a DS3231 are both 0x68) both answer: a write goes to both, and a
+read is their bytes ANDed, as on an open-drain bus. The board says so in `i2c_problem`.
 
 ## Nano pin · `simplified`
 

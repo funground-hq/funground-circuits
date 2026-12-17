@@ -49,6 +49,7 @@ PWM_HERTZ = {3: 16e6 / 64 / 510, 5: 16e6 / 64 / 256, 6: 16e6 / 64 / 256, 9: 16e6
 DIGITAL = ["D%d" % n for n in range(2, 14)]
 ANALOG = ["A%d" % n for n in range(8)]
 UNO_ANALOG = ["A%d" % n for n in range(6)]
+I2C_PINS = ("A4", "A5")      # SDA and SCL on a Nano and an Uno (the Uno's SDA and SCL header pins are the same nets)
 
 
 @dataclass
@@ -184,6 +185,7 @@ class Nano:
         self.circuit = circuit or Circuit(self.TYPE)
         self.step = step
         self._last_read = {}
+        self.i2c_problem = ""                          # why the last I2C transfer got no answer, in words
         c = self.circuit
         c.add(Supply("5V supply", volts=5.0, ohms=0.05,
                      rating=P.Rating(max_current=0.5, source="the USB supply's 500 mA fuse")), "5V", "GND")
@@ -320,6 +322,85 @@ class Nano:
         v = self.volts(name)
         top = 2 ** PIN_MODEL["adc_bits"]
         return min(top - 1, max(0, int(v * top / PIN_MODEL["supply_volts"])))
+
+    # --- I2C, register by register (FC-S-043) -----------------------------------------------------------------------
+    def i2c_write(self, address, data=()):
+        """Write ``data`` (bytes, as numbers 0 to 255) to the I2C device at ``address``, as Arduino's ``Wire``
+        ``beginTransmission``, ``write`` and ``endTransmission`` do, and as fg_link's ``I2C W`` does. For a device with
+        registers the first byte is the register to start at. True if a device acknowledged; if not, False, and
+        ``i2c_problem`` says why in words."""
+        devices = self._i2c_devices(address)
+        for device in devices:
+            device.i2c_write([int(b) & 0xFF for b in data], self.circuit.time)
+        return bool(devices)
+
+    def i2c_read(self, address, count, register=None):
+        """Read ``count`` bytes from the I2C device at ``address``, as ``Wire.requestFrom`` does and as fg_link's
+        ``I2C R`` does: from ``register`` if given (written first), else from where the last transfer left off. A list
+        of numbers, or None if nothing answered (``i2c_problem`` says why)."""
+        if register is not None and not self.i2c_write(address, [register]):
+            return None
+        devices = self._i2c_devices(address)
+        if not devices:
+            return None
+        out = [0xFF] * int(count)                      # open drain: where two devices answer, a 0 from either wins
+        for device in devices:
+            out = [a & b for a, b in zip(out, device.i2c_read(int(count), self.circuit.time))]
+        return out
+
+    def _i2c_devices(self, address):
+        """The devices that acknowledge ``address`` now (more than one if two share it), or [] with the reason in
+        ``i2c_problem``. As
+        ``Wire.begin()`` does, SDA (A4) and SCL (A5) become inputs with the chip's own pull-ups."""
+        sda, scl = I2C_PINS
+        for net in I2C_PINS:
+            p = self.pin(net)
+            if p.mode == "input":
+                p.mode = "input_pullup"
+        self._solve()
+        self.i2c_problem = ""
+        if not self.result.ok:
+            self.i2c_problem = "the circuit could not be solved, so the bus could not be used"
+            return []
+        for net, role in ((sda, "SDA"), (scl, "SCL")):
+            v = self.result.v(net)
+            if v < PIN_MODEL["high_above"]:
+                self.i2c_problem = ("%s (%s) sits at %.2f V when the bus is idle: an I2C line must rest HIGH through a "
+                                    "pull-up, and something is holding it down" % (role, net, v))
+                dead = [p for p in self.circuit.parts if hasattr(p, "i2c_read") and net in p.nodes[2:4]
+                        and self.result.v(p.nodes[0]) - self.result.v(p.nodes[1]) < p.min_volts]
+                if dead:
+                    p = dead[0]
+                    self.i2c_problem += (". %s is not powered (%.2f V across its VCC and GND, below the %.1f V it "
+                                         "needs), and its pull-ups, tied to its VCC, drag the line down"
+                                         % (p.name, self.result.v(p.nodes[0]) - self.result.v(p.nodes[1]), p.min_volts))
+                return []
+        found = [p for p in self.circuit.parts if getattr(p, "address", None) == address and hasattr(p, "i2c_read")]
+        on_bus = [p for p in found if tuple(p.nodes[2:4]) == I2C_PINS]
+        if not on_bus:
+            if found:
+                p = found[0]
+                self.i2c_problem = ("%s is at address 0x%02X, but its SDA is on %s and its SCL on %s: they must go to "
+                                    "%s and %s" % (p.name, address, p.nodes[2], p.nodes[3], sda, scl))
+            else:
+                self.i2c_problem = "nothing answers at address 0x%02X (a NACK)" % address
+            return []
+        powered = []
+        for device in on_bus:
+            supply = self.result.v(device.nodes[0]) - self.result.v(device.nodes[1])
+            if supply < device.min_volts:
+                self.i2c_problem = ("%s has %.2f V across its VCC and GND, below the %.1f V it needs, so it cannot "
+                                    "answer" % (device.name, supply, device.min_volts))
+            else:
+                powered.append(device)
+        if len(powered) > 1:
+            names = ", ".join(p.name for p in powered[:-1]) + " and " + powered[-1].name
+            self.i2c_problem = ("%s %s answer at address 0x%02X, so every transfer goes to %s at once and a read is "
+                                "their answers mixed (where one sends a 0, the line reads 0). Give one another address "
+                                "(an MPU-6050's AD0 pin HIGH makes it 0x69)"
+                                % (names, "both" if len(powered) == 2 else "all", address,
+                                   "both" if len(powered) == 2 else "all of them"))
+        return powered
 
     def volts(self, net):
         """The voltage at a net now: the circuit is solved again first, so a knob turned since is seen."""

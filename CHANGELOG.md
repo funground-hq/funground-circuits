@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Tilt on I2C** (FC-S-044, CIR-5): `c.mpu6050(...)`, an MPU-6050 module at 0x68 (0x69 with AD0), register by
+  register: asleep at power-up, WHO_AM_I, full-scale settings, and gravity, temperature and turning as signed 16-bit
+  readings from `pitch`, `roll` and `turn`. Noise, bias and drift are not modelled, and its record says so. Two
+  devices at one address now both answer, with an open-drain read and a warning in `i2c_problem`. The DS3231 and the
+  MPU-6050 share one I2C module base. Lesson 23, "Tilt with an MPU-6050"; `examples/26_tilt.py`.
+- **A clock on I2C** (FC-S-043, CIR-5): `c.clock_module(...)`, a DS3231 module at address 0x68, register by register
+  (the time in BCD from the circuit's own clock, 12-hour mode, its temperature, control and status); and the board's
+  own I2C master, `board.i2c_write(address, data)` and `board.i2c_read(address, count, register)`, meaning what
+  fg_link's `I2C W` and `I2C R` mean. A transfer is answered only with SDA and SCL on A4 and A5, the lines resting
+  HIGH and the device powered; `board.i2c_problem` says why not. Lesson 22, "A clock on I2C"; `examples/25_clock.py`.
 - **An Uno** (FC-S-021, CIR-22): `circuits.Uno(circuit)`, the same chip as the Nano on the bigger board. A0 to A5
   only, the same PWM pins, 5 V and 3.3 V, and the L light driven through a buffer that follows pin 13, as on the R3.
   Its headers are listed in order as printed on the board, and `uno_picture.wiring_svg` draws them with a lead from

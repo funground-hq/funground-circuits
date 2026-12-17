@@ -84,7 +84,8 @@ your eye.
 1. Wait for D9 to go HIGH, then let A0 climb for a while, and press **Space**.
 2. Click on the scope where the A0 trace starts to rise. That is your marker.
 3. Move the mouse right until **Δt** says about 1 s.
-4. Read A0's voltage there. The solver says **3.16 V** after 1 s. That is 63 % of the 4.99 V that pin D9 gives here.
+4. Read A0's voltage there. The solver says **3.16 V** after 1 s. That is 63 % of the 4.995 V that pin D9 gives here
+   (just under 5 V: the pin's own 25 Ω drops a few millivolts).
 
 So one time constant after the start, the capacitor has charged 63 % of the way. That is what "time constant"
 means. Now try it with R1 at 4700 Ω (`4700`). The time constant is now 0.47 s. Does your marker agree?
@@ -99,6 +100,9 @@ The solver warns you when a resistor gets too hot or an LED carries too much cur
 **rating**. Nobody told it the capacitor's: real capacitors have a maximum voltage, printed on them, but these models
 have none. So the bench says so, instead of staying quiet and letting you think all is well. `print(result.table())`
 ends with the same warning, for every part that has no rating.
+
+> **Checked:** every reading above is checked by a test on each change, on desktop (Linux and Windows) and in
+> Pyodide, the Python that runs in a browser. See [a recorded run](../developer/runs/Lesson_11_desktop_run.md).
 
 ## Words you met
 

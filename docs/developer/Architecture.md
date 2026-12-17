@@ -57,14 +57,24 @@ flowchart TB
 | `repath_engine.py` | turning parts into Repath's netlist, Repath's live run, its answers as `Solution`s | words, drawing, problems |
 | `solver.py` | building and solving `A x = b` (the native reference) | what a part *is*, words, drawing |
 | `circuit.py` | parts, nets, the document, problems, explanations | funground, pins, line_link |
-| `board.py` | the Nano's pins and its text protocol | funground, drawing |
+| `board.py` | the Nano's and the Uno's pins, the Uno's L buffer and header list, and the text protocol | funground, drawing |
+| `checks.py` | running a program in the circuit's time and judging checks on what it saw | drawing, how a part is solved |
+| `uno_picture.py` | the Uno seen from above as SVG text, its pins where the R3 has them, leads to the parts | funground, solving |
 | `scope.py` | `(time, volts)` histories | drawing |
 | `instruments.py` | reading a solved answer: current direction, a voltmeter's leads, whether a rating is known ([Instruments.md](Instruments.md)) | drawing, solving |
+| `faults.py` | find-the-fault cases: broken circuits, a meters-only probe, answers checked for a quoted reading, a log | drawing |
+| `power.py` | how long a battery lasts at a result's draw, as honest sentences | drawing, solving |
+| `records.py`, `_honest.py` | each part's record: its values, their sources, what is not known, as funground's honest model ([Part_Records.md](Part_Records.md)) | drawing, solving |
 | `domain.py` | a circuit as a domain of the shared clock: `advance_to(t)`, `publish()` ([Simulation_Clock.md](Simulation_Clock.md)) | funground, the clock itself |
 | `bench.py` | funground's drawing calls and the mouse | how anything is solved |
 | `backends.py`, `ngspice.py` | the document and an external engine | drawing, the board's protocol |
+| `bodies.py` | a part's nominal outside size, where the number comes from, whether a case must open over it | solving, 3D |
+| `case.py` | a case planned from the parts list as plain numbers (`plan`), and turned into solids (`make_solids`, the only code that calls funground-solid) | solving, drawing |
 
-**The import rule:** only `bench.py` imports funground, and `funground_circuits.Bench` is loaded lazily
+**The import rule:** only `bench.py` imports funground, and only `case.make_solids()` imports funground-solid, inside
+the function (the optional `case` extra; `tests/test_case.py` checks both); and `funground_circuits.Bench` is loaded lazily
+**The import rule:** only `bench.py` imports funground (and `records.py`, for funground's honest model, only when a
+record is asked for and only if funground is installed), and `funground_circuits.Bench` is loaded lazily
 (`__getattr__` in `__init__.py`). `import funground_circuits` itself needs nothing; making a `Circuit` needs Repath:
 on a computer the `funground-circuits-repath` wheel (`rust/`), in Play Repath's WebAssembly (333 KB gzipped) beside
 the package's own source (about 80 KB). Without Repath, `Circuit()` fails at once and says how to get it, or to choose
@@ -201,7 +211,9 @@ tries), the next thing to make cheaper.
 | `floating` | wiring: no DC path to GND | a net's voltage is not set by the circuit (a bare input pin) |
 | `reversed` | the solution | a diode or LED with more than 1 V across it backwards |
 | `over_rating` | the solution and the part's `Rating` | current or power above a limit; the message cites the computed value, the limit and its source |
+| `over_voltage` | the solution, `part.peak_volts` (the highest in a run with a coil) and `Rating.max_volts` | a part past the voltage it breaks down at; for a spike, the model's number and why a real part stops at its rating (FC-S-040) |
 | `singular`, `no_convergence` | the solver | the equations have no single answer, or Newton did not settle |
+| `logic_not_settling` | `Circuit._logic`, after solving | a logic chip's outputs changed on each of `LOGIC_ROUNDS` (10) solves in a row: an output wired back to an input; the answer is where it stopped |
 
 A limit that is not known is `None` and nothing is said about it: no invented limits. `Result.explain(name)` builds
 its sentence only from the solved numbers and the part's parameters; `Result.assumptions()` lists every

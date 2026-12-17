@@ -109,10 +109,10 @@ def test_its_module_s_pull_ups_and_draw():
     assert r.v("A4") > 4.99 and abs(r.part("IMU1")["amps"] - 5.0 / P.MPU6050["supply_ohms"]) < 1e-6
 
 
-def test_its_record_is_honest_and_says_noise_and_bias_are_not_modelled():
+def test_its_record_is_honest_and_says_what_its_noise_and_bias_are():
     rec = P.MotionSensor6050("IMU1").record()
     assert rec.untraced() == [] and P.KINDS["mpu6050"] is P.MotionSensor6050
-    assert "no noise, no offset (bias), no drift" in str(rec)
+    assert "400 µg and 0.005 °/s per root hertz" in str(rec) and "No drift" in str(rec)
 
 
 def test_it_goes_into_and_comes_out_of_a_document():

@@ -1181,56 +1181,112 @@ class Piezo(Capacitor):
 SERVO_AMPS = {"idle": 0.010, "moving": 0.250, "stalled": 0.650}   # an SG90 micro servo at 5 V, as commonly measured
 SERVO_SIGNAL_OHMS = 10000.0      # ohms: the signal input, from signal to gnd (assumed)
 SERVO_PULSE = (544e-6, 2400e-6)  # seconds: the pulse for 0 and 180 degrees, as Arduino's Servo library sends them
-# How its arm moves (FC-S-060's motion, folded into this servo): it turns towards the angle its pulses ask for.
+# How its arm moves (CIR-29), as FC-S-060's motion does with no load: it turns towards the angle its pulses ask for.
 SERVO = {
-    "degrees_per_second": 600.0,  # typical: an SG90, 0.1 s for 60 degrees at 4.8 V
+    "degrees_per_second": 600.0,  # SG90 datasheet: 0.1 s for 60 degrees at 4.8 V, with nothing on its arm
+    "stall_newton_metres": 1.8 * 9.80665 / 100,   # SG90 datasheet: 1.8 kgf·cm at 4.8 V, 0.1765 N·m
     "min_volts": 4.0,             # assumed: below this an SG90 (rated 4.8 V) does not turn
+    "band_degrees": 2.0,          # assumed: within this of its angle, it pushes less the closer it is
+    "there_degrees": 0.5,         # assumed: within this, and slower than 1 degree a second, it is there (idle)
+    "step_seconds": 0.001,        # the arm is moved on in steps of at most 1 ms
 }
+GRAVITY = 9.80665                # m/s², standard gravity
 
 
 @dataclass
 class Servo(_RepathOnly):
-    """A hobby servo (SG90-like) as a load: what it draws from its supply while ``load`` is "idle", "moving" or
-    "stalled", and a signal input. The angle it is told comes from the pulses on its signal (``servo_write``).
+    """A hobby servo (SG90-like): a load on its supply, a signal input, and an arm that turns towards the angle its
+    pulses ask for (``servo_write``) as the board's time goes on (``watch``, which the board calls).
 
-    Its arm (``angle``) turns towards that angle as the board's time goes on (``watch``, which the board calls), and
-    its load follows: "moving" while it turns, "idle" when it is there. A "stalled" servo stays stalled."""
+    With nothing on its arm it turns at 600 degrees a second. ``mass_g`` grams at ``arm_mm`` from its shaft make it
+    work: gravity pulls the mass down, and the mass must be got moving (its inertia). The mass is straight above the
+    shaft at the angle ``upright`` (a body standing on it: an upside-down pendulum). Too much, and it slows, stalls
+    (draws 650 mA) or is pushed back. ``load`` says what it is doing: "idle", "moving" or "stalled". Made with
+    ``load="stalled"``, its arm is held (``held``): it does not turn and draws its stall current."""
     load: str = "moving"
     angle: float = 90.0
+    mass_g: float = 0.0
+    arm_mm: float = 0.0
+    upright: float = 90.0
+    held: bool | None = None
     kind = "servo"
     terminals = ("plus", "gnd", "signal")
     fidelity = "typical"
-    assumptions = ("Its supply current as one figure for each state, at 5 V: 10 mA idle, 250 mA moving, 650 mA "
-                   "stalled (an SG90 as commonly measured, not a datasheet), falling away as its supply falls "
-                   "towards nothing. Its signal input is taken as 10 kilohms to gnd. Its arm turns at 600 degrees a "
-                   "second towards the angle its pulses ask for, and not at all with its supply under 4 V or without "
-                   "pulses. Its torque is not modelled.")
+    assumptions = ("Its arm is driven as a small DC motor through gears: the torque it can give falls in a straight "
+                   "line from 1.8 kgf·cm (0.18 N·m) standing still to nothing at 600 degrees a second (an SG90's "
+                   "datasheet, at 4.8 V, used at any supply from 4 V up; under 4 V, or without pulses, it does not "
+                   "turn and holds where it is). It pushes fully until within 2 degrees of the angle asked, then less "
+                   "the closer it is (assumed). A load is a point mass on a light arm: gravity's pull is mass times g "
+                   "times the arm times the sine of how far from upright it is, and its inertia is mass times the arm "
+                   "squared; the motor's and gears' own inertia and play are not modelled. Its current follows its "
+                   "work: 10 mA holding still, 250 mA turning freely, rising in a straight line to 650 mA at its "
+                   "stall torque (an SG90 as commonly measured, not a datasheet), falling away as its supply falls "
+                   "towards nothing. It stops at 0 and 180 degrees. Its signal input is taken as 10 kilohms to gnd.")
     rating: Rating = field(default_factory=Rating)
-    units = {"load": ("", "what it is doing: idle, moving or stalled"), "angle": ("°", "where its arm is")}
+    units = {"load": ("", "what it is doing: idle, moving or stalled"), "angle": ("°", "where its arm is"),
+             "mass_g": ("g", "a mass on its arm"), "arm_mm": ("mm", "how far the mass is from its shaft"),
+             "upright": ("°", "the angle at which the mass is straight above the shaft"),
+             "held": ("", "its arm held so it cannot turn")}
     sources = {"load": ("typical", "funground's default: moving"),
-               "angle": ("ideal", "funground's default: half way")}
+               "angle": ("ideal", "funground's default: half way"),
+               "mass_g": ("ideal", "funground's default: nothing on its arm"),
+               "arm_mm": ("ideal", "funground's default: nothing on its arm"),
+               "upright": ("ideal", "funground's default: straight up at 90 degrees"),
+               "held": ("ideal", "funground's default: free, unless made stalled")}
     model_values = (("idle_amps", 10, "mA", SERVO_AMPS["idle"]), ("moving_amps", 250, "mA", SERVO_AMPS["moving"]),
                     ("stalled_amps", 650, "mA", SERVO_AMPS["stalled"]), ("supply_volts", 5, "V", 5.0),
                     ("signal_ohms", 10, "kΩ", SERVO_SIGNAL_OHMS),
-                    ("degrees_per_second", 600, "", SERVO["degrees_per_second"]),
-                    ("min_volts", 4, "V", SERVO["min_volts"]))
+                    ("degrees_per_second", 600, "°/s", SERVO["degrees_per_second"]),
+                    ("stall_torque", 1.8, "kgf·cm", SERVO["stall_newton_metres"]),
+                    ("stall_newton_metres", 0.18, "N·m", SERVO["stall_newton_metres"]),
+                    ("datasheet_volts", 4.8, "V", 4.8), ("min_volts", 4, "V", SERVO["min_volts"]),
+                    ("band", 2, "°", SERVO["band_degrees"]), ("there", 0.5, "°", SERVO["there_degrees"]),
+                    ("step", 1, "ms", SERVO["step_seconds"]), ("gravity", 9.80665, "m/s²", GRAVITY),
+                    ("stops", 180, "°", 180.0))
     unknowns = ("This servo's own currents are not known: they differ between makers and with the load on its arm.",
                 "The bursts of current a moving servo really draws are not modelled: only their level.",
-                "How much its arm is loaded is not known: a door bolt slows it and makes it draw more.")
+                "How its torque and speed change with its supply is not known: the datasheet's figures, for one "
+                "supply, are used for every supply it turns at.",
+                "Its own control loop is not known: how hard it pushes near the angle asked, and whether it "
+                "overshoots, differ between servos.",
+                "Its gears' play and friction, and the motor's own inertia, are not modelled: a real arm wobbles a "
+                "little and can be pushed back a degree or two.")
 
     def __post_init__(self):
         if self.load not in SERVO_AMPS:
             raise ValueError("a servo's load is idle, moving or stalled, not %r" % (self.load,))
+        if self.mass_g < 0 or self.arm_mm < 0:
+            raise ValueError("a servo's mass_g and arm_mm cannot be negative")
         self.angle = float(self.angle)
+        if self.held is None:
+            self.held = self.load == "stalled"
         self.moving = False
         self.target = None
+        self.speed = 0.0                               # degrees a second, + towards 180
+        self.amps = None                               # its current over the last watch; None: its load's figure
 
     @property
     def amps_drawn(self):
-        return SERVO_AMPS[self.load]
+        if self.held:
+            return SERVO_AMPS["stalled"]
+        return SERVO_AMPS[self.load] if self.amps is None else self.amps
+
+    @property
+    def inertia(self):
+        """Its load's moment of inertia about the shaft, kg·m²."""
+        return self.mass_g / 1000 * (self.arm_mm / 1000) ** 2
+
+    def gravity_torque(self, angle=None):
+        """Gravity's torque on its arm at ``angle`` (its own by default), N·m, + towards 180 degrees."""
+        lean = math.radians((self.angle if angle is None else angle) - self.upright)
+        return self.mass_g / 1000 * GRAVITY * self.arm_mm / 1000 * math.sin(lean)
 
     def params(self):
-        return {"load": self.load, "angle": self.angle}
+        return {"load": self.load, "angle": self.angle, "mass_g": self.mass_g, "arm_mm": self.arm_mm,
+                "upright": self.upright, "held": self.held}
+
+    def state(self):
+        return self.amps_drawn                         # what it draws is set by its work, not by its document
 
     def dc_paths(self):
         plus, gnd, signal = self.nodes
@@ -1249,18 +1305,52 @@ class Servo(_RepathOnly):
         return servo_angle(pins[0]) if pins and pins[0].mode == "output" else None
 
     def watch(self, result, seconds):
-        """The circuit stayed as ``result`` for ``seconds``: turn towards the asked angle (the board calls this)."""
+        """The circuit stays as ``result`` for ``seconds``: turn towards the asked angle (the board calls this)."""
         self.target = self.asked(result.circuit)
         powered = result.ok and _voltage(result.solution, self.nodes[0], self.nodes[1]) >= SERVO["min_volts"]
-        if self.target is None or not powered or abs(self.target - self.angle) < 1e-9:
-            self.moving = False
-        else:
-            self.moving = True
-            step = SERVO["degrees_per_second"] * seconds
-            gap = self.target - self.angle
-            self.angle = self.target if abs(gap) <= step else self.angle + math.copysign(step, gap)
-        if self.load != "stalled":
-            self.load = "moving" if self.moving else "idle"
+        if self.held or self.target is None or not powered:
+            self.moving, self.speed = False, 0.0       # held, or not driven: it stays where it is
+            if not self.held:
+                self.load, self.amps = "idle", None
+            return
+        self.amps = self.move(self.target, seconds)
+
+    def move(self, target, seconds):
+        """Turn its arm towards ``target`` for ``seconds``, powered, and return the current it drew on average."""
+        if seconds <= 0:
+            return self.amps
+        w_free = math.radians(SERVO["degrees_per_second"])            # rad/s
+        t_stall = SERVO["stall_newton_metres"]
+        j = self.inertia
+        steps = max(1, math.ceil(seconds / SERVO["step_seconds"] - 1e-9))
+        h = seconds / steps
+        w = math.radians(self.speed)
+        charge, stalled = 0.0, 0.0
+        for _ in range(steps):
+            gap = target - self.angle
+            push = max(-1.0, min(1.0, gap / SERVO["band_degrees"]))
+            pull = self.gravity_torque()
+            # J dw/dt = t_stall (push - w / w_free) + pull, the motor's damping taken at the new speed (stable for
+            # any J, and for no load at all the arm turns at once at the speed its push gives)
+            w = (j * w + h * (t_stall * push + pull)) / (j + h * t_stall / w_free)
+            turn = math.degrees(w * h)
+            if abs(gap) <= SERVO["band_degrees"] and abs(turn) > abs(gap) and gap * turn > 0 and j == 0:
+                turn = gap                                             # no load: it stops on the angle asked
+            angle = self.angle + turn
+            if angle <= 0.0 or angle >= 180.0:                          # its stops
+                angle, w = min(180.0, max(0.0, angle)), 0.0
+            self.angle = angle
+            torque = t_stall * (push - w / w_free)                     # what the motor gives
+            amps = (SERVO_AMPS["idle"] + (SERVO_AMPS["moving"] - SERVO_AMPS["idle"]) * abs(w) / w_free
+                    + (SERVO_AMPS["stalled"] - SERVO_AMPS["idle"]) * abs(torque) / t_stall)
+            charge += h * min(SERVO_AMPS["stalled"], amps)                # at most its stall current
+            if abs(push) >= 1.0 and w * push < 0.02 * w_free:            # pushing fully, and getting nowhere
+                stalled += h
+        self.speed = math.degrees(w)
+        there = abs(target - self.angle) <= SERVO["there_degrees"] and abs(self.speed) < 1.0
+        self.moving = not there
+        self.load = "idle" if there else "stalled" if stalled >= seconds / 2 else "moving"
+        return charge / seconds
 
 
 def servo_angle(pin):
@@ -1574,6 +1664,11 @@ class RealTimeClock(_I2cModule):
 MPU6050 = {"pullup_ohms": 2200.0, "supply_ohms": 1250.0, "celsius": 25.0}  # FC-S-044: a GY-521 module, at 5 V
 ACCEL_LSB_PER_G = (16384, 8192, 4096, 2048)            # register 0x1C's AFS_SEL: ±2, 4, 8 and 16 g
 GYRO_LSB_PER_DPS = (131.0, 65.5, 32.8, 16.4)           # register 0x1B's FS_SEL: ±250, 500, 1000 and 2000 °/s
+# Its noise (CIR-29), from the MPU-6050 datasheet: a noise density, so the noise grows with the bandwidth its low-pass
+# filter (register 0x1A, DLPF_CFG 0 to 6) lets through. At power-up (DLPF_CFG 0): 6.4 mg and 0.08 °/s, root mean square.
+MPU6050_NOISE = {"accel_g_per_root_hz": 400e-6, "gyro_dps_per_root_hz": 0.005}
+ACCEL_BANDWIDTH = (260, 184, 94, 44, 21, 10, 5, 260)    # Hz, by DLPF_CFG (7 is reserved: taken as 0)
+GYRO_BANDWIDTH = (256, 188, 98, 42, 20, 10, 5, 256)
 
 
 @dataclass
@@ -1591,6 +1686,9 @@ class MotionSensor6050(_I2cModule):
     turn_z: float = 0.0
     celsius: float = MPU6050["celsius"]
     ad0: bool = False
+    noise: bool = False                                # its datasheet noise on every reading (CIR-29)
+    gyro_bias: float = 0.0                             # degrees a second it reads when still, on each axis
+    seed: int = 0                                      # where its noise starts, so a run can be repeated
     pullup_ohms: float = MPU6050["pullup_ohms"]
     supply_ohms: float = MPU6050["supply_ohms"]
     min_volts = 3.0                                    # the module's regulator needs about this much on VCC
@@ -1598,7 +1696,11 @@ class MotionSensor6050(_I2cModule):
     model_name = "MPU-6050"
     fidelity = "simplified"
     assumptions = ("Simplified: a register-level I2C device. Its accelerometer reads gravity alone, from ``pitch`` and "
-                   "``roll``, and its gyroscope reads ``turn_x``, ``turn_y`` and ``turn_z`` exactly: no noise, no offset (bias), no drift, and "
+                   "``roll``, and its gyroscope reads ``turn_x``, ``turn_y`` and ``turn_z``: exactly, unless "
+                   "``noise`` adds its datasheet noise (400 µg and 0.005 °/s per root hertz, over the bandwidth its "
+                   "low-pass filter, register 0x1A, lets through: 6.4 mg and 0.08 °/s at power-up), as white noise, "
+                   "fresh each time the circuit's time has moved on, the same for every read at one moment; and "
+                   "``gyro_bias`` adds a fixed offset to each turning. No drift, and "
                    "nothing from moving it about, only from tilting and turning it. Its full scales follow registers "
                    "0x1B and 0x1C (16384 counts per g at 2 g, 131 per degree a second at 250). It wakes up asleep "
                    "(0x40 in register 0x6B), reading zeros until a program clears that. Its filters, sample rate, "
@@ -1607,12 +1709,17 @@ class MotionSensor6050(_I2cModule):
     units = {"pitch": ("°", "tilt nose up"), "roll": ("°", "tilt right side down"),
              "turn_x": ("°/s", "turning about x"), "turn_y": ("°/s", "turning about y"),
              "turn_z": ("°/s", "turning about z"), "celsius": ("°C", "temperature it reports"),
-             "ad0": ("", "AD0 pin HIGH (address 0x69)"), "pullup_ohms": ("Ω", "pull-ups on SDA and SCL"),
+             "ad0": ("", "AD0 pin HIGH (address 0x69)"), "noise": ("", "its datasheet noise on every reading"),
+             "gyro_bias": ("°/s", "what its gyroscope reads when still"), "seed": ("", "where its noise starts"),
+             "pullup_ohms": ("Ω", "pull-ups on SDA and SCL"),
              "supply_ohms": ("Ω", "its own draw, as a resistance")}
     sources = {"pitch": ("ideal", "funground's default: lying flat"), "roll": ("ideal", "funground's default: flat"),
                "turn_x": ("ideal", "funground's default: still"), "turn_y": ("ideal", "funground's default: still"),
                "turn_z": ("ideal", "funground's default: still"), "celsius": ("typical", "funground's default: a room"),
                "ad0": ("typical", "a GY-521's AD0 pulled LOW on the board"),
+               "noise": ("ideal", "funground's default: no noise"),
+               "gyro_bias": ("ideal", "funground's default: none (a real one's is up to ±20 °/s, its datasheet)"),
+               "seed": ("ideal", "funground's default: 0"),
                "pullup_ohms": ("typical", "a GY-521 module's pull-ups (assumed)"),
                "supply_ohms": ("datasheet", "MPU-6050 datasheet: 3.9 mA with both sensors on, at 5 V")}
     model_values = (("address", 0x68, "", 0x68), ("address_ad0", 0x69, "", 0x69), ("wake_register", 0x6B, "", 0x6B),
@@ -1621,14 +1728,41 @@ class MotionSensor6050(_I2cModule):
                     ("gyro_range", 250, "°/s", 250.0), ("min_volts", 3, "V", 3.0), ("one_g", 1, "g", 1.0),
                     ("pullup_ohms", 2.2, "kΩ", MPU6050["pullup_ohms"]), ("supply_ohms", 1.25, "kΩ", 1250.0),
                     ("draw", 4, "mA", 4e-3), ("datasheet_draw", 3.9, "mA", 3.9e-3), ("supply", 5, "V", 5.0),
-                    ("who_am_i", 0x75, "", 0x75))
-    unknowns = ("Its noise and its offsets (bias) are not modelled: a real one reads a little off, and differently "
-                "every time, so programs calibrate it.",
+                    ("who_am_i", 0x75, "", 0x75), ("config", 0x1A, "", 0x1A),
+                    ("accel_noise", 400, "µg/√Hz", MPU6050_NOISE["accel_g_per_root_hz"]),
+                    ("gyro_noise", 0.005, "°/s/√Hz", MPU6050_NOISE["gyro_dps_per_root_hz"]),
+                    ("accel_bandwidth", 260, "Hz", 260.0), ("gyro_bandwidth", 256, "Hz", 256.0),
+                    ("accel_rms", 6.4, "mg", 400e-6 * math.sqrt(260)),
+                    ("gyro_rms", 0.08, "°/s", 0.005 * math.sqrt(256)))
+    unknowns = ("This chip's own offsets are not known: a real one reads a little off, its gyroscope by up to tens "
+                "of degrees a second, differently for every chip, so programs calibrate it. ``gyro_bias`` sets one "
+                "for the gyroscope; the accelerometer's is not modelled.",
+                "How its offsets drift as it warms is not modelled.",
                 "Moving it without tilting it (shaking, a car braking) is not modelled: it feels gravity only.")
 
     def __post_init__(self):
         self.pointer = 0
+        self._noise_at = None                          # the circuit time its noise was last drawn, and the draw
+        self._drawn = (0.0,) * 6
+        self._rng = random.Random(self.seed)
         self._reset()
+
+    def noise_rms(self):
+        """Its noise now, root mean square: (accelerometer in g, gyroscope in degrees a second), from register 0x1A."""
+        cfg = self.registers[0x1A] & 7
+        return (MPU6050_NOISE["accel_g_per_root_hz"] * math.sqrt(ACCEL_BANDWIDTH[cfg]),
+                MPU6050_NOISE["gyro_dps_per_root_hz"] * math.sqrt(GYRO_BANDWIDTH[cfg]))
+
+    def _noise(self, circuit_time):
+        """Its six noises (acceleration x, y, z in g, turning x, y, z in °/s): new when time has moved on."""
+        if not self.noise:
+            return (0.0,) * 6
+        if circuit_time is None or circuit_time != self._noise_at:
+            a, w = self.noise_rms()
+            self._drawn = tuple(self._rng.gauss(0.0, a) for _ in range(3)) + tuple(self._rng.gauss(0.0, w)
+                                                                                   for _ in range(3))
+            self._noise_at = circuit_time
+        return self._drawn
 
     def _reset(self):
         self.registers = [0] * 0x76
@@ -1641,7 +1775,8 @@ class MotionSensor6050(_I2cModule):
 
     def params(self):
         return {"pitch": self.pitch, "roll": self.roll, "turn_x": self.turn_x, "turn_y": self.turn_y,
-                "turn_z": self.turn_z, "celsius": self.celsius, "ad0": self.ad0}
+                "turn_z": self.turn_z, "celsius": self.celsius, "ad0": self.ad0, "noise": self.noise,
+                "gyro_bias": self.gyro_bias, "seed": self.seed}
 
     @property
     def turn(self):
@@ -1656,9 +1791,10 @@ class MotionSensor6050(_I2cModule):
     def asleep(self):
         return bool(self.registers[0x6B] & 0x40)
 
-    def raw(self):
+    def raw(self, circuit_time=None):
         """The fourteen measurement registers 0x3B to 0x48 as seven signed numbers: acceleration x, y, z, temperature,
-        turning x, y, z, each as the chip would count it now (all zero while it sleeps)."""
+        turning x, y, z, each as the chip would count it now (all zero while it sleeps). With ``noise``, the noise
+        drawn for ``circuit_time`` (a fresh draw for each new time; None: a fresh draw every call)."""
         if self.asleep:
             return [0] * 7
         th, ph = math.radians(self.pitch), math.radians(self.roll)
@@ -1669,11 +1805,13 @@ class MotionSensor6050(_I2cModule):
 
         def count(x):
             return max(-32768, min(32767, int(round(x))))
-        return [count(v * a_lsb) for v in g] + [count(temp)] + [count(w * w_lsb) for w in self.turn]
+        n = self._noise(circuit_time)
+        turn = [w + self.gyro_bias + e for w, e in zip(self.turn, n[3:])]
+        return [count((v + e) * a_lsb) for v, e in zip(g, n[:3])] + [count(temp)] + [count(w * w_lsb) for w in turn]
 
     def read_register(self, register, circuit_time):
         if 0x3B <= register <= 0x48:
-            value = self.raw()[(register - 0x3B) // 2] & 0xFFFF
+            value = self.raw(circuit_time)[(register - 0x3B) // 2] & 0xFFFF
             return value >> 8 if (register - 0x3B) % 2 == 0 else value & 0xFF
         return self.registers[register]
 

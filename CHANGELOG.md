@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **A servo with a load, and a lean** (CIR-29, for physics' one-servo stand-in): the servo's arm now turns in the
+  board's time, as a small DC motor through gears (an SG90's 1.8 kgf·cm and 600 °/s), carrying `mass_g` at `arm_mm`
+  (gravity and inertia), so it slows, stalls at 650 mA or is pushed back; its current follows its work (10 mA still,
+  250 mA free, up to 650 mA). `c.mpu6050(..., noise=True, gyro_bias=..., seed=...)` adds the datasheet's noise
+  (400 µg and 0.005 °/s per √Hz, over its low-pass filter's bandwidth) and a gyroscope bias.
+  `funground_circuits.lean` is the sketch's side: a complementary filter with bias calibration.
+  `examples/43_lean_servo.py` reads the lean and writes the servo 30 times a second: the shape of the sketch SIM-33
+  turns into C. The bench draws the servo's arm where it is.
 - **Circuits over time** (FC-S-028, CIR-12): every capacitor's time constant is a line in `Result.assumptions()`,
   `time constant, C1: τ = R × C = …`, with R the resistance the capacitor actually sees (a divider halves it), and
   `Result.time_constants()` gives the numbers. The scope gets a **time base**: `Bench(..., scope_time_base=0.1)` is

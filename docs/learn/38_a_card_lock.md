@@ -70,7 +70,7 @@ In the simulator, the same calls:
 from funground_circuits.rfid import MFRC522
 
 reader = c.card_reader("sda", "sck", "mosi", "D12", "rst", uids="DEADBEEF 12345678")
-c.servo("D3", name="bolt")
+c.servo("5V", "GND", "D3", name="bolt")             # red to 5V, brown to GND, orange (signal) to D3
 rfid = MFRC522(uno, ss=10, rst=9)
 rfid.pcd_init()
 bolt = uno.servo(3)
@@ -123,7 +123,7 @@ Many tutorials wire it straight, and many modules survive it for a while. Bring 
 
 A pulse every 20 ms. Its width asks for an angle: 544 µs for 0°, 2400 µs for 180°, as the Arduino Servo library
 makes them. The arm turns there at about 600° a second, so 0° to 90° takes 0.15 s. While it turns it draws about
-200 mA; standing still, about 10 mA. Power it from 5 V, not 3.3 V: under about 4 V it won't turn.
+250 mA; standing still, about 10 mA. (The servo is solved by the Repath engine only.) Power it from 5 V, not 3.3 V: under about 4 V it won't turn.
 
 ## How true is it?
 

@@ -22,7 +22,7 @@ for pin, net in ((10, "sda"), (13, "sck"), (11, "mosi"), (9, "rst")):
     c.resistor("D%d" % pin, net, 1000, name="R %s top" % net)     # 5 V x 2k / (1k + 2k) = 3.33 V
     c.resistor(net, "GND", 2000, name="R %s bottom" % net)
 reader = c.card_reader("sda", "sck", "mosi", "D12", "rst", uids="DEADBEEF 12345678", name="reader")
-c.servo("D3", angle=LOCKED, name="bolt")
+c.servo("5V", "GND", "D3", angle=LOCKED, name="bolt")
 
 rfid = MFRC522(uno, ss=10, rst=9)
 rfid.pcd_init()

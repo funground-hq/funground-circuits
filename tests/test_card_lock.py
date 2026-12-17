@@ -7,6 +7,10 @@ import pytest
 import funground_circuits as circuits
 from funground_circuits import parts as P
 from funground_circuits import rfid
+from funground_circuits.engines import chosen
+
+# The servo is #26's (FC-S-035), with FC-S-060's motion folded in: Repath solves it, the native engine refuses it.
+repath = pytest.mark.skipif(chosen() == "native", reason="the servo is solved by the repath engine")
 
 
 def lock(divider=True, uids="DEADBEEF 12345678"):
@@ -140,29 +144,31 @@ def test_a_reader_unpowered_answers_nothing():
 
 # --- the servo ---------------------------------------------------------------------------------------------------------
 
+@repath
 def test_a_servo_turns_at_its_own_speed_and_draws_more_while_it_turns():
     c = circuits.Circuit()
     uno = circuits.Uno(c)
-    s = c.servo("D3", angle=0)
+    s = c.servo("5V", "GND", "D3", angle=0)
     out = uno.servo(3)
     out.write(90)
     assert out.microseconds == pytest.approx(544 + 1856 / 2) and out.read() == 90
     uno.advance(0.1)
     assert s.angle == pytest.approx(60) and s.moving
-    assert uno.result.amps("SERVO1") == pytest.approx(0.2, rel=0.01)
+    assert s.load == "moving" and uno.result.amps("SERVO1") == pytest.approx(0.25, rel=0.01)
     uno.advance(0.1)
     assert s.angle == pytest.approx(90)
     uno.advance(0.1)
-    assert not s.moving and uno.result.amps("SERVO1") == pytest.approx(0.01, rel=0.01)
+    assert not s.moving and s.load == "idle" and uno.result.amps("SERVO1") == pytest.approx(0.01, rel=0.01)
 
 
+@repath
 def test_a_servo_without_pulses_or_power_stays_where_it_is():
     c = circuits.Circuit()
     uno = circuits.Uno(c)
-    s = c.servo("D3", angle=30)
+    s = c.servo("5V", "GND", "D3", angle=30)
     uno.advance(0.5)
     assert s.angle == 30                                            # no pulses
-    weak = c.servo("D5", vcc="3V3", angle=30)
+    weak = c.servo("3V3", "GND", "D5", angle=30)
     uno.servo(5).write(150)
     uno.advance(0.5)
     assert weak.angle == 30                                         # 3.3 V: under the 4 V it turns at
@@ -176,12 +182,18 @@ def test_a_servo_without_pulses_or_power_stays_where_it_is():
 def test_the_parts_come_back_from_a_document_and_explain_themselves():
     c, uno, reader, m = lock()
     reader.hold(0)
-    c.servo("D3", angle=45, name="bolt")
     again = circuits.Circuit.from_dict(c.to_dict())
-    assert again["RFID1"].card == bytes.fromhex("DEADBEEF") and again["bolt"].angle == 45
-    assert again["bolt"] in again.watchers
+    assert again["RFID1"].card == bytes.fromhex("DEADBEEF")
     assert uno.result.explain("RFID1").startswith("RFID1, an RC522 card reader, has card DEADBEEF on it and draws 26")
-    assert uno.result.explain("bolt").startswith("bolt, a servo, has its arm at 45 degrees")
+
+
+@repath
+def test_the_servo_comes_back_from_a_document_and_explains_its_arm():
+    c, uno, reader, m = lock()
+    c.servo("5V", "GND", "D3", angle=45, name="bolt")
+    again = circuits.Circuit.from_dict(c.to_dict())
+    assert again["bolt"].angle == 45 and again["bolt"] in again.watchers
+    assert "Its arm is at 45 degrees." in uno.result.explain("bolt")
 
 
 def test_the_bench_cycles_the_cards_with_a_click(monkeypatch):
@@ -194,4 +206,4 @@ def test_the_bench_cycles_the_cards_with_a_click(monkeypatch):
     assert (_kind_label(reader), _value_label(reader)) == ("RC522 card reader", "no card")
     reader.hold(1)
     assert _value_label(reader) == "card 12345678"
-    assert _value_label(P.Servo("S", angle=12.4)) == "arm at 12°"
+    assert _value_label(P.Servo("S", load="idle", angle=12.4)) == "SG90 · idle · arm 12°"

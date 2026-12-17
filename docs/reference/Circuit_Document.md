@@ -55,6 +55,7 @@ A knob on A0 of a Nano, as saved:
 | `switch` | `a`, `b` | `closed` (bool), `momentary` (bool) |
 | `potentiometer` | `a`, `wiper`, `b` | `ohms`, `turn` (0 to 1; 0 is at `b`) |
 | `light_sensor` | `a`, `b` | `lux`, `ohms_at_10_lux`, `gamma`, `dark_ohms` |
+| `mpu6050` | `vcc`, `gnd`, `sda`, `scl` | `pitch`, `roll`, `turn_x`, `turn_y`, `turn_z`, `celsius`, `ad0` |
 | `ds3231` | `vcc`, `gnd`, `sda`, `scl` | `time` (the date and time held at `set_at`), `weekday`, `set_at`, `celsius` |
 | `battery` | `plus`, `minus` | `volts`, `ohms` (internal) |
 | `diode` | `anode`, `cathode` | `saturation` (A), `emission` |

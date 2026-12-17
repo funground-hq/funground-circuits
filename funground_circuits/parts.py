@@ -448,6 +448,54 @@ class Capacitor(Part):
         return {"volts": v, "amps": i, "watts": v * i}
 
 
+class _I2cModule(Part):
+    """A module with an I2C chip on it (FC-S-043): four pins, VCC, GND, SDA and SCL. On the circuit, its own draw
+    (``supply_ohms``) and its pull-ups (``pullup_ohms``) from SDA and SCL to VCC. On the bus, ``registers`` and a
+    pointer: a write's first byte sets the pointer, the rest are written from there, and reads and writes move it on,
+    wrapping after the last. Subclasses give ``read_register`` and ``write_register``, and ``address``."""
+    terminals = ("vcc", "gnd", "sda", "scl")
+
+    def stamp(self, s, x, t):
+        vcc, gnd, sda, scl = self.nodes
+        s.conductance(vcc, gnd, 1.0 / self.supply_ohms)
+        s.conductance(vcc, sda, 1.0 / self.pullup_ohms)
+        s.conductance(vcc, scl, 1.0 / self.pullup_ohms)
+
+    def dc_paths(self):
+        vcc, gnd, sda, scl = self.nodes
+        return [(vcc, gnd), (vcc, sda), (vcc, scl)]
+
+    def report(self, sol):
+        """``volts``: VCC to GND; ``amps``: what it draws, and its pull-ups give, from VCC."""
+        vcc, gnd, sda, scl = self.nodes
+        v = _voltage(sol, vcc, gnd)
+        i = v / self.supply_ohms + (_voltage(sol, vcc, sda) + _voltage(sol, vcc, scl)) / self.pullup_ohms
+        return {"volts": v, "amps": i, "watts": v * i}
+
+    def read_register(self, register, circuit_time):
+        return self.registers[register]
+
+    def write_register(self, register, byte, circuit_time):
+        self.registers[register] = byte
+
+    def i2c_write(self, data, circuit_time):
+        """A write transfer after its address: the first byte sets the register pointer, the rest are written from
+        there, the pointer moving on (and wrapping after the last). Always acknowledged."""
+        if not data:
+            return
+        self.pointer = data[0] % len(self.registers)
+        for byte in data[1:]:
+            self.write_register(self.pointer, byte & 0xFF, circuit_time)
+            self.pointer = (self.pointer + 1) % len(self.registers)
+
+    def i2c_read(self, count, circuit_time):
+        out = []
+        for _ in range(count):
+            out.append(self.read_register(self.pointer, circuit_time))
+            self.pointer = (self.pointer + 1) % len(self.registers)
+        return out
+
+
 DS3231 = {"pullup_ohms": 4700.0, "supply_ohms": 45000.0, "celsius": 25.0}  # FC-S-043: a ZS-042 module, at 5 V
 
 
@@ -460,7 +508,7 @@ def _from_bcd(b):
 
 
 @dataclass
-class RealTimeClock(Part):
+class RealTimeClock(_I2cModule):
     """A DS3231 real-time clock module (the ZS-042 kind, with a coin cell): a chip that keeps the date and time and
     gives them over I2C at address 0x68, as numbers in its registers. Wire VCC, GND, SDA to A4 and SCL to A5. The
     module carries its own 4.7 kilohm pull-ups on SDA and SCL. FC-S-043 (CIR-5).
@@ -478,7 +526,6 @@ class RealTimeClock(Part):
     min_volts = 2.3                                    # its datasheet's lowest VCC
     kind = "ds3231"
     model_name = "DS3231"
-    terminals = ("vcc", "gnd", "sda", "scl")
     fidelity = "simplified"
     assumptions = ("Simplified: a register-level I2C device, at address 0x68. Its time is the circuit's own clock "
                    "counted on from the moment it was set, exactly: a real DS3231 drifts by up to 2 ppm (about a "
@@ -513,23 +560,6 @@ class RealTimeClock(Part):
 
     def params(self):
         return {"time": self.time, "weekday": self.weekday, "set_at": self.set_at, "celsius": self.celsius}
-
-    def stamp(self, s, x, t):
-        vcc, gnd, sda, scl = self.nodes
-        s.conductance(vcc, gnd, 1.0 / self.supply_ohms)
-        s.conductance(vcc, sda, 1.0 / self.pullup_ohms)
-        s.conductance(vcc, scl, 1.0 / self.pullup_ohms)
-
-    def dc_paths(self):
-        vcc, gnd, sda, scl = self.nodes
-        return [(vcc, gnd), (vcc, sda), (vcc, scl)]
-
-    def report(self, sol):
-        """``volts``: VCC to GND; ``amps``: what it draws, and its pull-ups give, from VCC."""
-        vcc, gnd, sda, scl = self.nodes
-        v = _voltage(sol, vcc, gnd)
-        i = v / self.supply_ohms + (_voltage(sol, vcc, sda) + _voltage(sol, vcc, scl)) / self.pullup_ohms
-        return {"volts": v, "amps": i, "watts": v * i}
 
     # --- the chip, register by register --------------------------------------------------------------------------
     def now(self, circuit_time):
@@ -603,23 +633,121 @@ class RealTimeClock(Part):
             return
         self._set(moment, weekday, circuit_time)
 
-    def i2c_write(self, data, circuit_time):
-        """A write transfer after its address: the first byte sets the register pointer, the rest are written from
-        there, the pointer moving on (and wrapping after the last). Always acknowledged."""
-        if not data:
-            return
-        self.pointer = data[0] % len(self.registers)
-        for byte in data[1:]:
-            self.write_register(self.pointer, byte & 0xFF, circuit_time)
-            self.pointer = (self.pointer + 1) % len(self.registers)
 
-    def i2c_read(self, count, circuit_time):
-        out = []
-        for _ in range(count):
-            out.append(self.read_register(self.pointer, circuit_time))
-            self.pointer = (self.pointer + 1) % len(self.registers)
-        return out
+MPU6050 = {"pullup_ohms": 2200.0, "supply_ohms": 1250.0, "celsius": 25.0}  # FC-S-044: a GY-521 module, at 5 V
+ACCEL_LSB_PER_G = (16384, 8192, 4096, 2048)            # register 0x1C's AFS_SEL: ±2, 4, 8 and 16 g
+GYRO_LSB_PER_DPS = (131.0, 65.5, 32.8, 16.4)           # register 0x1B's FS_SEL: ±250, 500, 1000 and 2000 °/s
+
+
+@dataclass
+class MotionSensor6050(_I2cModule):
+    """An MPU-6050 motion sensor module (the GY-521 kind): an accelerometer, which feels gravity and so how the board
+    is tilted, and a gyroscope, which feels how fast it is turning. It answers over I2C at address 0x68 (0x69 with
+    its AD0 pin HIGH: ``ad0``). It wakes up asleep: a program writes 0 to its register 0x6B first. FC-S-044 (CIR-5).
+
+    ``pitch`` and ``roll`` (degrees) tilt it; ``turn`` (degrees a second about x, y and z) turns it. Lying flat and
+    still, it feels 1 g straight up its z axis and no turning."""
+    pitch: float = 0.0                                 # nose up, about its y axis
+    roll: float = 0.0                                  # right side down, about its x axis
+    turn_x: float = 0.0                                # degrees a second about its x axis (also ``turn``, all three)
+    turn_y: float = 0.0
+    turn_z: float = 0.0
+    celsius: float = MPU6050["celsius"]
+    ad0: bool = False
+    pullup_ohms: float = MPU6050["pullup_ohms"]
+    supply_ohms: float = MPU6050["supply_ohms"]
+    min_volts = 3.0                                    # the module's regulator needs about this much on VCC
+    kind = "mpu6050"
+    model_name = "MPU-6050"
+    fidelity = "simplified"
+    assumptions = ("Simplified: a register-level I2C device. Its accelerometer reads gravity alone, from ``pitch`` and "
+                   "``roll``, and its gyroscope reads ``turn_x``, ``turn_y`` and ``turn_z`` exactly: no noise, no offset (bias), no drift, and "
+                   "nothing from moving it about, only from tilting and turning it. Its full scales follow registers "
+                   "0x1B and 0x1C (16384 counts per g at 2 g, 131 per degree a second at 250). It wakes up asleep "
+                   "(0x40 in register 0x6B), reading zeros until a program clears that. Its filters, sample rate, "
+                   "interrupts, FIFO and motion processor are not modelled: their registers keep what is written. The "
+                   "module's 2.2 kilohm pull-ups and its draw (1.25 kilohms, about 4 mA at 5 V) are on the circuit.")
+    units = {"pitch": ("°", "tilt nose up"), "roll": ("°", "tilt right side down"),
+             "turn_x": ("°/s", "turning about x"), "turn_y": ("°/s", "turning about y"),
+             "turn_z": ("°/s", "turning about z"), "celsius": ("°C", "temperature it reports"),
+             "ad0": ("", "AD0 pin HIGH (address 0x69)"), "pullup_ohms": ("Ω", "pull-ups on SDA and SCL"),
+             "supply_ohms": ("Ω", "its own draw, as a resistance")}
+    sources = {"pitch": ("ideal", "funground's default: lying flat"), "roll": ("ideal", "funground's default: flat"),
+               "turn_x": ("ideal", "funground's default: still"), "turn_y": ("ideal", "funground's default: still"),
+               "turn_z": ("ideal", "funground's default: still"), "celsius": ("typical", "funground's default: a room"),
+               "ad0": ("typical", "a GY-521's AD0 pulled LOW on the board"),
+               "pullup_ohms": ("typical", "a GY-521 module's pull-ups (assumed)"),
+               "supply_ohms": ("datasheet", "MPU-6050 datasheet: 3.9 mA with both sensors on, at 5 V")}
+    model_values = (("address", 0x68, "", 0x68), ("address_ad0", 0x69, "", 0x69), ("wake_register", 0x6B, "", 0x6B),
+                    ("sleep", 0x40, "", 0x40), ("accel_config", 0x1C, "", 0x1C), ("gyro_config", 0x1B, "", 0x1B),
+                    ("accel_lsb", 16384, "", 16384.0), ("gyro_lsb", 131, "", 131.0), ("accel_range", 2, "g", 2.0),
+                    ("gyro_range", 250, "°/s", 250.0), ("min_volts", 3, "V", 3.0), ("one_g", 1, "g", 1.0),
+                    ("pullup_ohms", 2.2, "kΩ", MPU6050["pullup_ohms"]), ("supply_ohms", 1.25, "kΩ", 1250.0),
+                    ("draw", 4, "mA", 4e-3), ("datasheet_draw", 3.9, "mA", 3.9e-3), ("supply", 5, "V", 5.0),
+                    ("who_am_i", 0x75, "", 0x75))
+    unknowns = ("Its noise and its offsets (bias) are not modelled: a real one reads a little off, and differently "
+                "every time, so programs calibrate it.",
+                "Moving it without tilting it (shaking, a car braking) is not modelled: it feels gravity only.")
+
+    def __post_init__(self):
+        self.pointer = 0
+        self._reset()
+
+    def _reset(self):
+        self.registers = [0] * 0x76
+        self.registers[0x6B] = 0x40                    # PWR_MGMT_1 at power-up: asleep
+        self.registers[0x75] = 0x68                    # WHO_AM_I: always 0x68, whatever AD0 says
+
+    @property
+    def address(self):
+        return 0x69 if self.ad0 else 0x68
+
+    def params(self):
+        return {"pitch": self.pitch, "roll": self.roll, "turn_x": self.turn_x, "turn_y": self.turn_y,
+                "turn_z": self.turn_z, "celsius": self.celsius, "ad0": self.ad0}
+
+    @property
+    def turn(self):
+        """Its turning about x, y and z, degrees a second, as one tuple (set all three at once)."""
+        return (self.turn_x, self.turn_y, self.turn_z)
+
+    @turn.setter
+    def turn(self, value):
+        self.turn_x, self.turn_y, self.turn_z = (float(v) for v in value)
+
+    @property
+    def asleep(self):
+        return bool(self.registers[0x6B] & 0x40)
+
+    def raw(self):
+        """The fourteen measurement registers 0x3B to 0x48 as seven signed numbers: acceleration x, y, z, temperature,
+        turning x, y, z, each as the chip would count it now (all zero while it sleeps)."""
+        if self.asleep:
+            return [0] * 7
+        th, ph = math.radians(self.pitch), math.radians(self.roll)
+        g = (-math.sin(th), math.sin(ph) * math.cos(th), math.cos(ph) * math.cos(th))   # gravity, in g, along x, y, z
+        a_lsb = ACCEL_LSB_PER_G[(self.registers[0x1C] >> 3) & 3]
+        w_lsb = GYRO_LSB_PER_DPS[(self.registers[0x1B] >> 3) & 3]
+        temp = (self.celsius - 36.53) * 340                # its datasheet: °C = counts / 340 + 36.53
+
+        def count(x):
+            return max(-32768, min(32767, int(round(x))))
+        return [count(v * a_lsb) for v in g] + [count(temp)] + [count(w * w_lsb) for w in self.turn]
+
+    def read_register(self, register, circuit_time):
+        if 0x3B <= register <= 0x48:
+            value = self.raw()[(register - 0x3B) // 2] & 0xFFFF
+            return value >> 8 if (register - 0x3B) % 2 == 0 else value & 0xFF
+        return self.registers[register]
+
+    def write_register(self, register, byte, circuit_time):
+        if register == 0x75 or 0x3B <= register <= 0x48:
+            return                                     # read-only
+        if register == 0x6B and byte & 0x80:           # DEVICE_RESET: every register back to its power-up value
+            self._reset()
+            return
+        self.registers[register] = byte
 
 
 KINDS = {cls.kind: cls for cls in (Resistor, Switch, Potentiometer, LightSensor, VoltageSource, Diode, LED,
-                                   Capacitor, RealTimeClock)}
+                                   Capacitor, RealTimeClock, MotionSensor6050)}

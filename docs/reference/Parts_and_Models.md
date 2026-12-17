@@ -131,6 +131,23 @@ as `Wire.begin()` leaves them), and the device powered (2.3 V for a DS3231). Oth
 `board.i2c_problem` says which. Repath's own I2C bus is inside its simulated chip and takes only its built-in LCD, so
 these devices live in Python, for programs on the Python board and fg_link's `I2C W` and `I2C R`.
 
+## Motion sensor module (MPU-6050) · `simplified`
+
+`c.mpu6050(vcc, gnd, sda, scl, pitch, roll, ad0)`: an MPU-6050 on a GY-521 module, an I2C device at 0x68 (0x69 with
+AD0 HIGH). On the circuit: its draw (1.25 kΩ, about 4 mA at 5 V; datasheet: 3.9 mA with both sensors on) and 2.2 kΩ
+pull-ups on SDA and SCL (assumed). It needs 3 V on VCC for its module's regulator. On the bus, its register map:
+WHO_AM_I (0x75) is 0x68 whatever AD0 says; PWR_MGMT_1 (0x6B) starts at 0x40, asleep, and every measurement reads 0
+until bit 6 is cleared; bit 7 resets every register. From 0x3B, fourteen read-only bytes: acceleration x, y, z, the
+temperature, turning x, y, z, each signed 16-bit, high byte first. Acceleration is gravity alone, from `pitch` (about
+y) and `roll` (about x): (−sin pitch, sin roll cos pitch, cos roll cos pitch) g, at 16384, 8192, 4096 or 2048
+counts a g by ACCEL_CONFIG (0x1C) bits 4 and 3. Turning is `turn_x`, `turn_y`, `turn_z` exactly, at 131, 65.5, 32.8
+or 16.4 counts a degree a second by GYRO_CONFIG (0x1B). Both clip at the 16-bit limits. The temperature is
+(°C − 36.53) × 340 counts, the datasheet's formula. Not modelled: noise, bias and drift; force from moving it; the
+filters, sample rate, interrupts, FIFO and motion processor (their registers keep what is written).
+
+**Two devices at one address** (an MPU-6050 and a DS3231 are both 0x68) both answer: a write goes to both, and a
+read is their bytes ANDed, as on an open-drain bus. The board says so in `i2c_problem`.
+
 ## Nano pin · `simplified`
 
 See [Nano_and_line_link.md](Nano_and_line_link.md): an output is 5 V or 0 V behind 25 Ω; an input leaks 100 MΩ; a

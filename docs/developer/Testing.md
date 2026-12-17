@@ -23,6 +23,7 @@ Optional layers switch on by themselves when their tool is there:
 | The reference circuits, board, document | nothing | always |
 | Against ngspice | the `ngspice` program on the PATH (`apt install ngspice`) | `tests/test_ngspice.py` |
 | The bench examples | funground (`pip install -e ".[bench]"`) | `tests/test_examples.py` |
+| The night light's case as solids | funground-solid (`pip install -e ".[case]"`; until its release, from funground's `fs-scene-resources` branch, as CI does) | the solid half of `tests/test_case.py` (its plan half always runs) |
 | funground's board lessons, unchanged | funground, and `FUNGROUND_EXAMPLES` set to a funground checkout's `examples/lessons/board` | `tests/test_lesson_sketches.py` |
 
 ## What each file holds
@@ -64,6 +65,19 @@ Pyodide does not have. If a new test in those two files needs more of pytest, ex
 
 The Pyodide version is pinned exactly in `tools/pyodide/package.json` (314.0.8) and in its lock file. It must match the
 version Play loads: when Play moves, move this pin with it.
+
+## Lessons that check themselves
+
+A lesson that promises readings has a test that checks them: `tests/test_lesson_11.py` checks every number lesson
+11 gives, in plain Python, so it runs in Pyodide too. `tools/lesson11_run.py` drives the lesson's sketch on the drawn
+bench as a learner would: it moves the mouse, clicks the voltmeter's card and the scope, pauses, and reads what the
+bench shows. `tests/test_lesson_11_bench.py` runs it on desktop CI (Linux and Windows). Its recorded runs, with
+pictures, are in [runs/](runs/): [desktop](runs/Lesson_11_desktop_run.md), [Pyodide](runs/Lesson_11_pyodide_run.md).
+To record a new desktop run:
+
+```
+SDL_VIDEODRIVER=dummy python tools/lesson11_run.py --images docs/images --report docs/developer/runs/Lesson_11_desktop_run.md
+```
 
 ## Pictures for the docs
 

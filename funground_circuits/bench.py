@@ -1078,7 +1078,7 @@ def _kind_label(p, board="Nano"):
             "pixel_ring": "WS2812B pixel ring",
             "rc522": "RC522 card reader",
             "vs1838b": "infrared receiver", "gates": "logic gates",
-            "74hc74": "flip-flops (74HC74)", "74hc393": "counter (74HC393)",
+            "74hc14": "Schmitt inverters (74HC14)", "74hc74": "flip-flops (74HC74)", "74hc393": "counter (74HC393)",
             "74hc4511": "digit decoder (74HC4511)"}.get(p.kind, p.kind.replace("_", " "))
 
 
@@ -1123,7 +1123,7 @@ def _value_label(p):
     if isinstance(p, P.VoltageSource):
         return _si(p.volts, "V")
     if isinstance(p, P.Switch):
-        return "closed" if p.closed else "open"
+        return ("closed" if p.closed else "open") + (" · bouncing" if p.bouncing else "")
     if isinstance(p, P.NPN):
         return "NPN 2N2222" if isinstance(p, P.NPN2N2222) else "NPN 2N3904"
     if isinstance(p, P.Darlington):
@@ -1148,6 +1148,8 @@ def _value_label(p):
         return "shift " + format(p.shift, "08b")
     if isinstance(p, P.GateChip):                      # CIR-14
         return "%s · %s" % (p.chip.upper(), p.gate)
+    if isinstance(p, P.SchmittInverter):
+        return "74HC14 · NOT"
     if isinstance(p, P.FlipFlop):
         return "holds %d%d" % (p.held(1), p.held(2))
     if isinstance(p, P.Counter):

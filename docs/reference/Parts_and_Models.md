@@ -37,8 +37,16 @@ I = V / R. Rated 0.25 W (a common through-hole resistor): above that, an `over_r
 
 ## Switch and button · `simplified`
 
-Closed: 0.01 Ω. Open: a 1e-12 S leak (1 TΩ). It never bounces (a real one chatters for a few milliseconds; the
-line_link firmware waits 20 ms for that). A button (`momentary=True`) is closed only while held on the bench.
+Closed: 0.01 Ω. Open: a 1e-12 S leak (1 TΩ). A button (`momentary=True`) is closed only while held on the bench.
+
+By default it never bounces (a real one chatters for a few milliseconds; the line_link firmware waits 20 ms for that).
+With `bounce_ms` above 0 it does (FC-S-063): each time `closed` changes, its contact takes the new state at once, then
+breaks and makes again 2 to 6 times at random moments within `bounce_ms`, ending as the hand left it. The moments come
+from a generator seeded with its name, its `seed` and how many changes it has had, so a run repeats exactly. `closed`
+is the hand; `contact` (and `conducting`) is the metal, which the solvers use. `Nano.advance` stops the circuit's time
+at each break and make and solves there, so a counter or flip-flop clocked by it sees every one. `bounce_ms=5` is
+typical: most switches settle within a few milliseconds (Ganssle, *A Guide to Debouncing*), some take far longer, and
+each real one bounces its own way.
 
 ## Rotary encoder · `simplified`
 
@@ -208,6 +216,15 @@ no bottom one. A real 74HC4511 drives its segments harder than other 74HC chips;
 
 A logic input that nothing drives is said to float, and the "floating" problem names it: a real one picks HIGH or LOW
 by itself.
+
+## Schmitt-trigger inverters (74HC14) · `simplified`
+
+`c.schmitt(vcc, gnd, inverters)` (FC-S-063): six NOT gates on the logic hook, as the other 74HC chips (same outputs,
+power and rating), but each input goes HIGH only above 0.53 × VCC and LOW only below 0.31 × VCC: a 74HC14
+datasheet's typical thresholds at 4.5 V (2.38 V and 1.40 V) taken as shares of VCC, so 2.65 V and 1.55 V at 5 V. Real
+chips spread between the datasheet's least and most. Note that every 74HC input here keeps its level between 0.3 and
+0.7 of VCC, which a real plain gate does not: it has one threshold. So in this simulator an RC into a plain gate
+debounces too; on a real board it needs the 74HC14's hysteresis, the more so as nothing here adds noise to a slow edge.
 
 ## 16×2 LCD (HD44780) · `simplified`
 

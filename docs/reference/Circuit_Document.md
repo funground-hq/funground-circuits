@@ -52,7 +52,7 @@ A knob on A0 of a Nano, as saved:
 | `kind` | Terminals | `params` (units) |
 |---|---|---|
 | `resistor` | `a`, `b` | `ohms` |
-| `switch` | `a`, `b` | `closed` (bool), `momentary` (bool) |
+| `switch` | `a`, `b` | `closed` (bool), `momentary` (bool); `bounce_ms` and `seed` only when it bounces (FC-S-063) |
 | `potentiometer` | `a`, `wiper`, `b` | `ohms`, `turn` (0 to 1; 0 is at `b`) |
 | `lcd_i2c` | `vcc`, `gnd`, `sda`, `scl` | `address`, `contrast` |
 | `dht11` | `vcc`, `data`, `gnd` | `celsius`, `humidity`, `module`, `powered_at` |
@@ -63,6 +63,7 @@ A knob on A0 of a Nano, as saved:
 | `28byj48` | `common`, `a`, `b`, `c`, `d` | `coil_ohms` |
 | `74hc595` | `vcc`, `gnd`, `ser`, `srclk`, `rclk`, `oe`, `srclr`, `q0` … `q7`, `q7s` | `output_ohms` |
 | `gates` | `vcc`, `gnd`, `1a`, `1b`, `2a`, `2b`, `3a`, `3b`, `4a`, `4b`, `1y` … `4y` | `chip` (`74hc00`, `74hc08`, `74hc32` or `74hc86`), `output_ohms` |
+| `74hc14` | `vcc`, `gnd`, `1a` … `6a`, `1y` … `6y` | `output_ohms` |
 | `74hc74` | `vcc`, `gnd`, `1d`, `1cp`, `1sd`, `1rd`, `2d`, `2cp`, `2sd`, `2rd`, `1q`, `1qn`, `2q`, `2qn` | `output_ohms` |
 | `74hc393` | `vcc`, `gnd`, `1cp`, `1mr`, `2cp`, `2mr`, `1q0` … `1q3`, `2q0` … `2q3` | `output_ohms` |
 | `74hc4511` | `vcc`, `gnd`, `d0` … `d3`, `le`, `bl`, `lt`, `a` … `g` | `output_ohms` |

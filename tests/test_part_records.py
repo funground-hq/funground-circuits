@@ -80,6 +80,8 @@ def everything():
     c.flip_flops("V+", "GND", [dict(d="w", cp="b", q="a")])
     c.counter("V+", "GND", "w", ["a"])
     c.decoder("V+", "GND", ["w", "b", "a", "a"], ["a"])
+    c.schmitt("V+", "GND", [("w", "a")])
+    c.button("b", "GND", bounce_ms=5)
     c.pixel_ring("V+", "w")
     c.card_reader("s1", "s2", "s3", "s4", "s5", vcc="V+")
     c.ir_receiver("i1", vcc="V+")

@@ -8,6 +8,11 @@
   each measurement is off by 0.3 cm rms, and with `respond=True` its 200 µs burst comes before the echo. Every figure
   is labelled datasheet or typical; all are off by default. The arithmetic is `funground_circuits.sensing`, shared
   with the LDR's.
+- **The DHT11's range, error, noise and response** (CIR-16, part 3 of 4): `error_celsius` and `error_humidity`
+  read off (its datasheet allows 2 °C and 5 %); `noise=True` makes each reading wander by 0.5 °C and 1 % rms
+  before rounding (typical); `respond=True` follows a change with time constants of 10 s for humidity (datasheet)
+  and 15 s for temperature (typical). It still keeps to 0 to 50 °C and 20 to 90 %. All off by default. The
+  arithmetic is `funground_circuits.sensing`, shared with the LDR's (#67) and the TMP36's and HC-SR04's (#68).
 - **Circuits over time** (FC-S-028, CIR-12): every capacitor's time constant is a line in `Result.assumptions()`,
   `time constant, C1: τ = R × C = …`, with R the resistance the capacitor actually sees (a divider halves it), and
   `Result.time_constants()` gives the numbers. The scope gets a **time base**: `Bench(..., scope_time_base=0.1)` is

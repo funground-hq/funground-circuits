@@ -72,8 +72,10 @@ Drag the slider under the DHT11 to change the temperature (0 to 50 °C, its rang
 
 `dht.record()` says what's left out:
 
-- **Exact.** A real DHT11 can be 2 °C and 5 % off. This one reads exactly, rounded to whole numbers.
-- **Instant.** A real one takes seconds to follow a change. This one follows at once.
+- **Exact, unless you ask.** A real DHT11 can be 2 °C and 5 % off, and its readings wander. This one reads exactly,
+  rounded to whole numbers; `c.dht11(..., error_celsius=1.5, noise=True)` makes it read like a real one.
+- **Instant, unless you ask.** A real one takes seconds to follow a change: about 10 s to get most of the way.
+  `respond=True` makes it, so a reading straight after a change is somewhere in between.
 - **Range.** It keeps to 0–50 °C and 20–90 %. Beyond that it reports the edge.
 - **Tenths are 0.** Its datasheet says so. Some newer DHT11s send tenths of a degree too.
 - **Electrically**, it's its small standby draw (100 µA) and the module's pull-up. The bits themselves aren't

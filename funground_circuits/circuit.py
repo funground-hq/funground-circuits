@@ -150,11 +150,16 @@ class Circuit:
         return self.add(P.LcdBackpack(name or self._auto("LCD"), address=address, contrast=contrast),
                         vcc, gnd, sda, scl)
 
-    def dht11(self, vcc, data, gnd, celsius=22.0, humidity=45.0, module=True, name=None):
+    def dht11(self, vcc, data, gnd, celsius=22.0, humidity=45.0, module=True, error_celsius=0.0, error_humidity=0.0,
+              respond=False, noise=False, seed=0, name=None):
         """A DHT11 temperature and humidity sensor (``DHT1``, ...), on a module with a 10 kilohm pull-up on DATA
-        (``module=False``: the bare sensor). Read it with ``board.dht_read(pin)``; it is powered from now."""
+        (``module=False``: the bare sensor). Read it with ``board.dht_read(pin)``; it is powered from now.
+        ``error_celsius`` and ``error_humidity`` read that far off; ``noise`` makes each reading wander (from
+        ``seed``); ``respond`` follows a change with time constants of 15 s (temperature) and 10 s (humidity)."""
         return self.add(P.HumiditySensor(name or self._auto("DHT"), celsius=celsius, humidity=humidity, module=module,
-                                         powered_at=self.time), vcc, data, gnd)
+                                         powered_at=self.time, error_celsius=error_celsius,
+                                         error_humidity=error_humidity, respond=respond, noise=noise, seed=seed),
+                        vcc, data, gnd)
 
     def slot_sensor(self, vcc, gnd, out, slots=20, turns_per_second=0.0, name=None):
         """A slotted optical sensor module (``U1``, ...) with a wheel of ``slots`` slots turning in it at

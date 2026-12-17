@@ -574,5 +574,145 @@ class ShiftRegister(Part):
         return format(self.storage, "08b")
 
 
+LCD = {"supply_ohms": 3300.0, "ladder_ohms": 10000.0, "pullup_ohms": 40000.0, "output_ohms": 1000.0,
+       "high_volts": 2.2, "low_volts": 0.6, "min_volts": 2.7, "faint_drive": 3.5, "clear_drive": 4.0,
+       "boxes_drive": 4.8}                                                                   # FC-S-052, at 5 V
+LCD_DATA = ("d0", "d1", "d2", "d3", "d4", "d5", "d6", "d7")
+
+
+@dataclass
+class CharacterLcd(Part):
+    """A 16x2 character LCD module (a 1602): an HD44780 controller and its glass, driven from its pins, RS, R/W, E
+    and D0 to D7, in 8-bit or 4-bit mode (``hd44780.Hd44780``, ported from Repath). FC-S-052 (CIR-5).
+
+    Its controller takes a half or a whole byte each time E falls, from HIGH to LOW: an instruction while RS is LOW,
+    a character while RS is HIGH. It needs time to do each (37 us; 1.52 ms to clear) and its first 10 ms after
+    power-up, and loses what comes sooner. VO sets the contrast: the glass shows its dots when VDD is about 4 V or
+    more above VO (VO near GND, through a knob), faintly at 3.5 V, not at all below. Its backlight (A and K) is a
+    separate LED: ``c.lcd`` adds it."""
+    kind = "lcd1602"
+    terminals = ("vss", "vdd", "vo", "rs", "rw", "e") + LCD_DATA
+    outputs_may_be_unused = ("d0", "d1", "d2", "d3")   # in 4-bit mode they are left unwired: their pull-ups hold them
+    fidelity = "simplified"
+    assumptions = ("Simplified: its controller is Repath's HD44780 model, run at each solve: E's fall is seen when a "
+                   "solve finds it LOW after one that found it HIGH, at the circuit's time then, so a program has to "
+                   "let time pass as a real one waits. An input is HIGH above 2.2 V and LOW below 0.6 V, and between "
+                   "the two keeps what it was. RS, R/W and D0 to D7 have pull-ups of 40 kilohms (125 µA at 5 V); E "
+                   "has none. Its logic and glass draw 3.3 kilohms from VDD (1.5 mA at 5 V). VO sees a ladder of 10 "
+                   "kilohms from VDD. The glass's dots show when VDD - VO is 4 V or more, faintly from 3.5 V, and "
+                   "its unlit dots start to show too from 4.8 V. While a read holds E HIGH it drives D7 to D0 "
+                   "through 1 kilohm. It does nothing below 2.7 V.")
+    units = {}
+    sources = {}
+    model_values = (("supply_ohms", 3.3, "kΩ", 3300.0), ("draw", 1.5, "mA", 0.0015), ("supply", 5, "V", 5.0),
+                    ("ladder_ohms", 10, "kΩ", 10000.0), ("pullup_ohms", 40, "kΩ", 40000.0),
+                    ("pullup_amps", 125, "µA", 125e-6), ("output_ohms", 1, "kΩ", 1000.0),
+                    ("high_volts", 2.2, "V", 2.2), ("low_volts", 0.6, "V", 0.6), ("min_volts", 2.7, "V", 2.7),
+                    ("clear_drive", 4, "V", 4.0), ("faint_drive", 3.5, "V", 3.5), ("boxes_drive", 4.8, "V", 4.8))
+    unknowns = ("How dark the dots are against VO differs from module to module and with temperature: set the "
+                "contrast knob on the real one.",
+                "Its timing on the pins (how short E may be) is not checked: a program in Python cannot be too fast.")
+
+    def __post_init__(self):
+        from .hd44780 import Hd44780
+        self.controller = Hd44780()
+        self._levels = None                            # its inputs at the last solve, HIGH or LOW
+        self._next = None
+        self._time = 0.0                               # the circuit's time at the last solve
+        self.drive = 0.0                               # VDD - VO at the last solve
+        self.supply = 0.0                              # VDD - VSS at the last solve
+
+    def params(self):
+        return {}
+
+    @property
+    def powered(self):
+        return self._levels is not None and self._levels["powered"]
+
+    # --- what it is on the circuit ---------------------------------------------------------------------------------
+    def resistors(self):
+        """Its parts on the circuit, as (suffix, a, b, ohms): its draw, VO's ladder, the pull-ups, E's leak, and D7 to
+        D0 driven while a read holds E HIGH."""
+        vss, vdd, vo, rs, rw, e = self.nodes[:6]
+        out = [("supply", vdd, vss, LCD["supply_ohms"]), ("ladder", vdd, vo, LCD["ladder_ohms"]),
+               ("rs", vdd, rs, LCD["pullup_ohms"]), ("rw", vdd, rw, LCD["pullup_ohms"]), ("e", e, vss, 1.0 / GMIN)]
+        byte = self.controller.output() if self.powered else None
+        for k, what in enumerate(LCD_DATA):
+            d = self.nodes[6 + k]
+            out.append((what, vdd, d, LCD["pullup_ohms"]))
+            if byte is not None:
+                high = bool(byte >> k & 1)
+                out.append((what + ("h" if high else "l"), d, vdd if high else vss, LCD["output_ohms"]))
+        return out
+
+    def stamp(self, s, x, t):
+        for _, a, b, ohms in self.resistors():
+            s.conductance(a, b, 1.0 / ohms)
+
+    def dc_paths(self):
+        return [(a, b) for _, a, b, ohms in self.resistors() if ohms < 1.0 / GMIN]
+
+    def report(self, sol):
+        vss, vdd = self.nodes[:2]
+        v = _voltage(sol, vdd, vss)
+        amps = v / LCD["supply_ohms"] + sum(max(0.0, _voltage(sol, a, b)) / ohms
+                                            for what, a, b, ohms in self.resistors()
+                                            if what not in ("supply", "e") and a == vdd)
+        return {"volts": v, "amps": amps, "watts": v * amps}
+
+    # --- its logic -------------------------------------------------------------------------------------------------
+    def see(self, circuit):
+        """Before a solve's logic: the circuit's time, which its controller's timings are counted in."""
+        self._time = circuit.time
+        return False
+
+    def sense(self, sol):
+        vss, vdd, vo = self.nodes[:3]
+        supply = _voltage(sol, vdd, vss)
+        last = self._levels or {}
+        levels = {"powered": supply >= LCD["min_volts"]}
+        for k, what in enumerate(("rs", "rw", "e") + LCD_DATA):
+            v = _voltage(sol, self.nodes[3 + k], vss)
+            levels[what] = (True if v >= LCD["high_volts"] else False if v <= LCD["low_volts"]
+                            else last.get(what, False))
+        self.supply, self.drive = supply, _voltage(sol, vdd, vo)
+        reading = levels["powered"] and levels["e"] and levels["rw"] and not last.get("e", False)
+        stops = self.controller.output() is not None and not (levels["e"] and levels["powered"])
+        self._next = levels
+        return bool(reading or stops)                  # its outputs change: D7 to D0 start or stop being driven
+
+    def commit(self):
+        from .hd44780 import Hd44780
+        levels, last = self._next, self._levels
+        self._levels = levels
+        if not levels["powered"]:
+            if last is None or last["powered"]:
+                self.controller = Hd44780()            # power lost: it starts again from its reset
+            self.controller.driving = None
+            return
+        if last is None or not last["powered"]:
+            self.controller = Hd44780(powered_at=self._time)
+        data = sum(1 << k for k, what in enumerate(LCD_DATA) if levels[what])
+        self.controller.set_pins(levels["rs"], levels["rw"], levels["e"], data, self._time)
+
+    # --- what it shows ---------------------------------------------------------------------------------------------
+    def contrast(self):
+        """(lit, unlit): how dark its lit dots and its unlit dots show, 0 (not at all) to 1, from VDD - VO."""
+        if not self.powered:
+            return 0.0, 0.0
+        lit = min(1.0, max(0.0, (self.drive - LCD["faint_drive"]) / (LCD["clear_drive"] - LCD["faint_drive"])))
+        unlit = 0.4 * min(1.0, max(0.0, (self.drive - LCD["boxes_drive"]) / 0.4))
+        return lit, unlit
+
+    def text(self):
+        """Its two lines as text (what a person could read): blank while unpowered or the contrast shows nothing."""
+        if not self.powered or self.contrast()[0] < 0.5:
+            return [" " * 16, " " * 16]
+        return self.controller.text()
+
+    def screen(self):
+        return self.controller.screen()
+
+
 KINDS = {cls.kind: cls for cls in (Resistor, Switch, Potentiometer, LightSensor, VoltageSource, Diode, LED,
-                                   Capacitor, ShiftRegister)}
+                                   Capacitor, ShiftRegister, CharacterLcd)}

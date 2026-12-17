@@ -30,6 +30,7 @@ import math
 
 import funground as f
 
+from . import hd44780
 from . import parts as P
 from .board import Nano, Pin, Supply
 from .circuit import _si
@@ -262,6 +263,8 @@ class Bench:
         f.fill(*FAINT)
         f.text_size(11)
         f.text(_kind_label(p, self.nano.TITLE if self.nano else "board"), x + 12, y + 35)
+        if isinstance(p, P.CharacterLcd):
+            return self._lcd_card(p, x, y, w, h)
         self._symbol(p, x + 40, y + 74)
         if self.arrows:
             self._arrow(p, x + 40, y + 98)
@@ -278,6 +281,41 @@ class Bench:
             f.fill(*FAINT)
             f.text_size(10)
             f.text("hold to press" if p.momentary else "click to switch", x + 12, y + h - 8)
+
+    def _lcd_card(self, p, x, y, w, h):
+        """The LCD's glass, as it looks: white dots on its blue backlight, as dark or faint as VDD - VO makes them."""
+        lit, unlit = p.contrast()
+        light = 0.0
+        backlight = next((q for q in self.circuit.parts if q.name == p.name + " backlight"), None)
+        if backlight is not None and self.result and self.result.ok:
+            light = min(1.0, max(0.0, P.report(backlight, self.result.solution)["amps"] / 0.015))
+        back = tuple(round(25 + (c - 25) * light) for c in (40, 90, 220))
+        f.no_stroke()
+        f.fill(*back)
+        f.rect(x + 10, y + 42, w - 20, 50, 4)
+        screen = p.screen()
+        blink_on = int(self.circuit.time / hd44780.BLINK_INTERVAL) % 2 == 0
+        pitch, size = 1.8, 1.5
+        for cell, rows in enumerate(screen.cells):
+            line, column = divmod(cell, 16)
+            rows = list(rows)
+            if cell == screen.cursor:
+                rows[7] = 0x1F
+            if cell == screen.blink and blink_on:
+                rows = [0x1F] * 8
+            left, top = x + 15 + column * 10.5, y + 48 + line * 19
+            for r in range(8):
+                for d in range(5):
+                    on = rows[r] >> (4 - d) & 1
+                    share = lit if on or (screen.overdriven and line == 0 and r < 7) else unlit
+                    if share <= 0:
+                        continue
+                    f.fill(*(round(c + (245 - c) * share) for c in back))
+                    f.rect(left + d * pitch, top + r * pitch, size, size)
+        r = P.report(p, self.result.solution) if self.result and self.result.ok else None
+        f.fill(*INK)
+        f.text_size(12)
+        f.text("V  %s   I  %s" % (_si(r["volts"], "V"), _si(r["amps"], "A")) if r else "not solved", x + 12, y + 110)
 
     def _readings(self, p):
         if not self.result or not self.result.ok:
@@ -573,7 +611,8 @@ def _kind_label(p, board="Nano"):
         return "on the board"
     if isinstance(p, P.Switch) and p.momentary:
         return "push button"
-    return {"led": "LED", "light_sensor": "light sensor (LDR)", "74hc595": "shift register (74HC595)"}.get(p.kind, p.kind.replace("_", " "))
+    return {"led": "LED", "light_sensor": "light sensor (LDR)", "74hc595": "shift register (74HC595)",
+            "lcd1602": "16x2 LCD"}.get(p.kind, p.kind.replace("_", " "))
 
 
 def _value_label(p):

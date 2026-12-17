@@ -56,6 +56,7 @@ Short of time, or want a goal? [The learner ladder](ladder/README.md) takes one 
 | 12 | [Nano or Uno](12_nano_or_uno.md) | The same chip on a bigger board: what changes, and a wiring picture | 10 |
 | 13 | [Is my program right?](13_is_my_program_right.md) | Checks the simulator runs: which failed, and when | 15 |
 | 26 | [Eight LEDs from three pins](26_eight_leds_from_three_pins.md) | A 74HC595: shifting, latching, chaining, and the chip's total current | 25 |
+| 31 | [A 16×2 LCD](31_a_16x2_lcd.md) | Words on an LCD from six pins: RS, E, 4-bit mode, and why a first one shows nothing | 25 |
 
 ## Words you will meet
 

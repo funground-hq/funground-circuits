@@ -73,6 +73,31 @@ registers start as a fixed pattern from its name. Rated: 70 mA through VCC or GN
 `amps` is the larger of the two). Not modelled: timing, and a single output's own 35 mA limit. An output left
 unwired is not reported as an open end.
 
+## 16×2 LCD (HD44780) · `simplified`
+
+Its controller is vendored Repath's HD44780 model, ported to Python (`funground_circuits/hd44780.py`, MIT licence)
+with its tests: the datasheet's instruction set, 37 µs an instruction or character and 1.52 ms to clear or go home
+(at 270 kHz), 10 ms busy after power-up, and anything sent while busy lost (`controller.ignored`). The character ROM
+(code A00) is generated from Repath's table by `tools/repath/make_a00.py`; of the upper half only the degree sign
+and the solid block are drawn.
+
+On the circuit, all at 5 V and assumed from typical modules:
+
+| What | Model |
+|---|---|
+| logic and glass | 3.3 kΩ VDD to VSS (1.5 mA) |
+| VO | a 10 kΩ ladder from VDD |
+| RS, R/W, D0–D7 | 40 kΩ pull-ups (125 µA); unwired D0–D3 read HIGH |
+| E | no pull-up: left unwired it floats, and the circuit says so |
+| a read (R/W HIGH, E HIGH) | D7–D0 driven through 1 kΩ |
+| inputs | HIGH above 2.2 V, LOW below 0.6 V (the datasheet's), keeping their last level between |
+| contrast | dots show at VDD − VO ≥ 4 V, faintly from 3.5 V; unlit dots begin to show from 4.8 V |
+| power | does nothing below 2.7 V; starts again from its reset when power comes back |
+| backlight | added by `c.lcd`: a blue LED behind the module's 100 Ω (about 20 mA at 5 V) |
+
+E's fall is seen when one solve finds E LOW after one found it HIGH, at the circuit's time then, so a program must
+let time pass (`board.advance`, which `LiquidCrystal` does) as a real one waits. E's pulse width is not checked.
+
 ## Diode · `simplified`
 
 Shockley's law, I = Is (e^(V / n·Vt) − 1), with Is = 2.52 nA and n = 1.752 (1N4148-like), Vt = kT/q at 27 °C =

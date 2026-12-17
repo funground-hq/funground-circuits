@@ -26,6 +26,7 @@ before the values are the nets its ends join, in order.
 | `c.potentiometer(a, wiper, b, ohms=10000, turn=0.5, name=None)` | end a, wiper, end b | `turn`: 0 puts the wiper at b, 1 at a |
 | `c.light_sensor(a, b, lux=300.0, name=None)` | a, b | `lux`: the light on it |
 | `c.shift_register(vcc, gnd, ser, srclk, rclk, q, oe="GND", srclr=None, q7s=None, name=None)` | VCC, GND, SER, SRCLK, RCLK, OE, SRCLR, Q0–Q7, Q7S | a 74HC595 (`U1`, ...); `q` is the nets of Q0 to Q7 (None or missing: left unwired); SRCLR is tied to VCC unless given. `part.outputs` is Q7 to Q0 as text (`-` while OE lets them go), `part.shift` and `part.storage` its two registers |
+| `c.lcd(rs, e, data, vss="GND", vdd="5V", vo="GND", rw="GND", backlight=("5V", "GND"), name=None)` | VSS, VDD, VO, RS, RW, E, D0–D7 | a 16×2 character LCD (`LCD1`, ...). `data` is D4–D7's nets (4-bit) or D0–D7's (8-bit). `backlight` adds a blue LED behind 100 Ω (`LCD1 backlight`, `LCD1 R8`), or None. `part.text()` is its two lines as a person could read them, `part.screen()` its dots, `part.contrast()` (lit, unlit) from VDD − VO, `part.controller` the HD44780 (`ignored` counts what came while it was busy) |
 | `c.capacitor(a, b, farads, start_volts=0.0, name=None)` | a, b | `farads`; `start_volts` its charge at the start |
 | `c.add(part, *nets)` *(developer)* | | any `Part` object |
 
@@ -105,6 +106,7 @@ with `onboard_led`, the L light on D13.
 | `nano.mode(pin, mode)` | `"input"`, `"input_pullup"` or `"output"` |
 | `nano.digital_read(pin)` | 1 or 0 from the pin's voltage (thresholds 3.0 V and 1.5 V; in between, the last reading) |
 | `nano.analog_read(pin)` | 0 to 1023 from the pin's voltage (10 bits, 5 V reference) |
+| `LiquidCrystal(board, rs, e, d4, d5, d6, d7)` | Arduino's LiquidCrystal on a simulated board: `begin(16, 2)`, `print(text_or_number)`, `write(code)`, `set_cursor(column, row)`, `clear()`, `home()`, `display()`/`no_display()`, `cursor()`/`no_cursor()`, `blink()`/`no_blink()`, `scroll_display_left()`/`right()`, `left_to_right()`/`right_to_left()`, `autoscroll()`/`no_autoscroll()`, `create_char(n, rows)`, `command(byte)`. It moves the pins as the library does and lets the board's time pass for each of its waits. Give 8 data pins for 8-bit mode |
 | `nano.shift_out(data, clock, value, bit_order="MSBFIRST")` | as Arduino's `shiftOut`: for each of the 8 bits, write `data`, then `clock` HIGH, then LOW. `"LSBFIRST"` sends bit 0 first |
 | `nano.volts(net)` | the voltage at any net now |
 | `nano.advance(seconds)` | move the circuit's time on (capacitors charge) |

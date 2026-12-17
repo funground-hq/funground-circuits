@@ -55,6 +55,7 @@ A knob on A0 of a Nano, as saved:
 | `switch` | `a`, `b` | `closed` (bool), `momentary` (bool) |
 | `potentiometer` | `a`, `wiper`, `b` | `ohms`, `turn` (0 to 1; 0 is at `b`) |
 | `74hc595` | `vcc`, `gnd`, `ser`, `srclk`, `rclk`, `oe`, `srclr`, `q0` … `q7`, `q7s` | `output_ohms` |
+| `lcd1602` | `vss`, `vdd`, `vo`, `rs`, `rw`, `e`, `d0`–`d7` | none (its controller's state is not saved) |
 | `light_sensor` | `a`, `b` | `lux`, `ohms_at_10_lux`, `gamma`, `dark_ohms` |
 | `battery` | `plus`, `minus` | `volts`, `ohms` (internal) |
 | `diode` | `anode`, `cathode` | `saturation` (A), `emission` |

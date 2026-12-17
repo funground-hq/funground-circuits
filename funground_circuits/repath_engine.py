@@ -196,7 +196,7 @@ def netlist(circuit, capacitors_held, pins_switch):
             out.append(_resistor(p.name, *p.nodes, p.on_ohms if p.closed else 1.0 / P.GMIN))
         elif isinstance(p, (P.Resistor, P.LightSensor)):
             out.append(_resistor(p.name, *p.nodes, p.ohms))
-        elif isinstance(p, P.ShiftRegister):          # each output a switch to VCC or GND; each input a tiny leak
+        elif isinstance(p, (P.ShiftRegister, P.CharacterLcd)):   # outputs as switches, inputs as leaks or pull-ups
             out += [_resistor(_inner(p, what), a, b, ohms) for what, a, b, ohms in p.resistors()]
         else:
             raise ValueError("the repath engine cannot represent %s %r yet" % (p.kind, p.name))

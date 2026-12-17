@@ -92,6 +92,26 @@ class Circuit:
         return self.add(P.ShiftRegister(name), vcc, gnd, ser, srclk, rclk, oe, srclr or vcc, *outs,
                         q7s or "%s.Q7S" % name)
 
+    def lcd(self, rs, e, data, vss="GND", vdd="5V", vo="GND", rw="GND", backlight=("5V", "GND"), name=None):
+        """A 16x2 character LCD (``LCD1``, ...). ``data`` is D4 to D7's nets (4-bit mode, D0 to D3 left unwired) or D0
+        to D7's (8-bit). R/W is tied to GND (write only) and VO to GND (full contrast) unless given; give VO a knob's
+        wiper to set the contrast. ``backlight`` is (A, K)'s nets, or None for none: a blue LED behind the module's
+        100 ohm resistor."""
+        name = name or self._auto("LCD")
+        data = list(data)
+        if len(data) == 4:
+            data = ["%s.D%d" % (name, k) for k in range(4)] + data
+        if len(data) != 8:
+            raise ValueError("data is D4 to D7 (4 nets) or D0 to D7 (8 nets), not %d nets" % len(data))
+        lcd = self.add(P.CharacterLcd(name), vss, vdd, vo, rs, rw, e, *data)
+        if backlight:
+            a, k = backlight
+            self.resistor(a, "%s.LED" % name, 100, name="%s R8" % name)
+            self.add(P.LED("%s backlight" % name, color="blue",
+                           rating=P.Rating(max_current=0.030, source="a 1602 module's backlight (assumed)")),
+                     "%s.LED" % name, k)
+        return lcd
+
     def potentiometer(self, a, wiper, b, ohms=10000, turn=0.5, name=None):
         return self.add(P.Potentiometer(name or self._auto("POT"), ohms=ohms, turn=turn), a, wiper, b)
 
@@ -230,6 +250,8 @@ class Circuit:
             return result
         self._in_logic = True
         try:
+            if any([p.see(self) for p in chips if hasattr(p, "see")]):   # PWM pins on its inputs: solve with them
+                result = again()
             for _ in range(LOGIC_ROUNDS):
                 changed = [p.name for p in chips if p.sense(result.solution)]
                 for p in chips:
@@ -568,6 +590,32 @@ class Result:
                 name, _si(r["volts"], "V"), _si(r["amps"], "A"), round(100 * p.brightness(self.solution))))
         elif isinstance(p, P.VoltageSource):
             text = "%s gives %s into the circuit at %s." % (name, _si(r["amps"], "A"), _si(r["volts"], "V"))
+        elif isinstance(p, P.CharacterLcd):
+            lit, unlit = p.contrast()
+            screen = p.screen()
+            text = "%s, a 16x2 LCD, has %s on VDD" % (name, _si(r["volts"], "V"))
+            if not p.powered:
+                text += ": too little to work (it needs %g V)." % P.LCD["min_volts"]
+            else:
+                text += " and VO %s below it: %s." % (
+                    _si(p.drive, "V"), "its dots show clearly" + (", and its unlit dots faintly too" if unlit else "")
+                    if lit >= 1 else "its dots show only faintly: turn the contrast knob towards GND" if lit > 0
+                    else "nothing shows at all: VO is too near VDD, turn the contrast knob towards GND")
+                if screen.overdriven:
+                    text += (" Its controller has not been started (it is in the 1-line mode it powers up in), so the "
+                             "first line %s a row of dark boxes: begin() has not run, or its wiring is wrong."
+                             % ("shows" if lit > 0 else "would show, with the contrast right,"))
+                elif not p.controller.display_on:
+                    text += " Its display is switched off."
+                else:
+                    shown = [line.rstrip() for line in p.controller.text()]
+                    text += " It shows %s." % " and ".join('"%s"' % line for line in shown if line) if any(shown) \
+                        else " It shows nothing: it has been started but nothing written."
+                if p.controller.ignored:
+                    text += (" %d instruction%s or character%s arrived while it was still busy and %s lost: wait "
+                             "longer between them." % (p.controller.ignored, "s" * (p.controller.ignored > 1),
+                                                     "s" * (p.controller.ignored > 1),
+                                                     "were" if p.controller.ignored > 1 else "was"))
         elif isinstance(p, P.ShiftRegister):
             text = ("%s, a 74HC595, holds %s in its shift register" % (name, format(p.shift, "08b")))
             if set(p.outputs) == {"-"}:

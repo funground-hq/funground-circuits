@@ -255,6 +255,11 @@ class Circuit:
         """An HC-SR04 ultrasonic distance sensor; time its echo with ``board.pulse_in(echo)``."""
         return self.add(P.Ultrasonic(name or self._auto("US"), distance_cm=distance_cm), vcc, trig, echo, gnd)
 
+    def i2c_lcd(self, vcc, gnd, sda, scl, address=0x27, pullups=True, name=None):
+        """A 16x2 display with an I2C backpack at ``address``; on an Uno, ``sda`` is A4 and ``scl`` A5. A compiled
+        sketch drives it (``firmware.run``)."""
+        return self.add(P.I2cLcd(name or self._auto("LCD"), address=address, pullups=pullups), vcc, gnd, sda, scl)
+
     def records(self, board=False):
         """Every part's record (``Part.record``); the board's own parts too with ``board=True``."""
         return [p.record() for p in self.parts if board or not getattr(p, "board_part", False)]
@@ -861,6 +866,10 @@ class Result:
                                      "above its output (its dropout), so it cannot hold the output up. Give it a "
                                      "higher input." % (p.name, _si(r["volts"], "V"), _si(p.volts, "V"),
                                                         _si(r["in_volts"], "V"), _si(p.dropout, "V"))))
+        from . import i2c                              # here: i2c imports this module's Problem
+        bus = i2c.bus_problems(self.circuit, self.solution)
+        weak = {q.part for q in bus if q.kind == "i2c_weak_pullups"}   # said better there: no pull-up on the bus
+        found = [q for q in found if not (q.kind == "floating" and q.part in weak)] + bus
         return found
 
     def explain(self, name):

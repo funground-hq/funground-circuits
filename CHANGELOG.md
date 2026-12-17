@@ -84,6 +84,20 @@
   `shiftOut`. Logic chips act on each solve, all together, so two chained chips shift as one. Each output is a switch
   to VCC or GND; its 70 mA total is checked, so eight bright LEDs are flagged. The bench shows its outputs as dots.
   Lesson 26, "Eight LEDs from three pins"; `examples/29_shift_register.py`.
+- **A 16×2 display on I2C, filled by a compiled sketch** (FC-S-038, CIR-5): `c.i2c_lcd(vcc, gnd, sda, scl,
+  address=0x27)`, Repath only, with its backpack's 4.7 kΩ pull-ups and a record carrying each layer's fidelity. The
+  provisional `firmware.run(circuit, hex, seconds)` runs a compiled Uno sketch on Repath's chip with the circuit
+  attached and returns the display's screen as text (`run.lcd()`), the watched voltages and the chip's notices. Three
+  I2C checks, with UM10204's numbers, join every result's problems: not on the bus (A4 and A5), pull-ups too weak
+  (rise time against 1 µs) and too strong (under 1.53 kΩ together); a run adds `i2c_no_answer`. The bench draws the
+  screen from its dots. The Repath binding gains `lcd_state`, as Repath's WebAssembly build has it. Lesson 19,
+  `examples/21_hello_lcd.py`, `tests/firmware/arduino/hello_lcd.ino` and its hex.
+- An Arduino Uno sketch compiled with ArduinoCore-avr runs on the simulated chip with a circuit attached, and its
+  `analogRead`, `delay` and `analogWrite` timings are checked against the datasheet and the core (FC-S-026). The build
+  script, `tools/arduino/build_sketch.sh`, needs no Arduino IDE. No `funground_circuits` name changes.
+- The Repath binding gains `send_serial` and `mcu_state`, as Repath's WebAssembly build has them: type into a simulated
+  ATmega328P's serial port, and read what it printed, its notices and faults (FC-S-025). No `funground_circuits` name
+  changes. Design note: `docs/developer/AVR_Device.md`.
 - **An Uno** (FC-S-021, CIR-22): `circuits.Uno(circuit)`, the same chip as the Nano on the bigger board. A0 to A5
   only, the same PWM pins, 5 V and 3.3 V, and the L light driven through a buffer that follows pin 13, as on the R3.
   Its headers are listed in order as printed on the board, and `uno_picture.wiring_svg` draws them with a lead from

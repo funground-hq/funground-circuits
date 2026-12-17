@@ -15,9 +15,11 @@ The spike's own solver stays as a reference: FUNGROUND_CIRCUITS_ENGINE=native.
 """
 from .board import PIN_MODEL, LineLink, Nano, Pin, Uno, plug_in, serial_module
 from .circuit import SCHEMA, Circuit, Problem, Result
+from .display import FourDigitDisplay
 from .backends import backend
+from .liquid_crystal import LiquidCrystal
 from .parts import (LED, NMOS, NPN, TMP36, Capacitor, Diode, LightSensor, Part, Piezo, Potentiometer, Rating,
-                    Regulator, Resistor, Servo, Switch, Ultrasonic, VoltageSource)
+                    Regulator, Resistor, Segment, Servo, Switch, Ultrasonic, VoltageSource)
 from .scope import Scope
 from .solver import SolveError
 
@@ -26,7 +28,7 @@ __version__ = "0.1.0.dev0"
 __all__ = ["Circuit", "Result", "Problem", "SCHEMA", "Nano", "Uno", "Pin", "LineLink", "PIN_MODEL", "plug_in",
            "serial_module", "Part", "Rating", "Resistor", "Switch", "Potentiometer", "VoltageSource", "Diode", "LED",
            "Capacitor", "LightSensor", "NPN", "NMOS", "Regulator", "Piezo", "Servo", "TMP36", "Ultrasonic",
-           "Scope", "SolveError", "backend", "Bench"]
+           "Segment", "FourDigitDisplay", "Scope", "SolveError", "backend", "Bench", "LiquidCrystal"]
 
 
 def __getattr__(name):

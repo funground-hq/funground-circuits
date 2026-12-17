@@ -50,11 +50,11 @@ def flow(part, solution):
     amps = P.report(part, solution).get("amps", 0.0)
     if abs(amps) < STILL_AMPS:
         return Flow(part.name, abs(amps), None, None)
-    if part.kind == "pin":
+    if len(part.nodes) == 1:                          # a pin, or the Uno's L-light buffer: out of the board
         ends = (BOARD, part.nodes[0])
     elif isinstance(part, P.VoltageSource):
         ends = (part.nodes[1], part.nodes[0])          # inside a battery the current goes from minus to plus
-    elif isinstance(part, P.NPN):
+    elif isinstance(part, (P.NPN, P.Darlington)):
         ends = (part.nodes[0], part.nodes[2])          # collector to emitter: the current the base switches
     elif isinstance(part, P.NMOS):
         ends = (part.nodes[0], part.nodes[2])          # drain to source
@@ -125,3 +125,20 @@ def ground_first(nets):
     """``nets`` with GND (or the first ground name found) first, so a voltmeter's minus lead starts at ground."""
     grounds = [n for n in nets if n in GROUND_NAMES]
     return grounds[:1] + [n for n in nets if n not in GROUND_NAMES]
+
+
+def capture(circuit, seconds, nets, every):
+    """Move ``circuit`` on by ``seconds`` in steps of ``every``, and keep each net's voltage after each: a trace far
+    finer than the scope's one sample a frame, for a spike that lasts microseconds (FC-S-041). Returns ``(times,
+    {net: volts})``, the times on the circuit's own clock. A long capture at a fine step is slow: 100 steps take about
+    a tenth of a second."""
+    times, volts = [], {n: [] for n in nets}
+    steps = max(1, round(seconds / every))
+    for _ in range(steps):
+        result = circuit.run(every)
+        if not result.ok:
+            raise ValueError("the circuit could not be solved: %s" % "; ".join(str(q) for q in result.problems))
+        times.append(circuit.time)
+        for n in nets:
+            volts[n].append(result.v(n))
+    return times, volts

@@ -77,7 +77,7 @@ def defaults(part) -> dict:
             found[f.name] = f.default
         elif f.default_factory is not dataclasses.MISSING:
             found[f.name] = f.default_factory()
-    if part.kind == "led":                                     # its forward voltage comes from its colour
+    if part.kind in ("led", "segment"):                        # its forward voltage comes from its colour
         from .parts import LED_FORWARD_VOLTS
         found["forward_volts"] = LED_FORWARD_VOLTS.get(part.color, 2.0)
     if part.kind == "battery" and part.typical():              # its capacity comes from its voltage
@@ -96,6 +96,7 @@ def _source(part, key, value, default):
 
 
 _LIMITS = (("max_current", "A", "at most %s for long"), ("absolute_current", "A", "damage likely beyond %s"),
+           ("max_volts", "V", "breaks down beyond %s"),
            ("max_power", "W", "at most %s"))
 
 

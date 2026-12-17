@@ -207,13 +207,10 @@ class Bench:
                     p.turn = round(t, 3)
                 elif isinstance(p, P.SoilProbe):
                     p.moisture = round(t, 3)
-
                 elif isinstance(p, P.HumiditySensor):
                     p.celsius = round(50 * t, 1)              # its range: 0 to 50 °C
-
                 elif isinstance(p, P.SlotSensor):
                     p.turns_per_second = round(10 * t, 1)     # 0 to 10 turns a second
-
                 elif isinstance(p, P.LineSensor):
                     p.reflectance = round(t, 2)               # black tape at the left, white paper at the right
                 else:
@@ -306,13 +303,10 @@ class Bench:
             f.fill(*FAINT)
             f.text_size(10)
             f.text("hold to wave" if isinstance(p, P.MotionSensor) else "hold to clap", x + 12, y + h - 8)
-
         elif isinstance(p, P.HumiditySensor):
             self._slider(x, y, w, h, min(1.0, max(0.0, p.celsius / 50)), "%g °C" % p.celsius)
-
         elif isinstance(p, P.SlotSensor):
             self._slider(x, y, w, h, min(1.0, max(0.0, p.turns_per_second / 10)), "%g turns/s" % p.turns_per_second)
-
         elif isinstance(p, P.LineSensor):
             self._slider(x, y, w, h, p.reflectance, "%d%% reflected" % round(100 * p.reflectance))
         elif isinstance(p, P.Switch):
@@ -384,18 +378,14 @@ class Bench:
             lines.append("COM to " + ("NO" if r["energised"] else "NC"))
         elif isinstance(p, P._Module):
             lines.append("OUT " + _si(r["out"], "V"))
-
         elif isinstance(p, P.RealTimeClock):
             lines.append(p.now(self.circuit.time)[0].strftime("%Y-%m-%d %H:%M:%S"))
         elif isinstance(p, P.MotionSensor6050):
             lines.append("asleep" if p.asleep else "pitch %g° roll %g°" % (p.pitch, p.roll))
-
         elif isinstance(p, P.HumiditySensor):
             lines.append("%g °C · %g %%" % (p.celsius, p.humidity))
-
         elif isinstance(p, P.SlotSensor):
             lines.append("%s · %g/s" % ("blocked" if p.blocked else "open", abs(p.rate)))
-
         elif isinstance(p, P.LineSensor):
             lines.append("DO %s" % ("LOW" if p.sees_white else "HIGH"))
         else:
@@ -490,7 +480,6 @@ class Bench:
             f.rect(cx - 12, cy - 16, 24, 32, 3)
             for k in range(-10, 12, 5):
                 f.line(cx - 8, cy + k, cx + 8, cy + k)
-
         elif isinstance(p, P.SlotSensor):                # its wheel, turned as it is: a spoke for each slot's edge
             f.circle(cx, cy, 30)
             for k in range(min(p.slots, 24)):
@@ -544,7 +533,6 @@ class Bench:
             f.line(cx - 12, cy - 2, cx + 12, cy - 2)
             for x in (-7, 0, 7):
                 f.line(cx + x, cy - 2, cx + x, cy + 14)
-
         elif isinstance(p, P.Motor):                   # a circle with M in it, its leads either side
             f.circle(cx, cy, 30)
             f.line(cx - 24, cy, cx - 15, cy)

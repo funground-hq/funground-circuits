@@ -824,7 +824,9 @@ class Result:
                 if not (p.mirror_x and p.mirror_y):
                     text += (" It is not mirrored both ways (0xA1 and 0xC8), so its picture is %s."
                              % ("upside down" if not (p.mirror_x or p.mirror_y) else "mirrored"))
-
+            if tuple(p.nodes[2:4]) != ("A4", "A5"):
+                text += (" Its SDA is on %s and its SCL on %s, so a board cannot reach it: they go to A4 and A5."
+                         % tuple(p.nodes[2:4]))
         elif isinstance(p, P.LcdBackpack):
             shade = p.shade(r["volts"])
             text = ("%s, a 16x2 LCD with an I2C backpack at address 0x%02X, has %s on VCC and its backlight %s."
@@ -849,7 +851,6 @@ class Result:
             if tuple(p.nodes[2:4]) != ("A4", "A5"):
                 text += (" Its SDA is on %s and its SCL on %s, so a board cannot reach it: they go to A4 and A5."
                          % tuple(p.nodes[2:4]))
-
         elif isinstance(p, P.HumiditySensor):
             h, _, c, _, _ = p.reading()
             text = ("%s, a DHT11 with DATA on %s, feels %g °C and %g %% humidity, so it would send %d °C and %d %%. It "
@@ -858,7 +859,6 @@ class Result:
                                                            ", its pull-up included" if p.module else ""))
             if r["volts"] < p.min_volts:
                 text += " That is too little to work: it needs %g V." % p.min_volts
-
         elif isinstance(p, P.SlotSensor):
             text = ("%s, a slotted optical sensor, has its beam %s, so OUT is %s. Its wheel of %d slots %s."
                     % (name, "blocked" if p.blocked else "getting through a slot", "HIGH" if p.blocked else "LOW",

@@ -370,7 +370,6 @@ def netlist(circuit, capacitors_held, pins_switch):
             q, rb, iq = _inner(p, "q"), _inner(p, "rb"), _inner(p, "iq")
             carriers[p.name + ":in"] = ("sum", ((1.0, q), (1.0, rb), (1.0, iq)))   # into in: collector, the amplifier
             carriers[p.name + ":out"] = ("sum", ((-1.0, q + ":e"),))                # (its drive), its own draw
-
         elif isinstance(p, (P.HumiditySensor, P.SlotSensor, P.LineSensor)):  # its draw and its pull-ups: what it is on the circuit
             out += [_resistor(_inner(p, what), a, b, ohms) for what, a, b, ohms in p.resistors()]
         else:

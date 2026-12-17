@@ -104,6 +104,70 @@ sized by its error estimate to about 0.1 % each (SPICE's usual tolerance; see
 pin's edges, so a small average current can be a few % off ([Repath_Engine.md § Limits](../developer/Repath_Engine.md#limits)). No leakage, no
 series resistance, no polarity (electrolytic capacitors are polarised in life; here either way round works).
 
+## Inductor (coil) · `simplified` · Repath only
+
+`c.inductor(a, b, henries)`: V = L × dI/dt. Steady (`solve()`), a plain wire. Over time (`run()`, `advance()`),
+Repath's `inductor`, its current carried from one run to the next as a capacitor's charge is (`part.amps`, a to b).
+Ideal: no winding resistance (add a resistor: a relay coil is about 10 mH and tens of ohms), no core saturation, no
+losses, no capacitance between turns.
+
+**Switched off.** A coil's current cannot stop at once. In a circuit with a coil, a pin that changes level does so
+over 250 ns at the start of the next run (about a small transistor's switch-off time), so the switch-off happens
+inside the run. With a flyback diode across the coil, its current flows on through the diode and dies away; the
+switch sees the supply plus one diode drop. With nothing, the model's voltage climbs as far as the coil's energy
+pushes it (kilovolts, since the model has no capacitance and no breakdown). While a coil is in the circuit, each part
+with a voltage rating keeps the highest voltage it saw since the circuit last changed (`part.peak_volts`), and an
+`over_voltage` problem gives both numbers: what the simplified model computes, and the voltage a real part breaks
+down at, which it never gets past.
+
+## DC motor · `simplified` · Repath only
+
+`c.motor(plus, minus)`: a small "130" hobby motor as the electrical twin of its mechanics, all inside Repath. Its
+winding is a resistance R (2.5 Ω) and an inductance L (1 mH) in series with a back-EMF k·ω (k = 0.005 V·s/rad, ω its
+speed in rad/s). Its speed is the voltage of an inner net (`M1~w`): its torque k·i is a current pushed into that net,
+its spinning weight (inertia J = 1e-6 kg·m²) a capacitor on it, its friction (B = 6.25e-7 N·m·s) a resistor of 1/B,
+and `load_torque` a current drawn out of it. So the motor turns free at V·k / (k² + R·B), about 10800 rpm and 0.14 A
+at 6 V; stalled it takes V / R, 2.4 A; its speed rises with a time constant J·R / (k² + R·B), about 0.1 s. These
+numbers are typical for a 130 motor, not one maker's (its record lists them as `typical`). `stalled=True` holds the
+inner net at 0 V. Steady (`solve()`) gives the speed it ends at; over time, its current and speed are carried from
+run to run (`part.amps`, `part.speed`). Not modelled: brushes and their sparks, cogging, a changing load, heating,
+and saturation. Switched off, it is a coil like any other (above).
+
+## Relay · `simplified` · Repath only
+
+`c.relay(coil_a, coil_b, com, no, nc)`: an SRD-05VDC-SL-C, the relay on the blue modules. Its coil is an inductor
+(0.2 H, assumed: the datasheet gives none) and a resistor (70 Ω, datasheet: 71.4 mA at 5 V). Its contacts are two of
+Repath's **latched** switches reading the coil's current times its resistance (the net `K1~x` to coil_b): COM to NO
+closes at 3.75 V (the datasheet's pull-in, 75 % of 5 V at most) and opens again only at 0.5 V (its drop-out, 10 % at
+least); COM to NC is the same curve mirrored. Between the two it keeps its place, so a relay holds while its coil's
+current decays through a flyback diode, and throws about 4 ms after its coil is switched on (L / R is 2.9 ms). A
+closed contact is 0.1 Ω (at most 100 mΩ). After each run the engine replays Repath's latch over every step the run
+took, so `part.energised` is where the contacts were left, and the next run starts from there. Not modelled: the
+lever's travel and the contacts bouncing; the contacts' 10 A rating is not checked. An unused NO or NC is not an open
+circuit. `c.relay_module(...)` adds the module's own transistor, base resistor and diode.
+
+## Sensor modules
+
+**PIR motion sensor** · `simplified` · `c.motion_sensor(vcc, out, gnd)`: an HC-SR501. OUT is 3.3 V (datasheet) while
+`motion` is set and 0 V otherwise, behind 1 kΩ (assumed), at once. Its own draw is 100 kΩ, 50 µA at 5 V (datasheet:
+under 50 µA). Not modelled: its hold time after the motion (a knob, a few seconds and up), its 2.5 s blind time, the
+minute it needs to settle at power-up, and how far it sees.
+
+**Sound sensor** · `simplified` · `c.sound_sensor(vcc, out, gnd)`: an LM393 comparator module. OUT is open collector
+with the module's 10 kΩ pull-up to VCC; while it signals, the comparator pulls OUT down behind 60 Ω (LM393 datasheet:
+250 mV at 4 mA). `low_when_loud` (default True, the common three-pin module) says which way it signals; some modules
+go the other way. Its own draw is 1.25 kΩ, 4 mA at 5 V (assumed). Not modelled: the microphone, the level, the knob.
+
+**Soil moisture probe** · `typical` · `c.soil_probe(a, b, moisture)`: a resistance from 1 MΩ dry to 5 kΩ standing in
+water, even on a log scale (typical of readings people report with a 10 kΩ divider at 5 V; assumed). Not modelled:
+polarisation and the prongs corroding.
+
+All three work on both engines.
+
+**Voltage ratings** (`Rating.max_volts`, from each datasheet): 2N3904 and 2N2222 40 V, TIP120 and 2N7000 60 V,
+1N4148 100 V, 1N4007 1000 V. A part past its rating steadily (a diode backwards on too high a supply) is an
+`over_voltage` problem too.
+
 ## Battery (voltage source) · `ideal`
 
 V(plus) − V(minus) = volts, with `ohms` of internal resistance (0 by default: ideal). An ideal source shorted by wire
@@ -116,6 +180,15 @@ some `ohms` (a 9 V battery is roughly 1 to 2 Ω) to see what a real short does: 
 makers' datasheets, rounded down). Any other voltage has no capacity until it is given. `Result.battery_life()`:
 hours = mAh × 0.8 (the usable share, an estimate) ÷ mA drawn, assuming a steady draw (a switching pin's average) and no
 loss on the shelf. The simulation itself never runs a battery down. No rating is known for a battery.
+
+## 1N4007 rectifier diode · `simplified`
+
+`c.diode(anode, cathode, model="1N4007")`. The same model as the diode above, with the 1N4007's published SPICE
+numbers: Is = 7.03 nA, n = 1.808, so about 0.9 V at 1 A (its datasheet: at most 1.1 V). Rated 1 A, 30 A for one
+8.3 ms surge, 1000 V backwards (`datasheet`). Put across a motor's or a relay's coil, stripe to the + side, it is a
+**flyback diode**: a plain diode whose two ends are the same as another part's is not reported as `reversed`, and
+`explain()` says why it is there. Not modelled: breaking down backwards, and its reverse recovery (it switches off at
+once, where a real one takes microseconds).
 
 ## NPN transistor · `typical` · Repath only
 
@@ -130,6 +203,24 @@ capacitance (how fast it switches), series resistances, heating, and the spread 
 `explain()` says which of three states it is in: **off** (no base current), **fully on** (*saturated*: less than
 0.3 V from collector to emitter, so the load sets the current) or **part-way on** (the current is β times the base
 current and the transistor drops the rest of the voltage, as heat).
+
+### 2N2222 · `typical` · Repath only
+
+`c.npn(collector, base, emitter, model="2N2222")`: the same model with the 2N2222's published SPICE numbers (Is =
+14.34 fA, BF = 255.9, BR = 6.092, VAF = 74.03 V), rated 600 mA and 625 mW (P2N2222A datasheet). Also not modelled:
+its gain falling at large currents (SPICE's IKF, which Repath's `bjt` does not have), so near its rating it switches
+on more easily than a real one.
+
+### TIP120 Darlington · `simplified` · Repath only
+
+`c.npn(collector, base, emitter, model="TIP120")`: two of Repath's `bjt`s, the first's emitter on the second's base,
+each with BF = 50 and no Early effect (together about 2500; the datasheet's least is 1000), the first with Is = 1 pA
+and the second ten times that (assumed, a generic small power transistor). Inside, as its datasheet draws them: 8 kΩ
+from base to the inner node, 120 Ω from there to emitter, and a diode from emitter to collector. Fully on it keeps
+about 0.7 V across it (the datasheet allows 2 V at 3 A), so `explain()` calls it fully on once its collector is below
+its base, and says how much heat it makes. Rated 5 A, 8 A peak, and **2 W in free air** (65 W only on a heatsink):
+the 2 W is the limit warned about, since nothing here models a heatsink. Not modelled: heating, capacitance, and its
+own gain. Checked against ngspice with the same numbers (`tests/test_power_parts.py`).
 
 ## N-channel MOSFET · `simplified` · Repath only
 

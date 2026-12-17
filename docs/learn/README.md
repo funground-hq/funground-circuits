@@ -60,6 +60,8 @@ Short of time, or want a goal? [The learner ladder](ladder/README.md) takes one 
 | 15 | [Power and safety](15_power_and_safety.md) | How long a battery lasts; shorts, too much current, unknown ratings | 15 |
 | 17 | [A pin is too weak](17_a_pin_is_too_weak.md) | A transistor or a MOSFET switches what a pin cannot; a regulator | 25 |
 | 18 | [Sense, sound and move](18_sense_sound_and_move.md) | A temperature sensor, a buzzer and a servo: a thermometer with a dial and an alarm | 20 |
+| 20 | [A motor kicks back](20_a_motor_kicks_back.md) | Back-EMF, stall current, and the spike a flyback diode stops | 25 |
+| 21 | [Modules](21_modules.md) | A relay, a motion sensor, a sound sensor and a soil probe: known parts on one board | 25 |
 
 ## Words you will meet
 
@@ -91,6 +93,9 @@ Each word is explained again in the lesson where it first comes up.
 | **voltage divider** | Two resistances in series. The voltage between them is a fraction of the whole. |
 | **ADC** | The analogue-to-digital converter: it turns a voltage from 0 to 5 V into a number from 0 to 1023. |
 | **light sensor** (LDR) | A light-dependent resistor: the more light on it, the lower its resistance. |
+| **back-EMF** | The voltage a turning motor makes, pushing back against its supply. Stopped, it has none, so it takes its **stall current**. |
+| **module** | A small ready-made board: a part and the few parts it needs, with pins for VCC, GND and its signal. |
+| **relay** | A switch thrown by a coil: COM joins NC at rest and NO while the coil is on. |
 | **lux** | How much light falls on something. About 1 in a dark room, 300 at a desk. |
 | **floating** | A net joined to nothing that sets its voltage. A meter there reads nonsense. |
 | **pull-up resistor** | A resistor from an input up to 5 V, so the input reads HIGH when nothing else pulls it down. |

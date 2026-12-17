@@ -21,12 +21,21 @@ before the values are the nets its ends join, in order.
 | `c.led(anode, cathode, color="red", forward_volts=None, name=None)` | anode (+, long leg), cathode (−, flat side) | `color`: red, orange, yellow, green, blue, white. `forward_volts`: the drop at 10 mA, if your LED's data sheet differs from the colour's usual value. Change `c["LED1"].forward_volts` later and it is fitted again. |
 | `c.diode(anode, cathode, name=None)` | anode, cathode | a 1N4148-like small-signal diode |
 | `c.battery(plus, minus, volts, ohms=0.0, name=None, mah=None)` | plus, minus | `volts`; `ohms` its internal resistance (0: ideal); `mah` its capacity (None: typical for its voltage, if any: [Parts_and_Models.md](Parts_and_Models.md#battery-voltage-source--ideal)) |
+| `c.diode(anode, cathode, model="1N4148", name=None)` | anode, cathode | a small-signal diode; `model="1N4007"`: a 1 A rectifier, the flyback diode across a coil |
+| `c.battery(plus, minus, volts, ohms=0.0, name=None)` | plus, minus | `volts`; `ohms` its internal resistance (0: ideal) |
 | `c.switch(a, b, closed=False, name=None)` | a, b | `closed` |
 | `c.button(a, b, name=None)` | a, b | a switch that is closed only while held on the bench |
 | `c.potentiometer(a, wiper, b, ohms=10000, turn=0.5, name=None)` | end a, wiper, end b | `turn`: 0 puts the wiper at b, 1 at a |
 | `c.light_sensor(a, b, lux=300.0, name=None)` | a, b | `lux`: the light on it |
 | `c.capacitor(a, b, farads, start_volts=0.0, name=None)` | a, b | `farads`; `start_volts` its charge at the start |
-| `c.npn(collector, base, emitter, name=None)` | collector, base, emitter | a 2N3904-like NPN transistor (`Q1`, ...); Repath only |
+| `c.inductor(a, b, henries, start_amps=0.0, name=None)` | a, b | a coil (`L1`, ...): a wire when steady; over time its current (`part.amps`) is carried from run to run; Repath only |
+| `c.motor(plus, minus, load_torque=0.0, stalled=False, name=None)` | plus, minus | a 130 DC motor (`M1`, ...), simplified: its speed (`part.speed`, rad/s) and current (`part.amps`) carried from run to run; `load_torque` in N·m; `stalled=True` holds the shaft; reads `rpm` and `back_emf`; Repath only |
+| `c.relay(coil_a, coil_b, com, no, nc, name=None)` | coil a, coil b, COM, NO, NC | a 5 V relay (`K1`, ...), SRD-05VDC-SL-C: 70 Ω coil; COM joins NO from 3.75 V across the coil until it falls to 0.5 V, else NC; `part.energised`; reads `energised` and `contact_amps`; Repath only |
+| `c.relay_module(vcc, gnd, signal, com, no, nc, name=None)` | VCC, GND, IN, COM, NO, NC | a one-channel relay module: the relay `K1` with `QK1` (2N3904), `RK1` (1 kΩ) and `DK1` (1N4148) across its coil, on nets `K1_coil` and `K1_base`; HIGH on IN throws it; returns the relay; Repath only |
+| `c.motion_sensor(vcc, out, gnd, motion=False, name=None)` | VCC, OUT, GND | a PIR module (`PIR1`, ...), HC-SR501: OUT 3.3 V while `motion`, else 0 V, behind 1 kΩ; reads `out` and `active` |
+| `c.sound_sensor(vcc, out, gnd, loud=False, low_when_loud=True, name=None)` | VCC, OUT, GND | an LM393 sound module (`MIC1`, ...): a 10 kΩ pull-up on OUT, pulled to GND while `loud` (or while quiet, with `low_when_loud=False`) |
+| `c.soil_probe(a, b, moisture=0.5, name=None)` | a, b | a soil moisture probe (`S1`, ...): 1 MΩ dry (`moisture` 0) to 5 kΩ in water (1), even on a log scale |
+| `c.npn(collector, base, emitter, model="2N3904", name=None)` | collector, base, emitter | an NPN transistor (`Q1`, ...): `"2N3904"` (200 mA), `"2N2222"` (600 mA) or `"TIP120"`, a Darlington (5 A); Repath only |
 | `c.nmos(drain, gate, source, threshold=2.1, name=None)` | drain, gate, source | a 2N7000-like N-channel MOSFET (`M1`, ...); Repath only |
 | `c.regulator(inp, gnd, out, volts=5.0, name=None)` | in, gnd, out | a 7805-like linear regulator (`U1`, ...); Repath only |
 | `c.piezo(a, b, farads=20e-9, name=None)` | a, b | a passive piezo buzzer (`PZ1`, ...); play it with `board.tone` |
@@ -98,7 +107,7 @@ What `solve()` and `run()` return.
 | `r.table()` | every part's volts, amps and watts, and the problems, as text to `print`; a last `?` line names your parts that have no known rating |
 | `r.solution` *(developer)* | the raw solution: `.voltages`, `.time`, `.step`, `.iterations` |
 
-Problem kinds: `no_ground`, `short`, `open`, `floating`, `reversed`, `over_rating`, `singular`, `no_convergence`
+Problem kinds: `no_ground`, `short`, `open`, `floating`, `reversed`, `over_rating`, `over_voltage`, `singular`, `no_convergence`
 (meanings in [Architecture.md § 5](../developer/Architecture.md#5-diagnostics-and-explanations)).
 
 ## Nano
@@ -195,11 +204,13 @@ is then rounded to a whole number of steps, at least one, and the scope keeps a 
 
 ## Instruments
 
-`from funground_circuits.instruments import Voltmeter, flow`: the instruments without a bench (the bench uses these).
+`from funground_circuits.instruments import Voltmeter, flow, capture`: the instruments without a bench (the bench uses
+these).
 
 | | |
 |---|---|
 | `Voltmeter(plus, minus="GND")` | `.read(result)`: plus minus minus in volts, or None when a lead is on a floating net; `.floating(result)`: those leads; `.move(lead, nets)`: the `"plus"` or `"minus"` lead to the next of `nets` |
+| `capture(circuit, seconds, nets, every)` | move the circuit on by `seconds` in steps of `every` and return `(times, {net: volts})`: a trace finer than the scope's one sample a frame, for a spike that lasts microseconds. 100 steps take about a tenth of a second |
 | `flow(part, solution)` | what `r.flow(name)` gives, for a part and a raw solution |
 | `rating_known(part)`, `unknown_rating_note(part)` | whether any limit of a part is known; the sentence said when none is |
 

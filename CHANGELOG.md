@@ -133,6 +133,14 @@
   `board.pulse_in(echo)`, which times the echo in µs as Arduino's `pulseIn` and moves the circuit's time on with it.
   It answers only a trig pulse of 10 µs or more and only on 4.5 V or more, so a sketch that forgets
   `delayMicroseconds(10)` gets 0, as on a real one. `examples/20_distance.py`; lesson 18 measures with it.
+- A test plan and harness for checking the simulated Uno against a real one (FC-S-027):
+  `docs/developer/Real_Uno_Timing.md` and `tools/arduino/real_uno.py`. The real-board run is pending.
+- An Arduino Uno sketch compiled with ArduinoCore-avr runs on the simulated chip with a circuit attached, and its
+  `analogRead`, `delay` and `analogWrite` timings are checked against the datasheet and the core (FC-S-026). The build
+  script, `tools/arduino/build_sketch.sh`, needs no Arduino IDE. No `funground_circuits` name changes.
+- The Repath binding gains `send_serial` and `mcu_state`, as Repath's WebAssembly build has them: type into a simulated
+  ATmega328P's serial port, and read what it printed, its notices and faults (FC-S-025). No `funground_circuits` name
+  changes. Design note: `docs/developer/AVR_Device.md`.
 
 ## 0.1.0 (not yet on PyPI)
 

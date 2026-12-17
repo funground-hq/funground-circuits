@@ -113,12 +113,18 @@ class Layout:
         self.name = name or circuit.name
         self.parts = {}                 # part name -> {terminal: hole}
         self.wires = []                 # [(end, end)]: each end a hole or "pin:<net>"
+        self.on_purpose = set()         # part names and wires (as frozensets of their ends) placed as mistakes
 
     # --- changing it (each change is checked, and refused whole) ----------------------------------------------------
-    def place(self, name, *holes, **by_terminal):
+    def place(self, name, *holes, on_purpose=False, **by_terminal):
         """Put a part's legs in holes: in the order of the part's ``terminals``, or by terminal name. Placing a part
         again moves it. Raises ``PlacementError`` and changes nothing if the breadboard would join what the circuit
-        does not."""
+        does not.
+
+        ``on_purpose=True`` (FC-S-004j) makes that join anyway, as a mistake made on purpose (lesson 7): an LED turned
+        round, a resistor with both legs in one strip. It is kept in the file, and ``build`` runs it, so its
+        consequence shows (the LED reversed, a short). A hole that does not exist or is taken is still refused.
+        Placing the part again without it checks it as usual."""
         part = self._part(name)
         if holes and by_terminal:
             raise PlacementError("give %s's holes in order or by name, not both" % name)
@@ -136,7 +142,11 @@ class Layout:
             legs = {t: by_terminal[t] for t in part.terminals if t in by_terminal}
         for hole in legs.values():
             _parse(hole)
-        self._try(lambda trial: trial.parts.__setitem__(name, legs))
+
+        def change(trial):
+            trial.parts[name] = legs
+            (trial.on_purpose.add if on_purpose else trial.on_purpose.discard)(name)
+        self._try(change)
         return self
 
     move = place
@@ -144,34 +154,47 @@ class Layout:
     def lift(self, name):
         """Take a part off the breadboard (it stays in the circuit)."""
         self.parts.pop(name, None)
+        self.on_purpose.discard(name)
         return self
 
-    def wire(self, a, b):
-        """A jumper wire between two holes, or from a board pin ("pin:D9") to a hole. Checked as ``place`` is."""
+    def wire(self, a, b, on_purpose=False):
+        """A jumper wire between two holes, or from a board pin ("pin:D9") to a hole. Checked as ``place`` is;
+        ``on_purpose=True`` makes a join the circuit does not have, as a mistake (a wire across the rails: a short)."""
         for end in (a, b):
             self._end(end)
         if a == b:
             raise PlacementError("a wire from %s to itself joins nothing" % a)
-        self._try(lambda trial: trial.wires.append((a, b)))
+
+        def change(trial):
+            trial.wires.append((a, b))
+            if on_purpose:
+                trial.on_purpose.add(frozenset((a, b)))
+        self._try(change)
         return self
 
     def unwire(self, a, b):
         """Take out the wire between a and b (either way round)."""
         self.wires = [w for w in self.wires if set(w) != {a, b}]
+        self.on_purpose.discard(frozenset((a, b)))
         return self
+
+    def mistakes(self):
+        """The joins the circuit does not make that were made on purpose (``on_purpose=True``), in words."""
+        return [reason for reason, meant in self._clash_list() if meant]
 
     def _try(self, change):
         trial = self.copy()
         change(trial)
-        refused = trial._clashes()
+        refused = trial._clashes(meant=False)
         if refused:
             raise PlacementError(refused[0])
-        self.parts, self.wires = trial.parts, trial.wires
+        self.parts, self.wires, self.on_purpose = trial.parts, trial.wires, trial.on_purpose
 
     def copy(self):
         other = Layout(self.circuit, self.name)
         other.parts = {k: dict(v) for k, v in self.parts.items()}
         other.wires = list(self.wires)
+        other.on_purpose = set(self.on_purpose)
         return other
 
     # --- reading the circuit --------------------------------------------------------------------------------------
@@ -243,20 +266,29 @@ class Layout:
     def _group_of(self):
         return {s: root for root, members in self.groups().items() for s in members}
 
-    def _clashes(self):
-        """Reasons the breadboard is wrong (not merely unfinished), in words. Empty when it is right so far."""
+    def _clashes(self, meant=True):
+        """Reasons the breadboard is wrong (not merely unfinished), in words. Empty when it is right so far. With
+        ``meant=False``, only those not made on purpose."""
+        return [reason for reason, on_purpose in self._clash_list() if meant or not on_purpose]
+
+    def _clash_list(self):
+        """Every reason the breadboard is wrong, each with whether it was made on purpose: a join is, when a part
+        or wire placed on purpose is in the strips it joins."""
         reasons = []
         for name in self.parts:
             if name not in {p.name for p in self.circuit.parts}:
-                reasons.append("%s is on the breadboard but not in the circuit" % name)
+                reasons.append(("%s is on the breadboard but not in the circuit" % name, False))
         taken = {}
         ends = [("%s's %s leg" % (n, t), hole) for n, t, hole, _net in self.legs()]
         ends += [("a wire", e) for w in self.wires for e in w if not e.startswith(PIN)]
         for who, hole in ends:
             if hole in taken:
-                reasons.append("hole %s already holds %s, so %s cannot go there too" % (hole, taken[hole], who))
+                reasons.append(("hole %s already holds %s, so %s cannot go there too" % (hole, taken[hole], who),
+                                False))
             taken[hole] = who
         group = self._group_of()
+        meant_groups = {group[strip_of(hole)] for n, _t, hole, _net in self.legs() if n in self.on_purpose}
+        meant_groups |= {group[self._end(e)] for w in self.wires if frozenset(w) in self.on_purpose for e in w}
         seen = {}                                     # group -> (net, who brought it, where)
         for root_strip in sorted(group, key=str):
             if root_strip[0] == "pin":
@@ -273,16 +305,31 @@ class Layout:
                 where = describe(strip_of(hole))
                 how = ("" if other_strip == strip_of(hole) else " (through wires)" if other_strip[0] == "pin"
                        else " (joined by wires to %s)" % describe(other_strip))
-                reasons.append("%s and %s are joined on the breadboard, in %s%s, but the circuit has them on "
-                               "different nets (%s and %s). Move one of them to a strip of its own."
-                               % (other_who, who, where, how, other_net, net))
+                meant = g in meant_groups
+                reasons.append(("%s and %s are joined on the breadboard, in %s%s, but the circuit has them on "
+                                "different nets (%s and %s). %s"
+                                % (other_who, who, where, how, other_net, net,
+                                   "Made on purpose." if meant else "Move one of them to a strip of its own."),
+                                meant))
+        pins = {}                                     # two of the board's pins in one set of strips: a short
+        for strip, g in group.items():
+            if strip[0] == "pin":
+                pins.setdefault(g, []).append(strip[1])
+        for g, nets in pins.items():
+            nets = sorted(set(nets), key=lambda n: (n not in GROUND_NAMES, n))
+            distinct = [n for k, n in enumerate(nets) if not any(_same_net(n, m) for m in nets[:k])]
+            if len(distinct) > 1:
+                meant = g in meant_groups
+                reasons.append(("the board's %s pins are joined on the breadboard (through wires): a short. %s"
+                                % (" and ".join(distinct), "Made on purpose." if meant else
+                                   "Take out the wire that joins them."), meant))
         return reasons
 
     # --- what is left to do ---------------------------------------------------------------------------------------
     def check(self):
         """Raise ``PlacementError`` if the breadboard joins what the circuit does not (for a layout read from a file,
-        or after the circuit changed under it)."""
-        reasons = self._clashes()
+        or after the circuit changed under it), unless that join was made on purpose."""
+        reasons = self._clashes(meant=False)
         if reasons:
             raise PlacementError("; ".join(reasons))
         return self
@@ -321,9 +368,13 @@ class Layout:
 
     # --- the file -------------------------------------------------------------------------------------------------
     def to_dict(self):
-        return {"schema": SCHEMA, "circuit": self.circuit.name, "breadboard": "half-size",
+        data = {"schema": SCHEMA, "circuit": self.circuit.name, "breadboard": "half-size",
                 "parts": {name: dict(holes) for name, holes in self.parts.items()},
                 "wires": [list(w) for w in self.wires]}
+        if self.on_purpose:                           # only a layout with a mistake made on purpose has this
+            data["on_purpose"] = {"parts": sorted(n for n in self.on_purpose if isinstance(n, str)),
+                                  "wires": [list(w) for w in self.wires if frozenset(w) in self.on_purpose]}
+        return data
 
     @classmethod
     def from_dict(cls, data, circuit):
@@ -342,6 +393,10 @@ class Layout:
         for a, b in data.get("wires", []):
             layout._end(a), layout._end(b)
             layout.wires.append((a, b))
+        meant = data.get("on_purpose", {})
+        layout.on_purpose = {n for n in meant.get("parts", []) if n in layout.parts}
+        layout.on_purpose |= {frozenset(w) for w in meant.get("wires", []) if tuple(w) in layout.wires
+                              or tuple(reversed(w)) in layout.wires}
         return layout.check()
 
     def to_json(self):
@@ -350,7 +405,9 @@ class Layout:
         parts = ",\n".join("    %s: %s" % (json.dumps(k), json.dumps(v)) for k, v in d["parts"].items())
         wires = ",\n".join("    " + json.dumps(w) for w in d["wires"])
         head = ",\n".join("  %s: %s" % (json.dumps(k), json.dumps(d[k])) for k in ("schema", "circuit", "breadboard"))
-        return "{\n%s,\n  \"parts\": {\n%s\n  },\n  \"wires\": [\n%s\n  ]\n}\n" % (head, parts, wires)
+        meant = ',\n  "on_purpose": %s' % json.dumps(d["on_purpose"]) if "on_purpose" in d else ""
+        return ("{\n%s,\n  \"parts\": {\n%s\n  },\n  \"wires\": [\n%s\n  ]%s\n}\n"
+                % (head, parts, wires, meant))
 
     def save(self, path):
         with open(path, "w", encoding="utf-8") as fh:
@@ -378,6 +435,7 @@ class Built:
         self.circuit = circuit
         self.left_out, self.off_board = [], []
         self.split, self.joined, self.renamed = {}, {}, {}
+        self.joined_at = {}                          # net -> where the breadboard joins its document nets
 
     @property
     def same(self):
@@ -391,8 +449,7 @@ class Built:
         for net, pieces in sorted(self.split.items()):
             out.append("net %s is in %d pieces the breadboard does not join: %s" % (net, len(pieces),
                                                                                   "; ".join(pieces)))
-        for net, nets in sorted(self.joined.items()):
-            out.append("the breadboard puts legs the document has on %s on one net (%s)" % (" and ".join(nets), net))
+        out += [self.joined_at[net] for net in sorted(self.joined)]
         for net, built in sorted(self.renamed.items()):
             out.append("net %s is not joined to the board's %s pin: its legs are on a strip of their own (%s)"
                        % (net, net, built))
@@ -444,15 +501,24 @@ def build(layout):
     out = Built(None)
     nets_of = {}                                     # document net -> the built nets its legs are on
     for g, legs_here in members.items():
-        for _part, _terminal, _hole, net in legs_here:
-            nets_of.setdefault(net, set()).add(name[g])
         doc_nets = sorted({leg[3] for leg in legs_here} | set(pins.get(g, ())), key=str)
         distinct = []
         for n in doc_nets:
             if not any(_same_net(n, m) for m in distinct):
                 distinct.append(n)
-        if len(distinct) > 1:
+        if len(distinct) > 1:                        # a join the document does not have: said once, here
             out.joined[name[g]] = distinct
+            pinned = {n for n in pins.get(g, ()) if not _same_net(n, name[g])}
+            stray = [leg for leg in legs_here if not _same_net(leg[3], name[g])]
+            together = " and ".join(distinct)
+            out.joined_at[name[g]] = (
+                "wires join the board's %s and %s pins on the breadboard: a short (legs the document has on %s are "
+                "on one net, %s)" % (name[g], " and ".join(sorted(pinned)), together, name[g]) if pinned else
+                "in %s, the breadboard puts legs the document has on %s together, on one net (%s)"
+                % (describe(strip_of(stray[0][2])), together, name[g]))
+            continue
+        for _part, _terminal, _hole, net in legs_here:
+            nets_of.setdefault(net, set()).add(name[g])
     for net, built_nets in nets_of.items():
         if len(built_nets) > 1:                      # where each piece is, and whose legs it holds
             out.split[net] = ["%s (%s)" % (where(g), ", ".join(
@@ -481,8 +547,12 @@ def build(layout):
     circuit = Circuit.from_dict(data)
     for g, nets in pins.items():                     # two of the board's nets joined on the breadboard: a short
         for k, extra in enumerate(sorted(n for n in nets if n != name[g])):
-            circuit.add(P.Resistor("breadboard join %s-%s" % (name[g], extra), ohms=JOIN_OHMS), name[g], extra)
+            circuit.add(P.Resistor("breadboard join %s-%s" % (name[g], extra), ohms=JOIN_OHMS,
+                                   rating=P.Rating(source="a breadboard's strip and wires: not rated here")),
+                        name[g], extra)
             out.joined.setdefault(name[g], sorted(set(nets), key=str))
+            out.joined_at.setdefault(name[g], "wires join the board's %s pins on the breadboard: a short"
+                                     % " and ".join(sorted(set(nets), key=str)))
     circuit.parts.sort(key=lambda p: order.get(p.name, len(order)))   # the document's order: the same equations
     circuit.time = doc.time
     for p in circuit.parts:                          # what each part holds now (a capacitor's charge)

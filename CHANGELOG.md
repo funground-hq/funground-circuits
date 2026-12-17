@@ -18,6 +18,12 @@
   beside its document in `examples/breadboard/`, from 01 to 13, and each one is checked in `test_examples.py`. The
   Uno is drawn as the R3, at the breadboard's scale and with every header pin in its real position, so a wire to
   `pin:D9` lands on the `~9` hole (`breadboard.board_picture`).
+- **Mistakes on purpose** (FC-S-004j): `layout.place(..., on_purpose=True)` and `layout.wire(..., on_purpose=True)`
+  make a join the circuit does not have (an LED turned round, a resistor in one column, a wire across the rails),
+  kept in the file under `"on_purpose"` and listed by `layout.mistakes()`. `place` and `wire` still refuse by
+  default, and now also refuse two of the board's pins joined through wires (a short). The built run shows the
+  consequence with the circuit's own problems (`reversed`, `open`, `over_rating`).
+  `examples/breadboard/mistakes_on_purpose.py`; lesson 7 has a section on it.
 - **Running the breadboard as built** (FC-S-004i): `breadboard.build(layout)` makes the circuit the breadboard
   really builds (each set of joined strips one net, parts not placed left out, legs not placed joined to nothing, a
   board's pins joined on the breadboard shorted). `checks.run(..., as_built=layout)` runs a program on it, and the

@@ -294,12 +294,18 @@ class _Amps(Check):
             k = _index(times, self.at)
             if k is None:
                 return Outcome(self, False, self.at, "the run ended before then: give run() more seconds")
-            return Outcome(self, self._ok(values[k]), times[k], f"it carries {values[k] * 1000:.2f} mA")
+            return Outcome(self, self._ok(values[k]), times[k], f"it carries {_milliamps(values[k])}")
         start, end = self.during
         for t, a in zip(times, values):
             if start - 1e-12 <= t <= end + 1e-12 and not self._ok(a):
-                return Outcome(self, False, t, f"it carried {a * 1000:.2f} mA")
+                return Outcome(self, False, t, f"it carried {_milliamps(a)}")
         return Outcome(self, True, end, "yes, throughout")
+
+
+def _milliamps(amps):
+    """Amps as milliamps to two places, with no "-0.00" for a reverse leak too small to show."""
+    text = f"{amps * 1000:.2f}"
+    return ("0.00" if text == "-0.00" else text) + " mA"
 
 
 def _range(low, high):
@@ -384,8 +390,10 @@ class _Matches(_Breadboard):
         reasons = self.layout._clashes()
         if not reasons:
             return True, "yes: no strip or wire joins two nets the circuit keeps apart", []
-        n = len(reasons)
-        return False, f"{n} place{'s' if n > 1 else ''} where the breadboard joins what the circuit does not", reasons
+        n, meant = len(reasons), len(self.layout.mistakes())
+        why = f" ({'all' if meant == n else meant} made on purpose)" if meant else ""
+        return (False, f"{n} place{'s' if n > 1 else ''} where the breadboard joins what the circuit does not{why}",
+                reasons)
 
 
 class _Placed(_Breadboard):

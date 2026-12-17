@@ -264,11 +264,15 @@ class Circuit:
         """A rotary encoder module: VCC, GND, and its CLK (A), DT (B) and SW (push) pins. ``.turn(clicks)`` turns it."""
         return self.add(P.RotaryEncoder(name or self._auto("K")), vcc, gnd, clk, dt, sw)
 
-    def ds18b20(self, vdd, dq, gnd, celsius=22.0, module=False, name=None):
+    def ds18b20(self, vdd, dq, gnd, celsius=22.0, module=False, error_celsius=0.0, respond=False, noise=False, seed=0,
+                name=None):
         """A DS18B20 temperature sensor (``T1``, ...). Many can share one DQ wire; it needs a 4.7 kilohm pull-up from DQ
         to VDD (``module=True``: on a breakout board that has one). Read it with ``board.ds18b20_request(pin)`` and
-        ``board.ds18b20_read(pin, which)``."""
-        return self.add(P.TemperatureProbe(name or self._auto("T"), celsius=celsius, module=module), vdd, dq, gnd)
+        ``board.ds18b20_read(pin, which)``. ``error_celsius`` reads that far off; ``noise`` makes each conversion
+        wander (from ``seed``); ``respond`` follows the air with a time constant of a minute."""
+        return self.add(P.TemperatureProbe(name or self._auto("T"), celsius=celsius, module=module,
+                                           error_celsius=error_celsius, respond=respond, noise=noise, seed=seed),
+                        vdd, dq, gnd)
 
     def records(self, board=False):
         """Every part's record (``Part.record``); the board's own parts too with ``board=True``."""
@@ -382,6 +386,7 @@ class Circuit:
 
         With a switching pin (PWM) it is the average over one period, as a meter shows it.
         """
+        self._sense()
         problems = self._check_before_solving()
         if any(p.kind in ("short", "no_ground") for p in problems):
             return Result(self, None, problems)
@@ -433,6 +438,7 @@ class Circuit:
         """
         if not any(_remembers(p) for p in self.parts):
             return self.solve()
+        self._sense()
         problems = self._check_before_solving()
         if any(p.kind in ("short", "no_ground") for p in problems):
             return Result(self, None, problems)
@@ -458,6 +464,7 @@ class Circuit:
         equal steps of that size instead. With a switching pin (PWM) the run stops at every edge, and the Result is
         the average over the run, as a meter shows it.
         """
+        self._sense()
         problems = self._check_before_solving()
         if any(p.kind in ("short", "no_ground") for p in problems):
             return Result(self, None, problems)
@@ -624,6 +631,12 @@ class Circuit:
         """A logic chip's outputs are its own choice, not its params: what it puts on the circuit now (its resistors),
         so outputs it changes on a solve start a new run instead of the old one going on with the outputs before."""
         return tuple(p.resistors()) if hasattr(p, "commit") and hasattr(p, "resistors") else None
+
+    def _sense(self):
+        """Tell each sensor the circuit's time, so it can answer as it would now (its response and noise, CIR-16)."""
+        for p in self.parts:
+            if hasattr(p, "sense_at"):                 # a sensor's time (CIR-16); a chip's sense(sol) is its inputs
+                p.sense_at(self.time)
 
     def _start_or_continue(self, caps):
         """The stepping state, kept between runs while nothing changes; started afresh when anything has changed."""

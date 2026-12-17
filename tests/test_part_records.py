@@ -76,6 +76,7 @@ def everything():
     c.ds18b20("V+", "q", "GND")
     c.touch_plate("b")
     FourDigitDisplay(c)
+    c.pixel_ring("V+", "w")
     uno, nano = Uno(), Nano()
     for board in (uno, nano):
         pwm = board.pin("D9")

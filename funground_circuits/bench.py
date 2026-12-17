@@ -736,6 +736,18 @@ class Bench:
             f.circle(cx, cy, 30)
             turn = math.radians(p.position * 360.0 / 64)
             f.line(cx, cy, cx + 13 * math.cos(turn - math.pi / 2), cy + 13 * math.sin(turn - math.pi / 2))
+        elif isinstance(p, P.PixelRing):                # each pixel a dot round a circle, in the colour it latched
+            f.no_stroke()
+            f.fill(30, 30, 34)                          # the ring's dark board, so white pixels show
+            f.circle(cx, cy - 4, 46)
+            n = p.count
+            for k, rgb in enumerate(p.pixels):
+                angle = 2 * math.pi * k / n - math.pi / 2
+                x, y = cx + 17 * math.cos(angle), cy - 4 + 17 * math.sin(angle)
+                lit = any(rgb)
+                # drawn on a rough eye curve (a quarter of full looks about half as bright); only the picture
+                f.fill(*(tuple(round(40 + 215 * (c / 255) ** 0.45) for c in rgb) if lit else (60, 58, 58)))
+                f.circle(x, y, max(3, min(7, 90 / n)))
         elif isinstance(p, P.LightSensor):
             f.rect(cx - 16, cy - 7, 32, 14)
             f.line(cx - 22, cy - 24, cx - 10, cy - 12)
@@ -1026,7 +1038,8 @@ def _kind_label(p, board="Nano"):
             "74hc595": "shift register (74HC595)", "l293d": "motor driver (L293D)", "uln2003": "driver (ULN2003)",
             "28byj48": "stepper (28BYJ-48)", "lcd1602": "16x2 LCD", "i2c_lcd": "16x2 display (I2C)",
             "ds18b20": "temperature (DS18B20)",
-            "touch_plate": "touch plate (foil)"}.get(p.kind, p.kind.replace("_", " "))
+            "touch_plate": "touch plate (foil)",
+            "pixel_ring": "WS2812B pixel ring"}.get(p.kind, p.kind.replace("_", " "))
 
 
 def _value_label(p):
@@ -1100,4 +1113,6 @@ def _value_label(p):
         return "ULN2003"
     if isinstance(p, P.Stepper):
         return "28BYJ-48"
+    if isinstance(p, P.PixelRing):
+        return "%d pixels" % p.count
     return ""

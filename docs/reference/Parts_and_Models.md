@@ -225,6 +225,15 @@ averaged over the last 200 ms (*assumed*), lit above 20 µA on average (*assumed
 times a second flickers (*typical*: people differ). Writing a pin takes no time here, so the faint ghost a real
 display shows when its segments change before its digits does not appear. Checked against ngspice with one digit
 showing "8." through 470 Ω.
+## Pixel ring (WS2812B) · `simplified`
+
+A ring of colour pixels (FC-S-059), whole frames only. Each pixel takes 24 bits (green, red, blue) at 1.25 µs a bit,
+and a frame latches once DIN has rested LOW for 50 µs (*datasheet*: WS2812B; newer parts need 280 µs). It takes no
+colour unless VDD is at least 3.5 V and a HIGH reaches DIN at 0.7 of VDD (*datasheet*). Each colour of each pixel
+draws its share of 20 mA at full (*typical*: 60 mA a pixel at full white), modelled as a resistance from VDD to GND
+sized for 5 V, so it draws a little less as VDD sags, where real pixels hold their current. DIN is a 100 MΩ input
+(*assumed*). Not known: a dark pixel's own current (here nothing), how bright a colour looks, a ring's own colour
+order. DOUT isn't modelled: one ring to a pin. Checked against ngspice with a lit ring on a supply with 0.5 Ω in it.
 
 ## LED · `simplified`
 

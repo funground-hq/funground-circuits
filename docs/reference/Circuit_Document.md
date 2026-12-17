@@ -76,6 +76,7 @@ A knob on A0 of a Nano, as saved:
 | `1n4007` | `anode`, `cathode` | as `diode` |
 | `led` | `anode`, `cathode` | `color`, `forward_volts` (at 10 mA) |
 | `segment` | `anode`, `cathode` | as `led`, and `display`, `digit` (1 to 4), `segment` (a to g, dp), `common` (`cathode` or `anode`). A display's 32 come back as parts; `FourDigitDisplay.find(circuit, name)` gives back the object that reads them |
+| `pixel_ring` | `vdd`, `din`, `gnd` | `count`, `colors` (each pixel's latched colour as `RRGGBB`, space-separated) |
 | `capacitor` | `a`, `b` | `farads`, `start_volts` |
 | `inductor` | `a`, `b` | `henries`, `start_amps` |
 | `relay` | `coil_a`, `coil_b`, `com`, `no`, `nc` | `ohms`, `henries`, `pull_in`, `drop_out`, `contact_ohms` |

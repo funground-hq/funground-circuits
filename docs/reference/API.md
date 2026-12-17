@@ -58,6 +58,7 @@ before the values are the nets its ends join, in order.
 | `c.rotary_encoder(vcc, gnd, clk, dt, sw, name=None)` | VCC, GND, CLK (A), DT (B), SW (push) | a rotary encoder module (`K1`...): `.turn(clicks, seconds=None)` turns it in the circuit's time, `.pressed` pushes the knob, `.clicks` and `.steps` say where it is |
 | `c.ds18b20(vdd, dq, gnd, celsius=22.0, module=False, name=None)` | VDD, DQ, GND | a DS18B20 temperature sensor (`T1`...). Many can share one DQ, with one 4.7 kΩ pull-up to VDD (`module=True`: a breakout board that has one) |
 | `c.touch_plate(plate, gnd="GND", touched=False, name=None)` | plate, GND | a foil touch plate (`F1`...): 10 pF, 110 pF while `.touched`. Join its pin to another through 1 MΩ or more |
+| `c.pixel_ring(vdd, din, gnd="GND", count=16, name=None)` | VDD, DIN, GND | a ring of WS2812B colour pixels (`RING1`...); `.pixels` its latched colours. Drive it with `nano.neopixel(pin, count)` |
 | `c.add(part, *nets)` *(developer)* | | any `Part` object |
 
 ```python
@@ -163,6 +164,7 @@ with `onboard_led`, the L light on D13.
 | `nano.ds18b20_read(pin, which=0)` | one sensor's last conversion in °C (`which`: its place in the search, or its address), 85 °C before the first; 12 ms of circuit time. `-127.0` (`parts.DEVICE_DISCONNECTED_C`) if it does not answer, with the reason in `nano.onewire_problem` |
 | `nano.ds18b20_resolution(pin, bits, which=None)` | 9 to 12 bits, for one sensor or all |
 | `nano.capacitive_sense(send, receive, samples=30)` | as `cs.capacitiveSensorRaw(samples)`: microseconds for a resistor from `send` to charge `receive` (a touch plate) to HIGH and let it fall to LOW, added up over the samples; the board's time moves on by them. Bigger: touched. `-2` (the library's timeout, 2 s) with the reason in `nano.touch_problem` |
+| `nano.neopixel(pin, count)` | a strip of WS2812B pixels on `pin`, as `Adafruit_NeoPixel strip(count, pin)`: `set_pixel_color(n, r, g, b)` or `(n, packed)`, `fill(color, first, count)`, `clear()`, `set_brightness(0..255)`, `color(r, g, b)`, `color_hsv(hue)`, `get_pixel_color(n)`, `num_pixels()`. `show()` checks the wiring and voltages, sends the frame (green, red, blue; `strip.frame`), latches it and moves the board's time on by it (`strip.last_show_seconds`); `False` with `strip.problem` if the ring cannot take it. `strip.current()`: the ring's supply current |
 | `nano.now()` | solve for this moment without moving time; returns the Result (also `nano.result`) |
 | `nano.result` | the last `Result` |
 | `nano.pin(pin)` *(developer)* | the `Pin` part for a pin |

@@ -169,3 +169,15 @@ def test_a_digit_held_on_through_its_segment_resistors_agrees_with_ngspice():
         uno.write(d, 1)                                  # the other digits off (their segments held at 0 V or backwards)
     uno.write(10, 0)
     agree(c, 0.002)
+
+
+def test_a_lit_pixel_ring_on_a_supply_agrees_with_ngspice():
+    """FC-S-059: a ring of half-bright pixels drawing from a battery with some resistance, its data line on a pin."""
+    c = circuits.Circuit()
+    uno = circuits.Uno(c)
+    c.battery("v", "GND", 5)
+    c.resistor("v", "vdd", 0.5)
+    c.resistor("D6", "din", 330)
+    ring = c.pixel_ring("vdd", "din")
+    ring.latch([(128, 64, 255)] * 16)
+    agree(c, 0.001)

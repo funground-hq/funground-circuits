@@ -8,6 +8,12 @@
   replace the nominal sizes. `case.make_solids(plan)` turns the plan into a tray, a lid and a test coupon to print,
   with funground-solid, through the new optional extra `case`. `examples/ladder/night_light_case.py` saves them as
   3MF files and a picture.
+- **An Uno and a 16×2 LCD as solids, on standoffs** (CIR-27, for the 3-week case project). `bodies.BOARDS` holds
+  each board's outline, mounting holes and tall parts. Every number carries its label and source: the Uno's outline
+  and holes are its official drawing's mils, and what no source gives (the LCD's sizes, the jacks, the pilot holes)
+  says *typical*. `case.on_standoffs("uno")` stands a board on printed standoffs with its screws. `case.clashes()` and
+  `case.mistakes()` list every overlap except a screw biting its own standoff, with the pattern from funground-solid's
+  board_tray example. `examples/ladder/uno_and_lcd_on_standoffs.py` checks both boards and saves their standoffs.
 
 ## 0.1.0 (not yet on PyPI)
 

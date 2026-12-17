@@ -79,7 +79,7 @@ and no Rust. Without Repath, a circuit tells you how to get it;
 | You are | Read |
 |---|---|
 | learning electronics, or teaching it | [The circuits lessons](docs/learn/README.md): ten short lessons, from Ohm's law to capacitors, mistakes and PWM |
-| writing sketches | [API reference](docs/reference/API.md) · [Parts and their models](docs/reference/Parts_and_Models.md) · [The Nano and line_link](docs/reference/Nano_and_line_link.md) |
+| writing sketches | [API reference](docs/reference/API.md) · [Parts and their models](docs/reference/Parts_and_Models.md) · [The Nano and line_link](docs/reference/Nano_and_line_link.md) · [Boards and standoffs](docs/reference/Boards_and_Standoffs.md) |
 | building on it, or reviewing it | [Architecture](docs/developer/Architecture.md) · [Backends](docs/developer/Backends.md) · [Adding a part](docs/developer/Adding_a_part.md) · [Instruments](docs/developer/Instruments.md) · [Releasing](docs/developer/Releasing.md) · [Testing](docs/developer/Testing.md) · [The circuit document](docs/reference/Circuit_Document.md) |
 
 ## Examples

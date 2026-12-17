@@ -6,8 +6,10 @@ Two halves, kept apart on purpose:
 * :func:`plan` is plain numbers. It reads the circuit's parts list (:mod:`funground_circuits.bodies`), adds a
   clearance, and says where every hole goes and why. It needs nothing but this package, so it runs everywhere,
   Play included.
-* :func:`make_solids` is the **only** code that calls funground-solid. It turns a plan into solids to print. It needs
-  the optional extra: ``python -m pip install "funground-circuits[case]"``.
+* :func:`make_solids` turns a plan into solids to print, and :func:`board_parts`, :func:`standoff`, :func:`screw` and
+  :func:`on_standoffs` make a whole board (an Uno, a 16×2 LCD: :data:`bodies.BOARDS`) and the posts it screws to
+  (CIR-27). Only these call funground-solid, all through :func:`_solid`. They need the optional extra:
+  ``python -m pip install "funground-circuits[case]"``.
 
 Every size is **nominal** (a typical part, see :mod:`bodies`) unless you give your own measurement. Every hole is the
 part plus its tolerance plus the clearance, on each side, so that the biggest part the source allows still fits with
@@ -219,10 +221,19 @@ def _coupon_holes(p):
     return out
 
 
+def _solid():
+    """funground-solid, or an ImportError that says how to install it. The only place this package imports it."""
+    try:
+        from funground import solid
+    except ImportError as e:
+        raise ImportError('the case needs funground-solid: python -m pip install "funground-circuits[case]"') from e
+    return solid
+
+
 def make_solids(p):
     """Turn a plan into solids to print: the tray, the lid (turned over, ready for the bed) and a test coupon.
 
-    This is the only function that calls funground-solid (the optional ``case`` extra). The coupon is a thin plate
+    It needs funground-solid (the optional ``case`` extra). The coupon is a thin plate
     with each lid hole at three clearances, tightest on the left, and a notch at its left end to tell which way
     round it is: print it first (ten minutes) and choose the clearance whose hole the part fits.
 
@@ -230,11 +241,7 @@ def make_solids(p):
         {"tray": Solid, "lid": Solid, "coupon": Solid, "closed": Solid}, sizes in mm. The first three stand on the
         bed, side by side, ready to print; "closed" is the tray with the lid on, to look at, not to print.
     """
-    try:
-        from funground import solid
-    except ImportError as e:
-        raise ImportError('the case needs funground-solid: python -m pip install "funground-circuits[case]"') from e
-
+    solid = _solid()
     w, c = p.wall_mm, p.clearance_mm
     L, W, H = p.inside
     oL, oW, oH = p.outside
@@ -266,3 +273,105 @@ def make_solids(p):
     closed = tray + lid.turn(x=180).move(0, oW, oH + w)
 
     return {"tray": tray, "lid": lid.move(0, oW + 10, 0), "coupon": coupon.move(oL + 10, 0, 0), "closed": closed}
+
+
+# --- whole boards on standoffs (CIR-27) -----------------------------------------------------------------------------
+#
+# The same two helpers as funground-solid's board_tray example (funground #58), with today's names: a standoff is a
+# post with a pilot hole smaller than its screw, and clashes() lists every pair of parts that overlap. A screw must
+# bite into its own standoff; any other overlap is a mistake to fix before printing.
+
+SCREW_LONG_MM = 6.0         # the screws: 6 mm long, the head on the board (typical)
+FLOOR_MM = 2.0              # the floor the standoffs stand on
+MARGIN_MM = 3.0             # how far the floor reaches past the board, so a standoff by an edge still stands on it
+
+
+def board_parts(name):
+    """A board from :data:`bodies.BOARDS` as solids, in the board's own frame (its corner at the origin, its underside
+    at z = 0): ``{"<name> board": the board with its holes, "<name> <block>": each tall part, ...}``.
+
+    Move them together to place the board: ``{k: s.move(x, y, z) for k, s in board_parts("uno").items()}``."""
+    solid = _solid()
+    b = bodies.board(name)
+    pcb = solid.box(b.length_mm, b.width_mm, b.thick_mm)
+    for x, y in b.holes:
+        pcb = pcb - solid.cylinder(b.thick_mm + 2, b.hole_mm / 2).move(x, y, -1)
+    parts = {f"{name} board": pcb}
+    for k in b.blocks:
+        parts[f"{name} {k.name}"] = solid.box(k.length_mm, k.width_mm, k.tall_mm).move(k.x_mm, k.y_mm, k.z_mm)
+    return parts
+
+
+def standoff(x, y, tall=5.0, across=6.0, pilot=2.5, floor=FLOOR_MM):
+    """A post standing on the floor at (x, y), with a pilot hole down its middle that stops at the floor."""
+    solid = _solid()
+    post = solid.cylinder(tall, across / 2).move(x, y, floor)
+    hole = solid.cylinder(tall + 1, pilot / 2).move(x, y, floor)
+    return post - hole
+
+
+def screw(x, y, top, across=3.0, long=SCREW_LONG_MM):
+    """A screw's thread as a plain rod, its head (not drawn) resting at height ``top``: it reaches ``long`` below."""
+    return _solid().cylinder(long, across / 2).move(x, y, top - long)
+
+
+def clashes(parts):
+    """Every pair of parts that overlap, as (name, name, mm³), largest first. Parts that only touch do not count."""
+    import itertools
+    found = []
+    for (a, one), (b, other) in itertools.combinations(parts.items(), 2):
+        overlap = (one & other).volume
+        if overlap > 0.001:
+            found.append((a, b, overlap))
+    return sorted(found, key=lambda c: (-round(c[2], 1), c[0], c[1]))
+
+
+def screw_bite(name, long=SCREW_LONG_MM):
+    """How much one screw should overlap its standoff, in mm³: the ring between thread and pilot, over the length below
+    the board. Plain numbers: what :func:`clashes` should report for each screw and nothing more."""
+    import math
+    b = bodies.board(name)
+    return math.pi / 4 * (b.screw_mm ** 2 - b.pilot_mm ** 2) * (long - b.thick_mm)
+
+
+def mistakes(parts, name, long=SCREW_LONG_MM, within=0.05):
+    """The overlaps in ``parts`` (from :func:`on_standoffs`) that are not meant, as (name, name, mm³, why).
+
+    Meant: screw n biting standoff n by :func:`screw_bite`, give or take ``within`` (5 %: the solids' round holes are
+    many-sided). A bigger bite means the standoff is off its hole and the screw cuts the post's wall. A screw can be
+    up to the gap between pilot and thread off, (thread − pilot) / 2, before it shows."""
+    expected = screw_bite(name, long)
+    out = []
+    for a, b, overlap in clashes(parts):
+        own = a.startswith("standoff ") and b.startswith("screw ") and a.split()[-1] == b.split()[-1]
+        if own and abs(overlap - expected) <= within * expected:
+            continue
+        why = (f"the screw bites {overlap:.1f} mm³, not {expected:.1f}: the standoff is off its hole" if own
+               else f"{a} and {b} overlap by {overlap:.1f} mm³")
+        out.append((a, b, overlap, why))
+    return out
+
+
+def standoff_across(name):
+    """A standoff wide enough round its screw: the thread plus 1.5 mm of wall each side, to the nearest half mm."""
+    return round((bodies.board(name).screw_mm + 3.0) * 2) / 2
+
+
+def on_standoffs(name, tall=5.0, floor=FLOOR_MM):
+    """A board screwed to printed standoffs on a floor, every piece named, ready for :func:`clashes`:
+    ``"floor"``, ``"standoff 1"``..., the board's parts (:func:`board_parts`), ``"screw 1"``....
+
+    The floor's corner is the origin; the board sits ``MARGIN_MM`` in from it, ``floor + tall`` up."""
+    solid = _solid()
+    b = bodies.board(name)
+    m = MARGIN_MM
+    parts = {"floor": solid.box(b.length_mm + 2 * m, b.width_mm + 2 * m, floor)}
+    across = standoff_across(name)
+    for n, (x, y) in enumerate(b.holes, 1):
+        parts[f"standoff {n}"] = standoff(m + x, m + y, tall, across, b.pilot_mm, floor)
+    up = floor + tall
+    for k, s in board_parts(name).items():
+        parts[k] = s.move(m, m, up)
+    for n, (x, y) in enumerate(b.holes, 1):
+        parts[f"screw {n}"] = screw(m + x, m + y, up + b.thick_mm, b.screw_mm)
+    return parts

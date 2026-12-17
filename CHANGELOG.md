@@ -100,6 +100,11 @@
 - The Repath binding gains `send_serial` and `mcu_state`, as Repath's WebAssembly build has them: type into a simulated
   ATmega328P's serial port, and read what it printed, its notices and faults (FC-S-025). No `funground_circuits` name
   changes. Design note: `docs/developer/AVR_Device.md`.
+- **The bench draws what the sketch just changed** (FC-S-057): a pin a sketch writes for the first time between
+  `bench.update()` and `bench.draw()` adds a part, and `draw()` failed with "no net 'D13'" because it drew the answer
+  `update()` kept. `draw()` now takes the circuit's answer as it is when it draws; the scope still samples in
+  `update()`. Also fixed: the current arrow on the Uno's L-light buffer (one-ended, like a pin) crashed whenever pin 13
+  was high.
 - **An Uno** (FC-S-021, CIR-22): `circuits.Uno(circuit)`, the same chip as the Nano on the bigger board. A0 to A5
   only, the same PWM pins, 5 V and 3.3 V, and the L light driven through a buffer that follows pin 13, as on the R3.
   Its headers are listed in order as printed on the board, and `uno_picture.wiring_svg` draws them with a lead from

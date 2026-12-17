@@ -23,7 +23,7 @@ Optional layers switch on by themselves when their tool is there:
 | The reference circuits, board, document | nothing | always |
 | Against ngspice | the `ngspice` program on the PATH (`apt install ngspice`) | `tests/test_ngspice.py` |
 | The bench examples | funground (`pip install -e ".[bench]"`) | `tests/test_examples.py` |
-| The night light's case as solids | funground-solid (`pip install -e ".[case]"`; until its release, from funground's `fs-scene-resources` branch, as CI does) | the solid half of `tests/test_case.py` (its plan half always runs) |
+| The night light's case as solids | funground-solid (`pip install -e ".[case]"`; until its release, from funground's `fs-scene-resources` branch, as CI does) | the solid half of `tests/test_case.py`, `tests/test_board_bodies.py` and `tests/test_board_case.py` (their plain-number halves always run) |
 | The committed test firmware matches its C source | `avr-gcc` and `avr-libc` (`apt install gcc-avr avr-libc binutils-avr`; `tests/firmware/build.sh` rebuilds them) | the last test in `tests/test_avr_serial.py` |
 | The committed Arduino sketch's `.hex` matches its source | the same, plus git and GitHub (`tools/arduino/build_sketch.sh` fetches the pinned ArduinoCore-avr once) | the last test in `tests/test_arduino_sketch.py` |
 | fg_link's words, against its source | `FUNGROUND_EXAMPLES` as below (the checkout's `fg_link/fg_link/fg_link.ino`) | the last test in `tests/test_fg_link.py` (the rest always run) |

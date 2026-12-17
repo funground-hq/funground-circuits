@@ -166,7 +166,7 @@ def test_the_example_saves_the_coupon_the_case_and_a_picture(tmp_path, monkeypat
 
 # --- the import rule and the page -----------------------------------------------------------------------------------
 
-def test_only_the_bench_imports_funground_and_only_make_solids_imports_its_solids():
+def test_only_the_bench_imports_funground_and_only_case_s_one_importer_imports_its_solids():
     import ast
     package = REPO / "funground_circuits"
     for path in package.glob("*.py"):
@@ -185,7 +185,7 @@ def test_only_the_bench_imports_funground_and_only_make_solids_imports_its_solid
                 fn = node
                 while fn in parents and not isinstance(fn, ast.FunctionDef):
                     fn = parents[fn]
-                assert path.name == "case.py" and getattr(fn, "name", None) == "make_solids", (path.name, name)
+                assert path.name == "case.py" and getattr(fn, "name", None) == "_solid", (path.name, name)
 
 
 def test_the_page_quotes_the_plan(plan):

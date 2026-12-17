@@ -161,6 +161,17 @@
   as the firmware does: pins, PWM, tones and servos as switching pins, WATCH, COUNT, STOP and the wire report. Every
   refusal is the firmware's own words; what needs parts the simulation lacks (PULSE, SHIFT, STEP, DHT, I2C) is refused
   in the same form and left out of CAPS. A two-way transcript keeps every line with the board's time.
+- **An Uno and a 16×2 LCD as solids, on standoffs** (CIR-27, for the 3-week case project). `bodies.BOARDS` holds
+  each board's outline, mounting holes and tall parts. Every number carries its label and source: the Uno's outline
+  and holes are its official drawing's mils, and what no source gives (the LCD's sizes, the jacks, the pilot holes)
+  says *typical*. `case.on_standoffs("uno")` stands a board on printed standoffs with its screws. `case.clashes()` and
+  `case.mistakes()` list every overlap except a screw biting its own standoff, with the pattern from funground-solid's
+  board_tray example. `examples/ladder/uno_and_lcd_on_standoffs.py` checks both boards and saves their standoffs.
+- **A case for an Uno with a 16×2 LCD in its lid** (CIR-28). `case.board_case_plan()` sizes a base and a lid from
+  `bodies.BOARDS`, with a clearance (default 0.2 mm, as funground-solid's fit test). It gives the LCD window in the
+  lid, openings for the USB-B socket and the power jack, and room for jumper wires. `case.make_board_case(plan)` makes
+  the solids. The check passes with no overlaps but the eight screws' bites (`case.mistakes(..., bites=plan.bites())`)
+  and no plastic thinner than 1.6 mm (`plan.thinnest()`). `examples/ladder/uno_lcd_case.py` saves both parts as 3MF.
 
 ## 0.1.0 (not yet on PyPI)
 

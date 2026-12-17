@@ -1,0 +1,29 @@
+{
+  "schema": "funground-circuits/1",
+  "name": "A knob on A0",
+  "parts": [
+    {
+      "kind": "potentiometer",
+      "name": "POT1",
+      "nodes": {
+        "a": "5V",
+        "wiper": "A0",
+        "b": "GND"
+      },
+      "params": {
+        "ohms": 10000,
+        "turn": 0.3
+      }
+    }
+  ],
+  "board": {
+    "type": "nano",
+    "onboard_led": true,
+    "pins": {
+      "D13": {
+        "mode": "input",
+        "level": 0
+      }
+    }
+  }
+}

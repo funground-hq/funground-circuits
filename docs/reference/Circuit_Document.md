@@ -65,7 +65,8 @@ A knob on A0 of a Nano, as saved:
 - **Nets are names.** Terminals with the same net name are joined. `GND` and `0` both mean the reference.
 - **Stable IDs.** A part's `name` is its ID; renaming is removing and adding.
 - **No layout here.** A view that needs positions keeps them in its own data, keyed by part name, so the electrical
-  document never changes because something was moved on screen.
+  document never changes because something was moved on screen. The breadboard view does this: its layout is
+  `<name>.breadboard.json` beside `<name>.json` ([Breadboard.md](Breadboard.md)).
 - **Versioned.** A change that an old reader would misread makes `funground-circuits/2`; adding an optional field
   with a default does not.
 - **Round trip.** `from_dict(to_dict(c))` solves to the same answer (tested to Newton's 1 µV tolerance).

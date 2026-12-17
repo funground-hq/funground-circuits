@@ -1,0 +1,13 @@
+{
+  "schema": "funground-circuits-breadboard/1",
+  "circuit": "first circuit",
+  "breadboard": "half-size",
+  "parts": {
+    "B1": {"plus": "T+2", "minus": "T-2"},
+    "R1": {"a": "T+6", "b": "a10"},
+    "LED1": {"anode": "c10", "cathode": "c11"}
+  },
+  "wires": [
+    ["a11", "T-11"]
+  ]
+}

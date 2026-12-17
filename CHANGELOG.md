@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **A breadboard view** (FC-S-004, slice 1): `breadboard.Layout(circuit)` keeps where each part's legs go on a
+  half-size breadboard, in its own file beside the circuit document (`x.breadboard.json` next to `x.json`), keyed by
+  part name. The circuit document and its schema do not change, and moving a part changes only the layout. A
+  placement or wire that would join two legs the circuit does not join raises `PlacementError` and is not made.
+  `breadboard.svg(layout, result)` draws it with the LEDs glowing as on the bench and a voltmeter panel. There are
+  layouts for lessons 1 to 4 in `examples/breadboard/`, a learner page (`docs/learn/on_a_breadboard.md`) and a
+  reference page (`docs/reference/Breadboard.md`).
 - **An Uno** (FC-S-021, CIR-22): `circuits.Uno(circuit)`, the same chip as the Nano on the bigger board. A0 to A5
   only, the same PWM pins, 5 V and 3.3 V, and the L light driven through a buffer that follows pin 13, as on the R3.
   Its headers are listed in order as printed on the board, and `uno_picture.wiring_svg` draws them with a lead from

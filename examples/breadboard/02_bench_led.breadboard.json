@@ -1,0 +1,14 @@
+{
+  "schema": "funground-circuits-breadboard/1",
+  "circuit": "An LED on pin 9",
+  "breadboard": "half-size",
+  "parts": {
+    "R1": {"a": "c5", "b": "c9"},
+    "LED1": {"anode": "e9", "cathode": "e10"}
+  },
+  "wires": [
+    ["pin:D9", "a5"],
+    ["a10", "T-10"],
+    ["pin:GND", "T-1"]
+  ]
+}

@@ -56,6 +56,9 @@ Short of time, or want a goal? [The learner ladder](ladder/README.md) takes one 
 | 12 | [Nano or Uno](12_nano_or_uno.md) | The same chip on a bigger board: what changes, and a wiring picture | 10 |
 | 13 | [Is my program right?](13_is_my_program_right.md) | Checks the simulator runs: which failed, and when | 15 |
 
+After lesson 4: [On a breadboard](on_a_breadboard.md) lays the first circuits out on a breadboard, shows which
+holes are joined, and refuses the classic mistake of two legs in one strip (15 minutes).
+
 ## Words you will meet
 
 Each word is explained again in the lesson where it first comes up.
@@ -77,6 +80,7 @@ Each word is explained again in the lesson where it first comes up.
 | **rating** | The most a part should carry. Beyond its **absolute maximum**, damage is likely. |
 | **LED** | A light-emitting diode: a part that glows when current goes through it the right way. |
 | **diode** | A part that lets current through in one direction only. |
+| **breadboard** | A board of holes for building circuits without solder. Holes in one strip are joined underneath. |
 | **anode / cathode** | The two ends of a diode or LED. Current goes in at the anode (+) and out at the cathode (−). |
 | **forward voltage** | The voltage an LED takes for itself when it is lit: about 2 V for red, 3 V for blue. |
 | **reverse biased** | A diode or LED put in the wrong way round, so it blocks. |

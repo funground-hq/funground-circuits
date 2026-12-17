@@ -180,7 +180,7 @@ class Bench:
                         p.closed = pressed
                     elif clicked:
                         p.closed = not p.closed
-                elif isinstance(p, (P.Potentiometer, P.LightSensor)) and clicked and slider:
+                elif isinstance(p, (P.Potentiometer, P.LightSensor, P.TemperatureProbe)) and clicked and slider:
                     self._dragging = (p, x, w)
         self._scope_mouse(mx, my, clicked)
         for p in self.cards():                          # a button let go of outside its card opens again
@@ -194,6 +194,8 @@ class Bench:
                 t = min(1.0, max(0.0, (mx - x - 10) / (w - 20)))
                 if isinstance(p, P.Potentiometer):
                     p.turn = round(t, 3)
+                elif isinstance(p, P.TemperatureProbe):
+                    p.celsius = round(80 * t - 20, 1)          # -20 to 60 °C: a freezer to a hot day in the sun
                 else:
                     p.lux = round(10 ** (t * 4), 1)          # 1 to 10,000 lux, on a log scale
 
@@ -273,6 +275,8 @@ class Bench:
             self._slider(x, y, w, h, p.turn, "turn %d%%" % round(100 * p.turn))
         elif isinstance(p, P.LightSensor):
             self._slider(x, y, w, h, math.log10(max(p.lux, 1)) / 4, "%g lux" % p.lux)
+        elif isinstance(p, P.TemperatureProbe):
+            self._slider(x, y, w, h, min(1.0, max(0.0, (p.celsius + 20) / 80)), "feels %g °C" % p.celsius)
         elif isinstance(p, P.Switch):
             f.fill(*FAINT)
             f.text_size(10)
@@ -291,6 +295,8 @@ class Bench:
             else:
                 lines[0] = "%s · %s" % (p.mode.replace("_", " "), ("HIGH" if p.level else "LOW") if p.mode ==
                                         "output" else "reads %d" % self.nano._last_read.get(p.nodes[0], 0))
+        elif isinstance(p, P.TemperatureProbe):
+            lines.append("last %g °C · %d bits" % (p.converted, p.bits))
         else:
             lines.append("P  " + _si(r["watts"], "W"))
         if hasattr(self.result.solution, "pieces"):   # a pin is doing PWM: every meter shows the average, as a real one
@@ -377,6 +383,10 @@ class Bench:
             _diode(cx, cy)
             f.line(cx + 6, cy - 14, cx + 14, cy - 22)
             f.line(cx + 12, cy - 10, cx + 20, cy - 18)
+        elif isinstance(p, P.TemperatureProbe):           # its TO-92 body, flat face forward, and three legs
+            f.arc(cx, cy - 4, 26, 26, 180, 360, "chord")
+            for k in (-7, 0, 7):
+                f.line(cx + k, cy - 4, cx + k, cy + 16)
         elif isinstance(p, P.Diode):
             _diode(cx, cy)
         elif isinstance(p, P.LightSensor):
@@ -562,7 +572,8 @@ def _kind_label(p, board="Nano"):
         return "on the board"
     if isinstance(p, P.Switch) and p.momentary:
         return "push button"
-    return {"led": "LED", "light_sensor": "light sensor (LDR)"}.get(p.kind, p.kind.replace("_", " "))
+    return {"led": "LED", "light_sensor": "light sensor (LDR)",
+            "ds18b20": "temperature (DS18B20)"}.get(p.kind, p.kind.replace("_", " "))
 
 
 def _value_label(p):

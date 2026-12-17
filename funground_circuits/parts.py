@@ -448,5 +448,163 @@ class Capacitor(Part):
         return {"volts": v, "amps": i, "watts": v * i}
 
 
+# A DS18B20 temperature sensor on a 1-Wire bus (FC-S-055, ONEW). Numbers from Maxim's DS18B20 datasheet unless marked.
+DS18B20 = {
+    "celsius": 22.0,              # funground's default: a room
+    "min_celsius": -55.0,         # datasheet: its range
+    "max_celsius": 125.0,
+    "power_on_celsius": 85.0,     # datasheet: the temperature register at power-up, before a conversion
+    "bits": 12,                   # datasheet: the resolution at power-up
+    "convert_seconds": {9: 0.09375, 10: 0.1875, 11: 0.375, 12: 0.75},   # datasheet: tCONV, at most
+    "error_celsius": 0.5,         # datasheet: ±0.5 °C from -10 to +85 °C
+    "min_volts": 3.0,             # datasheet: VDD 3.0 to 5.5 V
+    "standby_ohms": 5e6,          # datasheet: standby about 1 µA at 5 V
+    "pullup_ohms": 4700.0,        # datasheet's figure: 4.7 kilohms from DQ to VDD
+    "family": 0x28,               # datasheet: its family code, the first byte of every address
+}
+DEVICE_DISCONNECTED_C = -127.0    # what the DallasTemperature library gives for a sensor that does not answer
+
+
+def _crc8(data):
+    """The Dallas/Maxim CRC-8 (x^8 + x^5 + x^4 + 1, bits least first), as an address's last byte."""
+    crc = 0
+    for byte in data:
+        for _ in range(8):
+            mix = (crc ^ byte) & 1
+            crc >>= 1
+            if mix:
+                crc ^= 0x8C
+            byte >>= 1
+    return crc
+
+
+@dataclass
+class TemperatureProbe(Part):
+    """A DS18B20 digital temperature sensor (FC-S-055, ONEW): three legs, VDD, DQ and GND, and a 64-bit address of
+    its own, so many can share one wire, DQ, with one pull-up (4.7 kilohms to VDD) for them all.
+
+    The board asks every sensor on the wire to convert (``board.ds18b20_request``), waits up to 750 ms at 12 bits, then
+    reads each one by its address (``board.ds18b20_read``). ``celsius`` is what it feels; ``converted`` is the last
+    temperature it worked out, 85 °C from power-up until its first conversion. ``serial`` makes its address (none:
+    from its name). ``module=True``: on a breakout board with its own 4.7 kilohm pull-up."""
+    celsius: float = DS18B20["celsius"]
+    bits: int = DS18B20["bits"]
+    converted: float = DS18B20["power_on_celsius"]
+    serial: int | None = None
+    module: bool = False
+    pullup_ohms: float = DS18B20["pullup_ohms"]
+    standby_ohms: float = DS18B20["standby_ohms"]
+    min_volts = DS18B20["min_volts"]
+    kind = "ds18b20"
+    terminals = ("vdd", "dq", "gnd")
+    fidelity = "simplified"
+    assumptions = ("Simplified: a protocol-level one-wire device, read at the level of whole commands, not bits. A "
+                   "conversion takes its datasheet's longest time, 750 ms at 12 bits and half as long for each bit "
+                   "less, down to 93.75 ms at 9; it measures what it feels when asked, exactly, with none of its "
+                   "error (up to 0.5 °C), rounded to its step (0.0625 °C at 12 bits, 0.5 °C at 9) and kept in its "
+                   "range (-55 to 125 °C). Until its first conversion it reads 85 °C. A read by address takes the "
+                   "board 12 ms of circuit time (a reset, the address, nine bytes back, about 70 µs a bit). On the "
+                   "circuit: its standby draw (5 megohms, 1 µA at 5 V; the 1 mA it draws converting is not on the "
+                   "circuit) and, on a module, its 4.7 kilohm pull-up on DQ. Parasite power (VDD to GND) is not "
+                   "modelled: it needs 3 V or more on VDD.")
+    units = {"celsius": ("°C", "temperature it feels"), "bits": ("bits", "its resolution, 9 to 12"),
+             "converted": ("°C", "the last temperature it worked out"),
+             "serial": ("", "the 48 bits of its address after the family code"),
+             "module": ("", "on a breakout board, with a pull-up on DQ"),
+             "pullup_ohms": ("Ω", "a module's pull-up on DQ"), "standby_ohms": ("Ω", "its standby draw, as a resistance")}
+    sources = {"celsius": ("typical", "funground's default: a room"),
+               "bits": ("datasheet", "its resolution at power-up"),
+               "converted": ("datasheet", "its temperature register at power-up"),
+               "serial": ("ideal", "funground's default: made from its name"),
+               "module": ("typical", "the bare sensor, or a waterproof probe, with a pull-up of your own"),
+               "pullup_ohms": ("datasheet", "the pull-up its datasheet shows"),
+               "standby_ohms": ("datasheet", "its standby current, about 1 µA")}
+    model_values = (("convert_ms_12", 750, "ms", 0.75), ("bits_12", 12, "bits", 12), ("convert_ms_9", 93.75, "ms",
+                    0.09375), ("bits_9", 9, "bits", 9), ("error_celsius", 0.5, "°C", 0.5),
+                    ("step_12", 0.0625, "°C", 0.0625), ("step_9", 0.5, "°C", 0.5),
+                    ("min_celsius", -55, "°C", -55.0), ("max_celsius", 125, "°C", 125.0),
+                    ("power_on_celsius", 85, "°C", 85.0), ("read_ms", 12, "ms", 0.012), ("bytes", 9, "", 9),
+                    ("bit_us", 70, "µs", 70e-6), ("standby_ohms", 5, "MΩ", 5e6), ("standby", 1, "µA", 1e-6),
+                    ("supply", 5, "V", 5.0), ("converting", 1, "mA", 1e-3), ("pullup_ohms", 4.7, "kΩ", 4700.0),
+                    ("min_volts", 3, "V", 3.0))
+    unknowns = ("Its own error, within its datasheet's limit, is not modelled: a real one reads a little off, and "
+                "each one by a different amount.",
+                "How long it takes to follow a change of temperature is not modelled: a real one, in a probe, lags.",
+                "The wire's length and the bits' timing are not modelled: a long wire with too weak a pull-up fails "
+                "on a real board and not here.")
+
+    def __post_init__(self):
+        self.done_at = None                            # circuit time its conversion in progress ends
+        self.pending = None                            # what that conversion will give
+
+    def params(self):
+        out = {"celsius": self.celsius, "bits": self.bits, "converted": self.converted, "module": self.module}
+        if self.serial is not None:
+            out["serial"] = self.serial
+        return out
+
+    @property
+    def address(self):
+        """Its 64-bit address as the eight bytes it sends, family code first and CRC last."""
+        serial = self.serial if self.serial is not None else _name_serial(self.name)
+        body = [DS18B20["family"]] + [(serial >> (8 * k)) & 0xFF for k in range(6)]
+        return bytes(body + [_crc8(body)])
+
+    @property
+    def address_text(self):
+        """Its address as the DallasTemperature examples print it: eight bytes in hex, family code first."""
+        return " ".join("%02X" % b for b in self.address)
+
+    @property
+    def step(self):
+        """The smallest change it can show: 0.0625 °C at 12 bits, doubling for each bit less."""
+        return 0.5 / 2 ** (self.bits - 9)
+
+    @property
+    def convert_seconds(self):
+        return DS18B20["convert_seconds"][self.bits]
+
+    def measure(self):
+        """What a conversion now gives: what it feels, kept in its range and rounded to its step."""
+        c = min(DS18B20["max_celsius"], max(DS18B20["min_celsius"], self.celsius))
+        return round(c / self.step) * self.step
+
+    def scratchpad(self):
+        """The nine bytes a Read Scratchpad sends: temperature (sixteenths of a °C, low byte first), TH, TL, the
+        configuration (its resolution), three reserved bytes, and their CRC."""
+        raw = int(round(self.converted * 16)) & 0xFFFF
+        config = 0x1F | ((self.bits - 9) << 5)
+        body = [raw & 0xFF, raw >> 8, 0x4B, 0x46, config, 0xFF, 0x0C, 0x10]
+        return bytes(body + [_crc8(body)])
+
+    # --- what it is on the circuit ---------------------------------------------------------------------------------
+    def resistors(self):
+        vdd, dq, gnd = self.nodes
+        out = [("standby", vdd, gnd, self.standby_ohms)]
+        if self.module:
+            out.append(("pullup", vdd, dq, self.pullup_ohms))
+        return out
+
+    def stamp(self, s, x, t):
+        for _, a, b, ohms in self.resistors():
+            s.conductance(a, b, 1.0 / ohms)
+
+    def dc_paths(self):
+        return [(a, b) for _, a, b, _ in self.resistors()]
+
+    def report(self, sol):
+        vdd, dq, gnd = self.nodes
+        v = _voltage(sol, vdd, gnd)
+        i = v / self.standby_ohms + (_voltage(sol, vdd, dq) / self.pullup_ohms if self.module else 0.0)
+        return {"volts": v, "amps": i, "watts": v * i}
+
+
+def _name_serial(name):
+    """48 bits made from a part's name, so a circuit's sensors keep their addresses from run to run."""
+    import zlib
+    data = name.encode("utf-8")
+    return (zlib.crc32(data) << 16 | zlib.crc32(data[::-1]) & 0xFFFF) & 0xFFFFFFFFFFFF
+
+
 KINDS = {cls.kind: cls for cls in (Resistor, Switch, Potentiometer, LightSensor, VoltageSource, Diode, LED,
-                                   Capacitor)}
+                                   Capacitor, TemperatureProbe)}

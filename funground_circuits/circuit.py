@@ -85,6 +85,12 @@ class Circuit:
     def capacitor(self, a, b, farads, start_volts=0.0, name=None):
         return self.add(P.Capacitor(name or self._auto("C"), farads=farads, start_volts=start_volts), a, b)
 
+    def ds18b20(self, vdd, dq, gnd, celsius=22.0, module=False, name=None):
+        """A DS18B20 temperature sensor (``T1``, ...). Many can share one DQ wire; it needs a 4.7 kilohm pull-up from DQ
+        to VDD (``module=True``: on a breakout board that has one). Read it with ``board.ds18b20_request(pin)`` and
+        ``board.ds18b20_read(pin, which)``."""
+        return self.add(P.TemperatureProbe(name or self._auto("T"), celsius=celsius, module=module), vdd, dq, gnd)
+
     def records(self, board=False):
         """Every part's record (``Part.record``); the board's own parts too with ``board=True``."""
         return [p.record() for p in self.parts if board or not getattr(p, "board_part", False)]
@@ -534,6 +540,13 @@ class Result:
         elif isinstance(p, P.Potentiometer):
             text = ("%s is turned %d%% of the way; its wiper sits at %s." % (name, round(100 * p.turn),
                                                                             _si(r["wiper_volts"], "V")))
+        elif isinstance(p, P.TemperatureProbe):
+            text = ("%s, a DS18B20 (address %s) with DQ on %s, feels %g °C; at %d bits a conversion would give %g °C "
+                    "(steps of %g °C), and it last converted %g °C. It is powered with %s and draws %s%s."
+                    % (name, p.address_text, p.nodes[1], p.celsius, p.bits, p.measure(), p.step, p.converted,
+                       _si(r["volts"], "V"), _si(r["amps"], "A"), ", its pull-up included" if p.module else ""))
+            if r["volts"] < p.min_volts:
+                text += " That is too little to work: it needs %g V." % p.min_volts
         elif isinstance(p, P.Switch):
             text = "%s is %s: %s flows through it." % (name, "closed" if p.closed else "open", _si(r["amps"], "A"))
         else:

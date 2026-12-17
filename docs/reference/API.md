@@ -26,6 +26,7 @@ before the values are the nets its ends join, in order.
 | `c.potentiometer(a, wiper, b, ohms=10000, turn=0.5, name=None)` | end a, wiper, end b | `turn`: 0 puts the wiper at b, 1 at a |
 | `c.light_sensor(a, b, lux=300.0, name=None)` | a, b | `lux`: the light on it |
 | `c.capacitor(a, b, farads, start_volts=0.0, name=None)` | a, b | `farads`; `start_volts` its charge at the start |
+| `c.ds18b20(vdd, dq, gnd, celsius=22.0, module=False, name=None)` | VDD, DQ, GND | a DS18B20 temperature sensor (`T1`...). Many can share one DQ, with one 4.7 kΩ pull-up to VDD (`module=True`: a breakout board that has one) |
 | `c.add(part, *nets)` *(developer)* | | any `Part` object |
 
 ```python
@@ -106,6 +107,10 @@ with `onboard_led`, the L light on D13.
 | `nano.analog_read(pin)` | 0 to 1023 from the pin's voltage (10 bits, 5 V reference) |
 | `nano.volts(net)` | the voltage at any net now |
 | `nano.advance(seconds)` | move the circuit's time on (capacitors charge) |
+| `nano.onewire_search(pin)` | the addresses of the DS18B20s that answer on a pin, in the 1-Wire search's order (`"28 A0 80 ..."`) |
+| `nano.ds18b20_request(pin, wait=True)` | every DS18B20 on the pin measures, as `sensors.requestTemperatures()`; with `wait` the time moves on until they are done (up to 750 ms). Returns the seconds a conversion takes |
+| `nano.ds18b20_read(pin, which=0)` | one sensor's last conversion in °C (`which`: its place in the search, or its address), 85 °C before the first; 12 ms of circuit time. `-127.0` (`parts.DEVICE_DISCONNECTED_C`) if it does not answer, with the reason in `nano.onewire_problem` |
+| `nano.ds18b20_resolution(pin, bits, which=None)` | 9 to 12 bits, for one sensor or all |
 | `nano.now()` | solve for this moment without moving time; returns the Result (also `nano.result`) |
 | `nano.result` | the last `Result` |
 | `nano.pin(pin)` *(developer)* | the `Pin` part for a pin |

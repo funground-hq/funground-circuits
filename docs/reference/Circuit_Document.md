@@ -55,6 +55,7 @@ A knob on A0 of a Nano, as saved:
 | `switch` | `a`, `b` | `closed` (bool), `momentary` (bool) |
 | `potentiometer` | `a`, `wiper`, `b` | `ohms`, `turn` (0 to 1; 0 is at `b`) |
 | `light_sensor` | `a`, `b` | `lux`, `ohms_at_10_lux`, `gamma`, `dark_ohms` |
+| `ds18b20` | `vdd`, `dq`, `gnd` | `celsius`, `bits` (9 to 12), `converted` (the last temperature it worked out), `module` (bool), `serial` (its address's 48 bits; left out: made from its name) |
 | `battery` | `plus`, `minus` | `volts`, `ohms` (internal) |
 | `diode` | `anode`, `cathode` | `saturation` (A), `emission` |
 | `led` | `anode`, `cathode` | `color`, `forward_volts` (at 10 mA) |

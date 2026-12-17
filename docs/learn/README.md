@@ -55,6 +55,7 @@ Short of time, or want a goal? [The learner ladder](ladder/README.md) takes one 
 | 11 | [Measuring](11_measuring.md) | Current arrows, a voltmeter, the scope's cursor; measuring τ | 20 |
 | 12 | [Nano or Uno](12_nano_or_uno.md) | The same chip on a bigger board: what changes, and a wiring picture | 10 |
 | 13 | [Is my program right?](13_is_my_program_right.md) | Checks the simulator runs: which failed, and when | 15 |
+| 34 | [Temperatures on one wire](34_temperatures_on_one_wire.md) | Two DS18B20s on one wire: the pull-up, addresses, and fine or fast readings | 20 |
 
 ## Words you will meet
 

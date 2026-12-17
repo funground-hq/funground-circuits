@@ -89,3 +89,12 @@ def test_pwm_through_an_rc_filter_agrees_with_ngspice():
         c.run(when - c.time)
         k = min(range(len(times)), key=lambda i: abs(times[i] - when))
         assert c["C1"].volts == pytest.approx(spice["f"][k], abs=0.01 * 5 * 64 / 255)
+
+
+def test_ds18b20s_and_a_module_s_pull_up_agree_with_ngspice():
+    c = circuits.Circuit()
+    c.battery("p", "GND", 5)
+    c.ds18b20("p", "q", "GND")
+    c.ds18b20("p", "q", "GND", module=True)
+    c.resistor("q", "GND", 1e6)                         # a pin's input
+    agree(c, 0.001)

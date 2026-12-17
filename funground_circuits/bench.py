@@ -180,7 +180,7 @@ class Bench:
                         p.closed = pressed
                     elif clicked:
                         p.closed = not p.closed
-                elif isinstance(p, (P.Potentiometer, P.LightSensor)) and clicked and slider:
+                elif isinstance(p, (P.Potentiometer, P.LightSensor, P.LineSensor)) and clicked and slider:
                     self._dragging = (p, x, w)
         self._scope_mouse(mx, my, clicked)
         for p in self.cards():                          # a button let go of outside its card opens again
@@ -194,6 +194,8 @@ class Bench:
                 t = min(1.0, max(0.0, (mx - x - 10) / (w - 20)))
                 if isinstance(p, P.Potentiometer):
                     p.turn = round(t, 3)
+                elif isinstance(p, P.LineSensor):
+                    p.reflectance = round(t, 2)               # black tape at the left, white paper at the right
                 else:
                     p.lux = round(10 ** (t * 4), 1)          # 1 to 10,000 lux, on a log scale
 
@@ -273,6 +275,8 @@ class Bench:
             self._slider(x, y, w, h, p.turn, "turn %d%%" % round(100 * p.turn))
         elif isinstance(p, P.LightSensor):
             self._slider(x, y, w, h, math.log10(max(p.lux, 1)) / 4, "%g lux" % p.lux)
+        elif isinstance(p, P.LineSensor):
+            self._slider(x, y, w, h, p.reflectance, "%d%% reflected" % round(100 * p.reflectance))
         elif isinstance(p, P.Switch):
             f.fill(*FAINT)
             f.text_size(10)
@@ -291,6 +295,8 @@ class Bench:
             else:
                 lines[0] = "%s · %s" % (p.mode.replace("_", " "), ("HIGH" if p.level else "LOW") if p.mode ==
                                         "output" else "reads %d" % self.nano._last_read.get(p.nodes[0], 0))
+        elif isinstance(p, P.LineSensor):
+            lines.append("DO %s" % ("LOW" if p.sees_white else "HIGH"))
         else:
             lines.append("P  " + _si(r["watts"], "W"))
         if hasattr(self.result.solution, "pieces"):   # a pin is doing PWM: every meter shows the average, as a real one
@@ -379,6 +385,16 @@ class Bench:
             f.line(cx + 12, cy - 10, cx + 20, cy - 18)
         elif isinstance(p, P.Diode):
             _diode(cx, cy)
+        elif isinstance(p, P.LineSensor):                # the floor under it, as grey as it is, and its two eyes
+            shade = int(30 + 210 * min(1.0, max(0.0, p.reflectance)))
+            f.fill(shade)
+            f.rect(cx - 26, cy + 8, 52, 10)
+            f.fill(*((235, 50, 40) if p.sees_white else (215, 210, 200)))
+            f.circle(cx - 8, cy - 6, 9)                  # its indicator: lit while DO is LOW
+            f.no_fill()
+            f.circle(cx + 8, cy - 6, 9)
+            f.stroke(*INK)
+            f.no_fill()
         elif isinstance(p, P.LightSensor):
             f.rect(cx - 16, cy - 7, 32, 14)
             f.line(cx - 22, cy - 24, cx - 10, cy - 12)
@@ -562,7 +578,7 @@ def _kind_label(p, board="Nano"):
         return "on the board"
     if isinstance(p, P.Switch) and p.momentary:
         return "push button"
-    return {"led": "LED", "light_sensor": "light sensor (LDR)"}.get(p.kind, p.kind.replace("_", " "))
+    return {"led": "LED", "light_sensor": "light sensor (LDR)", "line_sensor": "line sensor"}.get(p.kind, p.kind.replace("_", " "))
 
 
 def _value_label(p):
@@ -578,4 +594,6 @@ def _value_label(p):
         return _si(p.volts, "V")
     if isinstance(p, P.Switch):
         return "closed" if p.closed else "open"
+    if isinstance(p, P.LineSensor):
+        return "sees %s" % p.over
     return ""

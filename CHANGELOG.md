@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **A line sensor** (FC-S-051): `c.line_sensor(vcc, gnd, do, ao, over, trip)`, a TCRT5000 module with AO low
+  over white and high over black, and DO decided by its knob. A part's `outputs_may_be_unused` terminals are not
+  called open, so a module with AO left unwired is no problem. The bench card has a reflectance slider and draws
+  the floor's shade. Example 33 and lesson 30 calibrate the knob and steer a robot along tape with two sensors.
 - **An Uno** (FC-S-021, CIR-22): `circuits.Uno(circuit)`, the same chip as the Nano on the bigger board. A0 to A5
   only, the same PWM pins, 5 V and 3.3 V, and the L light driven through a buffer that follows pin 13, as on the R3.
   Its headers are listed in order as printed on the board, and `uno_picture.wiring_svg` draws them with a lead from

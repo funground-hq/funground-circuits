@@ -79,6 +79,14 @@ class Circuit:
     def light_sensor(self, a, b, lux=300.0, name=None):
         return self.add(P.LightSensor(name or self._auto("LDR"), lux=lux), a, b)
 
+    def line_sensor(self, vcc, gnd, do, ao=None, over="white", trip=0.5, name=None):
+        """A line sensor module (``U1``, ...) looking down at the floor: ``over`` is "white" or "black" (or set its
+        ``reflectance``, 0 to 1). DO is LOW over white and HIGH over a black line; AO is low over white, high over
+        black. ``trip`` is its knob. Leave ``ao`` out if nothing uses it."""
+        p = P.LineSensor(name or self._auto("U"), trip=trip)
+        p.over = over
+        return self.add(p, vcc, gnd, do, ao or p.name + " AO")
+
     def potentiometer(self, a, wiper, b, ohms=10000, turn=0.5, name=None):
         return self.add(P.Potentiometer(name or self._auto("POT"), ohms=ohms, turn=turn), a, wiper, b)
 
@@ -477,7 +485,8 @@ class Result:
             for t, n in zip(p.terminals, p.nodes):
                 ends.setdefault(n, []).append((p, t))
         for n, touching in ends.items():
-            if len(touching) == 1 and n not in GROUND_NAMES and not getattr(touching[0][0], "board_part", False):
+            if (len(touching) == 1 and n not in GROUND_NAMES and not getattr(touching[0][0], "board_part", False)
+                    and touching[0][1] not in getattr(touching[0][0], "outputs_may_be_unused", ())):
                 p, t = touching[0]
                 found.append(Problem("open", p.name, "The %s end of %s (net %s) is not joined to anything, so no "
                                      "current can flow through %s (an open circuit)." % (t, p.name, n, p.name)))
@@ -528,6 +537,13 @@ class Result:
                 name, _si(r["volts"], "V"), _si(r["amps"], "A"), round(100 * p.brightness(self.solution))))
         elif isinstance(p, P.VoltageSource):
             text = "%s gives %s into the circuit at %s." % (name, _si(r["amps"], "A"), _si(r["volts"], "V"))
+        elif isinstance(p, P.LineSensor):
+            text = ("%s, a line sensor, gets %d%% of its light back from the floor, so AO is %d%% of VCC: %s its "
+                    "knob's %d%%, so it sees %s and DO is %s."
+                    % (name, round(100 * p.reflectance), round(100 * p.share), "under" if p.sees_white else "over",
+                       round(100 * p.trip), p.over, "LOW" if p.sees_white else "HIGH"))
+            if r["volts"] < p.min_volts:
+                text += " It has %s on VCC, too little to work: it needs %g V." % (_si(r["volts"], "V"), p.min_volts)
         elif isinstance(p, P.LightSensor):
             text = ("%s sees %g lux, so its resistance is %s; %s flows through it with %s across it."
                     % (name, p.lux, _si(p.ohms, "Ω"), _si(r["amps"], "A"), _si(r["volts"], "V")))

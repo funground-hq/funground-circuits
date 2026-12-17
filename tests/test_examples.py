@@ -36,3 +36,12 @@ def test_bench_examples_draw(path):
     bench = namespace["bench"]
     assert bench.result is not None and bench.result.ok
     sys.modules.pop("serial", None)
+
+
+def test_line_follower_stays_on_the_line_only_when_it_steers(capsys):
+    """FC-S-051: two line sensors either side of the tape; steering keeps the line between them."""
+    runpy.run_path(str(EXAMPLES / "33_line_follower.py"))
+    out = capsys.readouterr().out
+    assert "white paper reflects  80%: A0 reads 113" in out and "black tape  reflects   5%: A0 reads 682" in out
+    assert "  looks with the line lost: 0\n" in out and "  looks with the line lost: 52\n" in out
+    assert "so it sees white and DO is LOW" in out

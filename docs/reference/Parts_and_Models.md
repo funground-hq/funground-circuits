@@ -59,6 +59,22 @@ R = 10 kΩ × (lux / 10)^−0.7, kept between 100 Ω and 1 MΩ: a GL5528-like ce
 
 It answers light at once; a real one takes tens of milliseconds to follow a change.
 
+## Line sensor (TCRT5000 module) · `simplified`
+
+An infrared light and a light sensor looking down at the floor, and an LM393 comparator. The sensor is a
+resistance of 1 kΩ ÷ `reflectance` (at most 1 MΩ) under a 10 kΩ pull-up, so AO is a share of VCC. DO is pulled
+LOW through 60 Ω while that share is under `trip` (the knob), and is HIGH through its own 10 kΩ pull-up
+otherwise. It decides from the share alone, so whatever else is wired to AO does not move it. It draws 250 Ω from
+VCC, about 20 mA at 5 V. Below 3 V it does not work, and the explanation says so.
+
+| Floor | reflectance | AO share of VCC | `analog_read` at 5 V | DO (knob in the middle) |
+|---|---|---|---|---|
+| white paper | 0.8 | 11% | 113 | LOW |
+| light wood | 0.3 | 25% | 255 | LOW |
+| black tape | 0.05 | 67% | 682 | HIGH |
+
+Height above the floor, shine, room light, and a comparator flickering at the tape's edge are not modelled.
+
 ## Diode · `simplified`
 
 Shockley's law, I = Is (e^(V / n·Vt) − 1), with Is = 2.52 nA and n = 1.752 (1N4148-like), Vt = kT/q at 27 °C =

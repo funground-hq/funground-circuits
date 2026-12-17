@@ -24,6 +24,7 @@ def everything():
     c.led("a", "GND", color="green")
     c.capacitor("a", "GND", 1e-6)
     c.light_sensor("V+", "b")
+    c.line_sensor("V+", "GND", "b")
     c.potentiometer("V+", "w", "GND")
     c.switch("b", "GND")
     c.diode("w", "GND")

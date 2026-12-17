@@ -278,7 +278,7 @@ def make_solids(p):
 
 # --- whole boards on standoffs (CIR-27) -----------------------------------------------------------------------------
 #
-# The same two helpers as funground-solid's board_tray example (funground #58), with today's names: a standoff is a
+# The same two helpers as funground-solid's board_tray example (funground #58), with D-222's names: a standoff is a
 # post with a pilot hole smaller than its screw, and clashes() lists every pair of parts that overlap. A screw must
 # bite into its own standoff; any other overlap is a mistake to fix before printing.
 
@@ -291,31 +291,31 @@ def board_parts(name):
     """A board from :data:`bodies.BOARDS` as solids, in the board's own frame (its corner at the origin, its underside
     at z = 0): ``{"<name> board": the board with its holes, "<name> <block>": each tall part, ...}``.
 
-    Move them together to place the board: ``{k: s.move(x, y, z) for k, s in board_parts("uno").items()}``."""
+    Move them together to place the board: ``{k: s.translate(x, y, z) for k, s in board_parts("uno").items()}``."""
     solid = _solid()
     b = bodies.board(name)
     pcb = solid.box(b.length_mm, b.width_mm, b.thick_mm)
     for x, y in b.holes:
-        pcb = pcb - solid.cylinder(b.thick_mm + 2, b.hole_mm / 2).move(x, y, -1)
+        pcb = pcb - solid.cylinder(b.thick_mm + 2, b.hole_mm).translate(x, y, -1)
     parts = {f"{name} board": pcb}
     for k in b.blocks:
-        parts[f"{name} {k.name}"] = solid.box(k.length_mm, k.width_mm, k.tall_mm).move(k.x_mm, k.y_mm, k.z_mm)
+        parts[f"{name} {k.name}"] = solid.box(k.length_mm, k.width_mm, k.tall_mm).translate(k.x_mm, k.y_mm, k.z_mm)
     return parts
 
 
 def standoff(x, y, tall=5.0, across=6.0, pilot=2.5, floor=FLOOR_MM):
     """A post standing on the floor at (x, y), with a pilot hole down its middle that stops at the floor."""
     solid = _solid()
-    post = solid.cylinder(tall, across / 2).move(x, y, floor)
-    hole = solid.cylinder(tall + 1, pilot / 2).move(x, y, floor)
+    post = solid.cylinder(tall, across).translate(x, y, floor)
+    hole = solid.cylinder(tall + 1, pilot).translate(x, y, floor)
     return post - hole
 
 
 def screw(x, y, head, across=3.0, long=SCREW_LONG_MM, up=False):
     """A screw's thread as a plain rod, its head (not drawn) resting at height ``head``. It reaches ``long`` below the
     head, or above it with ``up=True``: a screw put in from underneath, as the LCD's are into the lid's posts."""
-    rod = _solid().cylinder(long, across / 2)
-    return rod.move(x, y, head) if up else rod.move(x, y, head - long)
+    rod = _solid().cylinder(long, across)
+    return rod.translate(x, y, head) if up else rod.translate(x, y, head - long)
 
 
 def clashes(parts):
@@ -380,7 +380,7 @@ def on_standoffs(name, tall=5.0, floor=FLOOR_MM):
         parts[f"standoff {n}"] = standoff(m + x, m + y, tall, across, b.pilot_mm, floor)
     up = floor + tall
     for k, s in board_parts(name).items():
-        parts[k] = s.move(m, m, up)
+        parts[k] = s.translate(m, m, up)
     for n, (x, y) in enumerate(b.holes, 1):
         parts[f"screw {n}"] = screw(m + x, m + y, up + b.thick_mm, b.screw_mm)
     return parts
@@ -588,33 +588,33 @@ def make_board_case(p):
     w, c = p.wall_mm, p.clearance_mm
     oL, oW, H = p.outside
 
-    base = solid.box(oL, oW, H) - solid.box(oL - 2 * w, oW - 2 * w, H).move(w, w, w)
+    base = solid.box(oL, oW, H) - solid.box(oL - 2 * w, oW - 2 * w, H).translate(w, w, w)
     for o in p.openings:
-        base = base - solid.box(w + 2, o.width_mm, o.height_mm).move(-1, o.low, o.bottom)
+        base = base - solid.box(w + 2, o.width_mm, o.height_mm).translate(-1, o.low, o.bottom)
 
     ux, uy, uz = p.uno_at
     parts = {"base": base}
     for n, (x, y) in enumerate(uno.holes, 1):
         parts[f"uno standoff {n}"] = standoff(ux + x, uy + y, uz - w, standoff_across("uno"), uno.pilot_mm, w)
     for k, s in board_parts("uno").items():
-        parts[k] = s.move(ux, uy, uz)
+        parts[k] = s.translate(ux, uy, uz)
     for n, (x, y) in enumerate(uno.holes, 1):
         parts[f"uno screw {n}"] = screw(ux + x, uy + y, uz + uno.thick_mm, uno.screw_mm)
 
     # the lid, in place: a plate on the rim, a lip inside the walls with a clearance, and the window
     L, W = oL - 2 * w, oW - 2 * w
-    lid = (solid.box(oL, oW, w).move(0, 0, H)
+    lid = (solid.box(oL, oW, w).translate(0, 0, H)
            + (solid.box(L - 2 * c, W - 2 * c, p.lip_mm) - solid.box(L - 2 * c - 2 * w, W - 2 * c - 2 * w, p.lip_mm + 2)
-              .move(w, w, -1)).move(w + c, w + c, H - p.lip_mm))
+              .translate(w, w, -1)).translate(w + c, w + c, H - p.lip_mm))
     wx, wy, wl, ww = p.window
-    lid = lid - solid.box(wl, ww, w + 2).move(wx, wy, H - 1)
+    lid = lid - solid.box(wl, ww, w + 2).translate(wx, wy, H - 1)
     parts["lid"] = lid
     lx, ly, lz = p.lcd_at
     for n, (x, y) in enumerate(lcd.holes, 1):
         parts[f"lcd1602 post {n}"] = standoff(lx + x, ly + y, p.post_mm, standoff_across("lcd1602"), lcd.pilot_mm,
                                               H - p.post_mm)
     for k, s in board_parts("lcd1602").items():
-        parts[k] = s.move(lx, ly, lz)
+        parts[k] = s.translate(lx, ly, lz)
     for n, (x, y) in enumerate(lcd.holes, 1):
         parts[f"lcd1602 screw {n}"] = screw(lx + x, ly + y, lz, lcd.screw_mm, up=True)
 
@@ -625,5 +625,5 @@ def make_board_case(p):
     for n in range(1, len(lcd.holes) + 1):
         printed_lid = printed_lid + parts[f"lcd1602 post {n}"]
     # turned over about the x axis and set on the bed (its top at z = 0), beside the base
-    printed_lid = printed_lid.turn(x=180).move(0, 2 * oW + 10, H + w)
+    printed_lid = printed_lid.rotate(x=180).translate(0, 2 * oW + 10, H + w)
     return {"base": printed_base, "lid": printed_lid, "parts": parts}

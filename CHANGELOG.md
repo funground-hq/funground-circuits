@@ -84,6 +84,8 @@
   `shiftOut`. Logic chips act on each solve, all together, so two chained chips shift as one. Each output is a switch
   to VCC or GND; its 70 mA total is checked, so eight bright LEDs are flagged. The bench shows its outputs as dots.
   Lesson 26, "Eight LEDs from three pins"; `examples/29_shift_register.py`.
+  A chip's outputs are part of what starts a new run, so outputs it changes reach a circuit with a capacitor too
+  (found by the integration check, #45).
 - **A 16×2 display on I2C, filled by a compiled sketch** (FC-S-038, CIR-5): `c.i2c_lcd(vcc, gnd, sda, scl,
   address=0x27)`, Repath only, with its backpack's 4.7 kΩ pull-ups and a record carrying each layer's fidelity. The
   provisional `firmware.run(circuit, hex, seconds)` runs a compiled Uno sketch on Repath's chip with the circuit

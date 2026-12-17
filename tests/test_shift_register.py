@@ -153,3 +153,18 @@ def test_an_output_wired_back_to_its_own_enable_never_settles_and_says_so():
     found = [q for q in r.problems if q.kind == "logic_not_settling"]
     assert len(found) == 1 and found[0].part == "U1"
     assert "keep changing" in str(found[0]) and "%d solves" % LOGIC_ROUNDS in str(found[0])
+
+
+def test_outputs_it_changes_reach_a_circuit_with_a_capacitor():
+    """A capacitor keeps the engine's run going between solves; the chip's new outputs must start a new one, or the
+    circuit goes on solving with the outputs from before (found by the integration check, #45)."""
+    c, uno, sr = chip(leds=False)
+    c.resistor("q0", "x", 1000, name="R1")
+    c.capacitor("x", "GND", 1e-6, name="C1")                       # an RC on Q0: 1 ms
+    for value in (1, 0, 1):
+        uno.write(LATCH, 0)
+        uno.shift_out(DATA, CLOCK, value, "MSBFIRST")
+        uno.write(LATCH, 1)                                         # left HIGH, as most sketches end
+        uno.advance(0.02)
+        assert sr.outputs[-1] == str(value)
+        assert abs(uno.volts("x") - 5.0 * value) < 0.05

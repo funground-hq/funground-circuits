@@ -49,6 +49,7 @@ PWM_HERTZ = {3: 16e6 / 64 / 510, 5: 16e6 / 64 / 256, 6: 16e6 / 64 / 256, 9: 16e6
 DIGITAL = ["D%d" % n for n in range(2, 14)]
 ANALOG = ["A%d" % n for n in range(8)]
 UNO_ANALOG = ["A%d" % n for n in range(6)]
+I2C_PINS = ("A4", "A5")      # SDA and SCL on a Nano and an Uno (the Uno's SDA and SCL header pins are the same nets)
 
 
 @dataclass
@@ -184,7 +185,10 @@ class Nano:
         self.circuit = circuit or Circuit(self.TYPE)
         self.step = step
         self._last_read = {}
-        self.dht_problem = ""
+        self._rose, self._pulses = {}, {}              # HIGH pulses written on each net: when it rose, how long it was
+
+        self.i2c_problem = ""                          # why the last I2C transfer got no answer, in words
+        self.dht_problem = ""                          # why the last DHT11 read got no answer, in words
         c = self.circuit
         c.add(Supply("5V supply", volts=5.0, ohms=0.05,
                      rating=P.Rating(max_current=0.5, source="the USB supply's 500 mA fuse")), "5V", "GND")
@@ -260,6 +264,11 @@ class Nano:
     def write(self, name, level):
         """Drive a pin HIGH (1) or LOW (0). The pin becomes an output, and the circuit is solved again."""
         p = self.pin(name)
+        was_high = p.mode == "output" and p.duty is None and p.level
+        if level and not was_high:                     # remember each HIGH pulse, in the circuit's time (pulse_in)
+            self._rose[p.nodes[0]] = self.circuit.time
+        elif not level and was_high and p.nodes[0] in self._rose:
+            self._pulses[p.nodes[0]] = self.circuit.time - self._rose.pop(p.nodes[0])
         p.mode, p.level, p.duty = "output", 1 if level else 0, None    # as on an Arduino, a write stops PWM
         self._solve()
 
@@ -278,6 +287,60 @@ class Nano:
         p = self.pin(net)
         p.mode, p.level, p.duty, p.hertz = "output", 0, value / 255.0, PWM_HERTZ[number]
         self._solve()
+
+    def tone(self, name, hertz):
+        """A square wave of ``hertz`` on a pin, HIGH for half of each period, as Arduino's ``tone``: any digital pin,
+        31 Hz and up. For a piezo buzzer or a small speaker. ``no_tone`` stops it."""
+        if hertz < 31:
+            raise ValueError("tone needs 31 Hz or more (the chip's timer cannot go slower), not %g" % hertz)
+        p = self.pin(name)
+        p.mode, p.level, p.duty, p.hertz = "output", 0, 0.5, float(hertz)
+        self._solve()
+
+    def no_tone(self, name):
+        """Stop a tone: the pin stays an output, LOW, as Arduino's ``noTone`` leaves it."""
+        self.write(name, 0)
+
+    def servo_write(self, name, degrees):
+        """Tell a servo on a pin to turn to ``degrees`` (0 to 180), as Arduino's ``Servo.write``: a pulse every 20 ms
+        (50 Hz), 544 µs long for 0 degrees and 2400 µs for 180."""
+        low, high = P.SERVO_PULSE
+        degrees = min(180.0, max(0.0, float(degrees)))
+        p = self.pin(name)
+        p.mode, p.level, p.duty, p.hertz = "output", 0, (low + (high - low) * degrees / 180.0) * 50.0, 50.0
+        self._solve()
+
+    def pulse_in(self, name, level=1, timeout=1.0):
+        """How long, in microseconds, the pin stays HIGH, as Arduino's ``pulseIn(pin, HIGH)``: for an HC-SR04's echo.
+
+        The sensor whose echo is on this pin answers a trig pulse of 10 µs or more written since the last pulse_in
+        (``write(trig, 1)``, ``advance(10e-6)``, ``write(trig, 0)``), if its supply is 4.5 V or more. Its echo is
+        then solved HIGH, and must read HIGH here. The circuit's time moves on by the echo, or by ``timeout`` when
+        nothing answers, and 0 is returned then, as on an Arduino.
+        """
+        if level != 1:
+            raise ValueError("pulse_in times HIGH pulses here (an HC-SR04's echo): use level=1")
+        net = self.pin(name).nodes[0]
+        for s in (p for p in self.circuit.parts if isinstance(p, P.Ultrasonic) and p.nodes[2] == net):
+            width = self._pulses.pop(s.nodes[1], 0.0)
+            powered = P._voltage(self.result.solution, s.nodes[0], s.nodes[3]) >= P.ULTRASONIC["min_supply"] \
+                if self.result.ok else False
+            if width < P.ULTRASONIC["trigger_seconds"] - 1e-12 or not powered:
+                continue
+            s.echoing = True
+            try:
+                self._solve()
+                high = self.digital_read(net) == 1
+            finally:
+                s.echoing = False
+            seconds = s.echo_seconds()
+            if high and seconds <= timeout:
+                self.advance(seconds)
+                self._solve()
+                return round(seconds * 1e6)
+        self.advance(timeout)
+        self._solve()
+        return 0
 
     def digital_read(self, name):
         """1 or 0 from the pin's voltage, with the chip's thresholds. In between, the last reading stays."""
@@ -299,6 +362,85 @@ class Nano:
         v = self.volts(name)
         top = 2 ** PIN_MODEL["adc_bits"]
         return min(top - 1, max(0, int(v * top / PIN_MODEL["supply_volts"])))
+
+    # --- I2C, register by register (FC-S-043) -----------------------------------------------------------------------
+    def i2c_write(self, address, data=()):
+        """Write ``data`` (bytes, as numbers 0 to 255) to the I2C device at ``address``, as Arduino's ``Wire``
+        ``beginTransmission``, ``write`` and ``endTransmission`` do, and as fg_link's ``I2C W`` does. For a device with
+        registers the first byte is the register to start at. True if a device acknowledged; if not, False, and
+        ``i2c_problem`` says why in words."""
+        devices = self._i2c_devices(address)
+        for device in devices:
+            device.i2c_write([int(b) & 0xFF for b in data], self.circuit.time)
+        return bool(devices)
+
+    def i2c_read(self, address, count, register=None):
+        """Read ``count`` bytes from the I2C device at ``address``, as ``Wire.requestFrom`` does and as fg_link's
+        ``I2C R`` does: from ``register`` if given (written first), else from where the last transfer left off. A list
+        of numbers, or None if nothing answered (``i2c_problem`` says why)."""
+        if register is not None and not self.i2c_write(address, [register]):
+            return None
+        devices = self._i2c_devices(address)
+        if not devices:
+            return None
+        out = [0xFF] * int(count)                      # open drain: where two devices answer, a 0 from either wins
+        for device in devices:
+            out = [a & b for a, b in zip(out, device.i2c_read(int(count), self.circuit.time))]
+        return out
+
+    def _i2c_devices(self, address):
+        """The devices that acknowledge ``address`` now (more than one if two share it), or [] with the reason in
+        ``i2c_problem``. As
+        ``Wire.begin()`` does, SDA (A4) and SCL (A5) become inputs with the chip's own pull-ups."""
+        sda, scl = I2C_PINS
+        for net in I2C_PINS:
+            p = self.pin(net)
+            if p.mode == "input":
+                p.mode = "input_pullup"
+        self._solve()
+        self.i2c_problem = ""
+        if not self.result.ok:
+            self.i2c_problem = "the circuit could not be solved, so the bus could not be used"
+            return []
+        for net, role in ((sda, "SDA"), (scl, "SCL")):
+            v = self.result.v(net)
+            if v < PIN_MODEL["high_above"]:
+                self.i2c_problem = ("%s (%s) sits at %.2f V when the bus is idle: an I2C line must rest HIGH through a "
+                                    "pull-up, and something is holding it down" % (role, net, v))
+                dead = [p for p in self.circuit.parts if hasattr(p, "i2c_read") and net in p.nodes[2:4]
+                        and self.result.v(p.nodes[0]) - self.result.v(p.nodes[1]) < p.min_volts]
+                if dead:
+                    p = dead[0]
+                    self.i2c_problem += (". %s is not powered (%.2f V across its VCC and GND, below the %.1f V it "
+                                         "needs), and its pull-ups, tied to its VCC, drag the line down"
+                                         % (p.name, self.result.v(p.nodes[0]) - self.result.v(p.nodes[1]), p.min_volts))
+                return []
+        found = [p for p in self.circuit.parts if getattr(p, "address", None) == address and hasattr(p, "i2c_read")]
+        on_bus = [p for p in found if tuple(p.nodes[2:4]) == I2C_PINS]
+        if not on_bus:
+            if found:
+                p = found[0]
+                self.i2c_problem = ("%s is at address 0x%02X, but its SDA is on %s and its SCL on %s: they must go to "
+                                    "%s and %s" % (p.name, address, p.nodes[2], p.nodes[3], sda, scl))
+            else:
+                self.i2c_problem = "nothing answers at address 0x%02X (a NACK)" % address
+            return []
+        powered = []
+        for device in on_bus:
+            supply = self.result.v(device.nodes[0]) - self.result.v(device.nodes[1])
+            if supply < device.min_volts:
+                self.i2c_problem = ("%s has %.2f V across its VCC and GND, below the %.1f V it needs, so it cannot "
+                                    "answer" % (device.name, supply, device.min_volts))
+            else:
+                powered.append(device)
+        if len(powered) > 1:
+            names = ", ".join(p.name for p in powered[:-1]) + " and " + powered[-1].name
+            self.i2c_problem = ("%s %s answer at address 0x%02X, so every transfer goes to %s at once and a read is "
+                                "their answers mixed (where one sends a 0, the line reads 0). Give one another address "
+                                "(an MPU-6050's AD0 pin HIGH makes it 0x69)"
+                                % (names, "both" if len(powered) == 2 else "all", address,
+                                   "both" if len(powered) == 2 else "all of them"))
+        return powered
 
     def dht_read(self, name):
         """Read a DHT11 on pin ``name``, as Arduino's DHT libraries do: the pin is pulled LOW for 18 ms to ask, then

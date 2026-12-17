@@ -187,9 +187,12 @@ How the sketch is built, in one picture:
 What the build script does not do that the IDE does: write prototypes for a sketch's functions. Test sketches keep each
 function above its first use.
 
-## Next: split 3, a real Uno on the bench (the maintainer's)
+## Split 3: FC-S-027, agreement with a real Uno (simulator side built; real run pending)
 
-The card asks for agreement "with a real Uno within stated timing". The table above states each timing and its
-source; split 3 runs the same `.hex` on a real board (upload with avrdude, measure pin 13 and pin 9 with a scope or
-logic analyser, read A0 on the same divider) and fills in a "real Uno" column. This needs hardware, so it is the
-maintainer's. After that, a firmware board in `funground_circuits`: `plug_in(uno, firmware=...)`.
+The card asks for agreement "with a real Uno within stated timing". [Real Uno timing](Real_Uno_Timing.md) is the test
+plan: what to measure, how, the tolerance for each quantity and why (an Uno R3's resonator is good to ±0.5 %; PWM duty
+is a ratio, so it is checked far tighter). `tools/arduino/real_uno.py` runs the simulator at the voltages measured on
+the board and prints agrees / DIFFERS / pending for each. The run on a real board needs hardware: it is the
+maintainer's, and pending.
+
+After that, a firmware board in `funground_circuits`: `plug_in(uno, firmware=...)`.

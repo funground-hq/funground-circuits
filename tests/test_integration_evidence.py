@@ -5,7 +5,7 @@
 3. The weather station end to end: a DHT11 (FC-S-046) and a clock (FC-S-043) read, shown on the I2C LCD backpack
    (FC-S-053), on one Uno, by a sketch and by fg_link.
 
-Strict xfails record what the meeting found broken; each names the story it belongs to.
+What the meeting found broken is recorded on the story it belongs to (#38, #22, #39), and merged back in here.
 """
 from __future__ import annotations
 
@@ -170,17 +170,7 @@ def test_l293d_starts_the_motor_in_reverse_from_rest():
     assert r.part("M1")["rpm"] < -8000
 
 
-@repath
-@pytest.mark.xfail(strict=True, reason="FC-S-048 (#39): a capacitor in its output loop cannot start: its let-go "
-                                       "outputs are 1/GMIN resistors, singular for Repath")
-def test_l293d_with_a_capacitor_on_its_outputs_starts():
-    c = fc.Circuit("l293d and rc")
-    uno = fc.Uno(c, onboard_led=False)
-    c.battery("VM", "GND", 9, name="BAT1")
-    c.motor_driver("5V", "VM", "GND", "D9", "D7", "D8", "m1", "m2", name="U1")
-    c.resistor("m1", "x", 20, name="R")
-    c.capacitor("x", "m2", 100e-6, name="C1")
-    assert drive(uno, 1, 1, 0, 0.01).ok
+# A capacitor in the L293D's output loop cannot start yet: #39's known limit, a strict xfail in test_motor_driver.py.
 
 
 # --- 3. the weather station, end to end -----------------------------------------------------------------------------

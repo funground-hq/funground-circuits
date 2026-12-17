@@ -173,6 +173,9 @@ class Buffer(Pin):
         return self.drive_volts, PIN_MODEL["output_ohms"]
 
 
+_TIME_EPS = 1e-9                  # seconds: two moments closer than this are the same moment
+
+
 class Nano:
     """A simulated Arduino Nano wired into ``circuit``. Nets named D2..D13, A0..A7, 5V, 3V3 and GND are its pins."""
 
@@ -184,6 +187,7 @@ class Nano:
         self.circuit = circuit or Circuit(self.TYPE)
         self.step = step
         self._last_read = {}
+        self._encoders = {}                          # CLK's net -> what track_encoder counts
         c = self.circuit
         c.add(Supply("5V supply", volts=5.0, ohms=0.05,
                      rating=P.Rating(max_current=0.5, source="the USB supply's 500 mA fuse")), "5V", "GND")
@@ -305,9 +309,98 @@ class Nano:
         return self.result.v(net) if self.result.ok else 0.0
 
     def advance(self, seconds):
-        """Move the circuit's own time on (capacitors charge); the sketch's frame rate never sets the step."""
-        if seconds > 0:
-            self.result = self.circuit.run(seconds, self.step)
+        """Move the circuit's own time on (capacitors charge, a turning encoder clicks round); the sketch's frame rate
+        never sets the step. A turning encoder's every change is made at its moment, the circuit solved there, and
+        each tracked encoder (``track_encoder``) counts it, as interrupts on its pins would."""
+        if not seconds > 0:
+            return
+        left = seconds
+        while left > _TIME_EPS:
+            moving = [p for p in self.circuit.parts if isinstance(p, P.RotaryEncoder) and p.next_step()]
+            if not moving:
+                self.result = self.circuit.run(left, self.step)
+                return
+            for p in moving:
+                if getattr(p, "_wait", None) is None:
+                    p._wait = p.step_seconds
+            dt = min(p._wait for p in moving)
+            if dt > left + _TIME_EPS:                  # no change before this advance ends
+                self.result = self.circuit.run(left, self.step)
+                for p in moving:
+                    p._wait -= left
+                return
+            dt = min(dt, left)
+            if dt > _TIME_EPS:
+                self.result = self.circuit.run(dt, self.step)
+            for p in moving:
+                p._wait -= dt
+                if p._wait <= _TIME_EPS:               # its change is due now
+                    p.step()
+                    p._wait = p.step_seconds if p.next_step() else None
+            self._solve()
+            self._follow_encoders()
+            left -= dt
+
+    # --- a rotary encoder, as the Encoder library counts it (FC-S-054, QUAD) ---------------------------------------
+    INTERRUPT_PINS = ("D2", "D3")
+    _QUADRATURE = ((1, 1), (0, 1), (0, 0), (1, 0))    # CLK and DT turning clockwise: CLK (A) goes LOW first
+
+    def track_encoder(self, clk, dt):
+        """Count a rotary encoder's every change from now, as the Encoder library does with both its pins on
+        interrupts (``Encoder knob(2, 3)``): +1 a change clockwise, -1 anticlockwise, 4 a click. Only pins 2 and 3 have
+        an interrupt. ``encoder_read(clk)`` reads the count. Swap the pins and it counts the other way."""
+        a, b = self._check(clk), self._check(dt)
+        for net in (a, b):
+            if net not in self.INTERRUPT_PINS:
+                raise ValueError("%s cannot track an encoder: on a%s %s only pins 2 and 3 have an interrupt, and "
+                                 "the encoder needs both" % (net, "n" if self.TITLE[0] in "AEIOU" else "", self.TITLE))
+        if a == b:
+            raise ValueError("CLK and DT must be two different pins, not both %s" % a)
+        self.pin(a), self.pin(b)
+        self._solve()
+        self._encoders[a] = {"dt": b, "count": 0, "missed": 0, "levels": (self._level(a), self._level(b))}
+
+    def encoder_read(self, clk):
+        """How many changes ``track_encoder`` has counted on the encoder whose CLK is on ``clk`` (4 a click)."""
+        return self._tracked(clk)["count"]
+
+    def encoder_write(self, clk, count=0):
+        """Set the count, as ``knob.write(0)`` does."""
+        self._tracked(clk)["count"] = int(count)
+
+    def encoder_missed(self, clk):
+        """Changes that came too fast to tell which way (both pins changed between two looks): 0 when tracked on
+        interrupts, as here; a program that reads the pins itself, too slowly, misses some."""
+        return self._tracked(clk)["missed"]
+
+    def _tracked(self, clk):
+        net = self._check(clk)
+        if net not in self._encoders:
+            raise ValueError("no encoder is tracked on %s: call track_encoder(%r, dt) first" % (net, clk))
+        return self._encoders[net]
+
+    def _level(self, net):
+        v = self.result.v(net) if self.result.ok else 0.0
+        if v >= PIN_MODEL["high_above"]:
+            return 1
+        if v <= PIN_MODEL["low_below"]:
+            return 0
+        return self._last_read.get(net, 0)
+
+    def _follow_encoders(self):
+        for a, e in self._encoders.items():
+            now = (self._level(a), self._level(e["dt"]))
+            if now == e["levels"]:
+                continue
+            was = self._QUADRATURE.index(e["levels"])
+            moved = (self._QUADRATURE.index(now) - was) % 4
+            if moved == 1:
+                e["count"] += 1
+            elif moved == 3:
+                e["count"] -= 1
+            else:
+                e["missed"] += 1
+            e["levels"] = now
 
     def now(self):
         """Solve for this moment, without moving time, and return the Result (also kept as ``nano.result``)."""

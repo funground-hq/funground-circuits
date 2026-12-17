@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **A rotary encoder** (FC-S-054, QUAD): `c.rotary_encoder(vcc, gnd, clk, dt, sw)`, a KY-040-style module whose
+  contacts close to GND in quadrature, four changes a click. `knob.turn(clicks)` turns it in the circuit's own time,
+  and the board makes each change at its moment. `board.track_encoder(2, 3)` counts every change as the Encoder library
+  does on interrupts (`encoder_read`, `encoder_write`, `encoder_missed`). The card on the bench turns it a click at a
+  time and presses it. It has a record with every number traced, agrees with ngspice, and comes with example 36 and
+  lesson 33 (which way it turns, and how polling too slowly counts backwards). Its firmware side is not there yet:
+  fg_link has no command for an encoder (DEV-28).
 - **An Uno** (FC-S-021, CIR-22): `circuits.Uno(circuit)`, the same chip as the Nano on the bigger board. A0 to A5
   only, the same PWM pins, 5 V and 3.3 V, and the L light driven through a buffer that follows pin 13, as on the R3.
   Its headers are listed in order as printed on the board, and `uno_picture.wiring_svg` draws them with a lead from

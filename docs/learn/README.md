@@ -55,6 +55,7 @@ Short of time, or want a goal? [The learner ladder](ladder/README.md) takes one 
 | 11 | [Measuring](11_measuring.md) | Current arrows, a voltmeter, the scope's cursor; measuring τ | 20 |
 | 12 | [Nano or Uno](12_nano_or_uno.md) | The same chip on a bigger board: what changes, and a wiring picture | 10 |
 | 13 | [Is my program right?](13_is_my_program_right.md) | Checks the simulator runs: which failed, and when | 15 |
+| 33 | [A knob that turns forever](33_a_knob_that_turns_forever.md) | A rotary encoder: which way it turns, counting on interrupts, and what polling gets wrong | 20 |
 
 ## Words you will meet
 

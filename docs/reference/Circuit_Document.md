@@ -55,6 +55,7 @@ A knob on A0 of a Nano, as saved:
 | `switch` | `a`, `b` | `closed` (bool), `momentary` (bool) |
 | `potentiometer` | `a`, `wiper`, `b` | `ohms`, `turn` (0 to 1; 0 is at `b`) |
 | `light_sensor` | `a`, `b` | `lux`, `ohms_at_10_lux`, `gamma`, `dark_ohms` |
+| `rotary_encoder` | `vcc`, `gnd`, `clk`, `dt`, `sw` | `steps` (where the knob is, 4 a click), `pressed` (bool), `target` (where a turn in progress is going; left out when still) |
 | `battery` | `plus`, `minus` | `volts`, `ohms` (internal) |
 | `diode` | `anode`, `cathode` | `saturation` (A), `emission` |
 | `led` | `anode`, `cathode` | `color`, `forward_volts` (at 10 mA) |

@@ -180,9 +180,18 @@ class Bench:
                         p.closed = pressed
                     elif clicked:
                         p.closed = not p.closed
+                elif isinstance(p, P.RotaryEncoder):
+                    if clicked and slider:              # the left half turns it back a click, the right half on
+                        p.turn(-1 if mx < x + w / 2 else 1)
+                    elif clicked:
+                        p.pressed = True                # the rest of its card pushes the knob, while held
+                        self._pressing = p
                 elif isinstance(p, (P.Potentiometer, P.LightSensor)) and clicked and slider:
                     self._dragging = (p, x, w)
         self._scope_mouse(mx, my, clicked)
+        knob = getattr(self, "_pressing", None)         # a knob the bench pushed is let go with the mouse
+        if knob is not None and (not pressed or knob is not self.hover):
+            knob.pressed, self._pressing = False, None
         for p in self.cards():                          # a button let go of outside its card opens again
             if isinstance(p, P.Switch) and p.momentary and p is not self.hover:
                 p.closed = False
@@ -277,6 +286,10 @@ class Bench:
             f.fill(*FAINT)
             f.text_size(10)
             f.text("hold to press" if p.momentary else "click to switch", x + 12, y + h - 8)
+        elif isinstance(p, P.RotaryEncoder):
+            f.fill(*FAINT)
+            f.text_size(10)
+            f.text("◀ click a click back · on ▶ · hold above to press", x + 12, y + h - 8)
 
     def _readings(self, p):
         if not self.result or not self.result.ok:
@@ -291,6 +304,9 @@ class Bench:
             else:
                 lines[0] = "%s · %s" % (p.mode.replace("_", " "), ("HIGH" if p.level else "LOW") if p.mode ==
                                         "output" else "reads %d" % self.nano._last_read.get(p.nodes[0], 0))
+        elif isinstance(p, P.RotaryEncoder):
+            a, b_ = p.contacts
+            lines.append("%+d clicks · A %s B %s" % (p.clicks, "on" if a else "off", "on" if b_ else "off"))
         else:
             lines.append("P  " + _si(r["watts"], "W"))
         if hasattr(self.result.solution, "pieces"):   # a pin is doing PWM: every meter shows the average, as a real one
@@ -377,6 +393,12 @@ class Bench:
             _diode(cx, cy)
             f.line(cx + 6, cy - 14, cx + 14, cy - 22)
             f.line(cx + 12, cy - 10, cx + 20, cy - 18)
+        elif isinstance(p, P.RotaryEncoder):             # its knob, its pointer turned as it is: 20 clicks a turn
+            f.circle(cx, cy, 30)
+            turn = 2 * math.pi * p.steps / (P.ENCODER["steps_per_click"] * P.ENCODER["clicks_per_turn"]) - math.pi / 2
+            f.line(cx, cy, cx + 13 * math.cos(turn), cy + 13 * math.sin(turn))
+            if p.pressed:
+                f.circle(cx, cy, 22)
         elif isinstance(p, P.Diode):
             _diode(cx, cy)
         elif isinstance(p, P.LightSensor):

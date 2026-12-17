@@ -26,6 +26,7 @@ before the values are the nets its ends join, in order.
 | `c.potentiometer(a, wiper, b, ohms=10000, turn=0.5, name=None)` | end a, wiper, end b | `turn`: 0 puts the wiper at b, 1 at a |
 | `c.light_sensor(a, b, lux=300.0, name=None)` | a, b | `lux`: the light on it |
 | `c.capacitor(a, b, farads, start_volts=0.0, name=None)` | a, b | `farads`; `start_volts` its charge at the start |
+| `c.rotary_encoder(vcc, gnd, clk, dt, sw, name=None)` | VCC, GND, CLK (A), DT (B), SW (push) | a rotary encoder module (`K1`...): `.turn(clicks, seconds=None)` turns it in the circuit's time, `.pressed` pushes the knob, `.clicks` and `.steps` say where it is |
 | `c.add(part, *nets)` *(developer)* | | any `Part` object |
 
 ```python
@@ -105,7 +106,10 @@ with `onboard_led`, the L light on D13.
 | `nano.digital_read(pin)` | 1 or 0 from the pin's voltage (thresholds 3.0 V and 1.5 V; in between, the last reading) |
 | `nano.analog_read(pin)` | 0 to 1023 from the pin's voltage (10 bits, 5 V reference) |
 | `nano.volts(net)` | the voltage at any net now |
-| `nano.advance(seconds)` | move the circuit's time on (capacitors charge) |
+| `nano.advance(seconds)` | move the circuit's time on (capacitors charge; a turning encoder makes each change at its moment) |
+| `nano.track_encoder(clk, dt)` | count a rotary encoder's every change from now, as the Encoder library does on interrupts: +1 a change clockwise, 4 a click. Only pins 2 and 3 |
+| `nano.encoder_read(clk)` / `nano.encoder_write(clk, count=0)` | the count, as `knob.read()`; set it, as `knob.write(0)` |
+| `nano.encoder_missed(clk)` | changes that came too fast to tell which way (0 on interrupts, as here) |
 | `nano.now()` | solve for this moment without moving time; returns the Result (also `nano.result`) |
 | `nano.result` | the last `Result` |
 | `nano.pin(pin)` *(developer)* | the `Pin` part for a pin |

@@ -85,6 +85,10 @@ class Circuit:
     def capacitor(self, a, b, farads, start_volts=0.0, name=None):
         return self.add(P.Capacitor(name or self._auto("C"), farads=farads, start_volts=start_volts), a, b)
 
+    def rotary_encoder(self, vcc, gnd, clk, dt, sw, name=None):
+        """A rotary encoder module: VCC, GND, and its CLK (A), DT (B) and SW (push) pins. ``.turn(clicks)`` turns it."""
+        return self.add(P.RotaryEncoder(name or self._auto("K")), vcc, gnd, clk, dt, sw)
+
     def records(self, board=False):
         """Every part's record (``Part.record``); the board's own parts too with ``board=True``."""
         return [p.record() for p in self.parts if board or not getattr(p, "board_part", False)]
@@ -534,6 +538,11 @@ class Result:
         elif isinstance(p, P.Potentiometer):
             text = ("%s is turned %d%% of the way; its wiper sits at %s." % (name, round(100 * p.turn),
                                                                             _si(r["wiper_volts"], "V")))
+        elif isinstance(p, P.RotaryEncoder):
+            a, b = p.contacts
+            text = ("%s is %d click%s from where it started (%d changes); A is %s, B is %s, and it is %s."
+                    % (name, p.clicks, "" if abs(p.clicks) == 1 else "s", p.steps, "closed" if a else "open",
+                       "closed" if b else "open", "pressed" if p.pressed else "not pressed"))
         elif isinstance(p, P.Switch):
             text = "%s is %s: %s flows through it." % (name, "closed" if p.closed else "open", _si(r["amps"], "A"))
         else:

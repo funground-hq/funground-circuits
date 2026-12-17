@@ -86,11 +86,31 @@ limited only by the pin's 25 Ω and the resistor. Without the 100 Ω it would be
 maximum, and the solver reports that. Real boards usually survive such short spikes, but a 100 Ω resistor costs
 nothing.
 
+## One more: how far away is it?
+
+An **HC-SR04** measures distance with sound. Send its **trig** pin HIGH for 10 µs, and it sends a burst of sound too
+high to hear; its **echo** pin then stays HIGH until the sound comes back. Sound covers a centimetre there and back in
+58 µs, so `cm = microseconds / 58`.
+
+```
+python examples/20_distance.py
+```
+
+```
+Something 42 cm away: the echo lasts 2449 µs, so the sketch says 42.2 cm.
+Forgot delayMicroseconds(10)? pulse_in gives 0 after waiting a whole second.
+```
+
+`uno.pulse_in(10)` is Arduino's `pulseIn(10, HIGH)`: it waits for the echo and times it. If the trig pulse was too
+short (or never sent), the sensor never answers, and `pulseIn` gives up after a second and returns 0. With nothing in
+range the echo lasts 38 ms: that means "nothing there", not 655 cm.
+
 ## Explain
 
 1. What does A0 read at 0 °C, and why is the sketch's answer half a degree out at 25 °C?
 2. Where does a moving servo's 250 mA come from, and why does a stalled one cause a problem on USB?
 3. Why does a piezo draw current only at the edges of a tone?
+4. Why does an HC-SR04 sketch that leaves out `delayMicroseconds(10)` read 0?
 
 **Done when** you can wire the thermometer on a real Uno from the drawing, and say which part of the board each part
 leans on: A0's converter, the 5V supply, and pin 8's edges.

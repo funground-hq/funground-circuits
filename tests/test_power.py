@@ -6,7 +6,7 @@ import pytest
 
 from funground_circuits import Circuit, Uno, records
 from funground_circuits import parts as P
-from funground_circuits.power import USABLE
+from funground_circuits.power import USABLE, _shown
 
 
 def untraced(life):
@@ -69,13 +69,17 @@ def test_hours_are_capacity_times_the_usable_share_over_the_draw():
     amps = result.amps("B1")
     assert life.hours == pytest.approx(550 * USABLE / (amps * 1000))
     assert life.explanation.kind == "result" and untraced(life) == []
-    assert str(life).startswith("B1 gives 14.8 mA. At that draw, 80 % of its 550 mAh lasts about 29.6 hours.")
+    shown = "%g %s" % _shown(abs(amps), "A")                       # about 14.85 mA: 14.8 or 14.9 by the engine's last digit
+    assert shown in ("14.8 mA", "14.9 mA")
+    assert str(life).startswith("B1 gives %s. At that draw, 80 %% of its 550 mAh lasts about 29.6 hours." % shown)
 
 
 def test_every_assumption_is_said_and_labelled():
-    life = led_on().solve().battery_life()
+    result = led_on().solve()
+    life = result.battery_life()
+    shown = "%g %s" % _shown(abs(result.amps("B1")), "A")         # 14.8 or 14.9 mA: it sits on the rounding edge
     assert [(a.label, a.text) for a in life.assumptions] == [
-        ("simplified", "it gives 14.8 mA all the time"),
+        ("simplified", "it gives %s all the time" % shown),
         ("simplified", "80 % of its capacity is usable before its voltage falls too far"),
         ("simplified", "it loses no charge by itself, sitting unused"),
         ("typical", "its capacity is 550 mAh: a 9 V (PP3) alkaline battery, at a low steady draw")]

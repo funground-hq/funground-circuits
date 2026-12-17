@@ -98,7 +98,7 @@ so on a real board give the servo its own 5 V supply, its GND joined to the Uno'
 ```
 
 Each snap of the ankle draws the servo's stall current, 650 mA, for a few milliseconds: more than USB's 500 mA. On a
-real build this servo needs its own 5 V supply (four AA cells, or a 5 V adapter), with its GND joined to the Uno's.
+real build this servo needs its own 5 V supply (four rechargeable AA cells, 4.8 V, or a 5 V adapter), with its GND joined to the Uno's.
 
 Three things the circuit taught the sketch on the way:
 

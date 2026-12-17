@@ -51,6 +51,20 @@ On the bench it is the last card. Clicking the card's left half moves the + lead
 moves the − lead. The nets are GND first, then every net a card's part touches. Clicking is used instead of a menu
 because the bench has no menus, and five or six nets go round quickly.
 
+### The time base: `Scope(time_base=..., step=...)` (FC-S-028)
+
+A bench oscilloscope is set in time per division, ten divisions across; so is ours. `time_base` sets the window to ten
+of them. Its grid lines (`divisions()`) sit at whole multiples of the time base **in circuit time**, so they scroll
+with the trace rather than staying on the screen. That is how a rolling chart reads, and it means a line always marks
+the same moment of the circuit.
+
+On the shared clock (ADR-P2) the time base is rounded to a whole number of steps `k`, and a line's time is computed
+as `(m × k) × h`, exactly as the clock computes `t = n × h`. So every line falls on a sample, to the bit, and a
+cursor on a line reads a voltage the circuit really had there. Rounding, not refusing, because a learner asks for
+"0.1 s" and gets 6 steps of 1/60 s, which is 0.1 s; one asking for 0.04 s gets 2 steps (33 ms), and the label says
+so: `33.3 ms/div · 2 steps`. The scope also keeps enough samples for a whole screen at one a step: the old 600 cut a
+20-second screen in half.
+
 ### A reading at one moment: `Scope.at(net, t)`, the cursor and the marker
 
 `at` returns the **last sample at or before `t`**, never a blend of two. A blend is a number the solver never

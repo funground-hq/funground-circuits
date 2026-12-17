@@ -60,6 +60,7 @@ before the values are the nets its ends join, in order.
 | `c.touch_plate(plate, gnd="GND", touched=False, name=None)` | plate, GND | a foil touch plate (`F1`...): 10 pF, 110 pF while `.touched`. Join its pin to another through 1 MΩ or more |
 | `c.pixel_ring(vdd, din, gnd="GND", count=16, name=None)` | VDD, DIN, GND | a ring of WS2812B colour pixels (`RING1`...); `.pixels` its latched colours. Drive it with `nano.neopixel(pin, count)` |
 | `c.card_reader(sda, sck, mosi, miso, rst, vcc="3V3", gnd="GND", uids="DEADBEEF", name=None)` | VCC, GND, SDA, SCK, MOSI, MISO, RST | an RC522 module (`RFID1`...); `.hold(card)` puts a card on it (an index, a UID in hex, or None) |
+| `c.ir_receiver(out, vcc="5V", gnd="GND", name=None)` | OUT, GND, VCC | a VS1838B infrared receiver (`IR1`...); `.active` while a burst arrives |
 | `c.add(part, *nets)` *(developer)* | | any `Part` object |
 
 ```python
@@ -168,6 +169,7 @@ with `onboard_led`, the L light on D13.
 | `nano.neopixel(pin, count)` | a strip of WS2812B pixels on `pin`, as `Adafruit_NeoPixel strip(count, pin)`: `set_pixel_color(n, r, g, b)` or `(n, packed)`, `fill(color, first, count)`, `clear()`, `set_brightness(0..255)`, `color(r, g, b)`, `color_hsv(hue)`, `get_pixel_color(n)`, `num_pixels()`. `show()` checks the wiring and voltages, sends the frame (green, red, blue; `strip.frame`), latches it and moves the board's time on by it (`strip.last_show_seconds`); `False` with `strip.problem` if the ring cannot take it. `strip.current()`: the ring's supply current |
 | `nano.spi_transfer(ss, data)` | one SPI exchange with the device whose chip select is on `ss` (SCK D13, MOSI D11, MISO D12): the bytes back. 2 µs a byte of the board's time. All zeros, with the reason in `nano.spi_problem`, if no reader is chosen, it is unpowered or held in reset, or a HIGH does not reach it as HIGH |
 | `nano.servo(pin)` | as `Servo s; s.attach(pin)`: `write(angle)` (544 or more: microseconds), `write_microseconds(us)`, `read()`, `detach()`. A pulse every 20 ms, 1500 µs to start |
+| `nano.ir_receiver(pin)` | as IRremote's `IrReceiver.begin(pin)`: an `infrared.IRIn` with `decode()` (True once a whole code has arrived), `decoded` and `resume()`. Nothing decodes, with the reason in `.problem`, if no receiver's OUT is on the pin (directly or through one resistor), its VCC is under 2.7 V, or its LOW and HIGH don't reach the pin as LOW and HIGH |
 | `nano.now()` | solve for this moment without moving time; returns the Result (also `nano.result`) |
 | `nano.result` | the last `Result` |
 | `nano.pin(pin)` *(developer)* | the `Pin` part for a pin |
@@ -225,6 +227,15 @@ it is one card, drawn as it glows, with its refresh rate under it.
 `picc_is_new_card_present()`, `picc_read_card_serial()` (then `.uid`, `.sak`), `picc_halt_a()`. It polls the chip
 every 0.5 ms of the board's time. `Chip` is the MFRC522's side (registers, FIFO, CRC, timer); `Card` a MIFARE
 Classic's (REQA, WUPA, anticollision, SELECT, HLTA); `crc_a(data)` and `bcc(uid)` as ISO/IEC 14443-3.
+## Infrared (`funground_circuits.infrared`)
+
+`Remote(address=0x00, buttons=KIT_REMOTE)` is a remote that sends NEC codes. `aim(receiver)` points it at a
+`c.ir_receiver(...)`; `press(button, hold=0.0)` sends a button (its name, or a command number) as soon as the remote is
+free, then a repeat code every 108 ms while held; `press_next()` sends the button after the last one; `pressed` lists
+each press and when. The board's time going on (`nano.advance`) plays the bursts. `IRIn.decoded` is a `Decoded`:
+`protocol` (`"NEC"` or `"UNKNOWN"`), `address`, `command`, `repeat`, `raw` (marks and spaces in 50 µs ticks).
+`nec_code(address, command)`, `repeat_code()` and `bursts(code, start)` give the timings; `NEC`, `DECODER` and
+`KIT_REMOTE` hold the numbers.
 
 ## Bench
 

@@ -21,6 +21,7 @@ BENCH += [EXAMPLES / "38_touch_lamp.py"]                        # a foil touch p
 BENCH += [EXAMPLES / "39_four_digit_display.py"]               # a multiplexed display (FC-S-058)
 BENCH += [EXAMPLES / "40_pixel_ring.py"]                        # a WS2812B ring (FC-S-059)
 BENCH += [EXAMPLES / "41_card_lock.py"]                         # an RC522 and a servo (FC-S-060)
+BENCH += [EXAMPLES / "42_ir_lamp.py"]                           # an infrared receiver and remote (FC-S-061)
 
 
 def test_first_circuit_prints_explanations(capsys):

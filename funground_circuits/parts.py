@@ -3480,10 +3480,94 @@ class CardReader(Part):
         return found
 
 
+
+# An infrared receiver (a VS1838B, FC-S-061, IR): it hears 38 kHz bursts of infrared light and pulls its output LOW for
+# each one. The bursts themselves come from a remote (infrared.Remote): the receiver keeps when each one is.
+IR = {
+    "min_volts": 2.7,             # typical: a VS1838B works from 2.7 V to 5.5 V
+    "amps": 0.0015,               # typical: about 1.5 mA from its supply
+    "pullup_ohms": 30000.0,       # assumed: its output's own pull-up, about 30 kilohms (as similar receivers have)
+    "on_ohms": 100.0,             # assumed: its output transistor, pulling LOW, about 100 ohms
+    "carrier_hertz": 38000.0,     # typical: the carrier it is tuned to
+}
+
+
+@dataclass
+class IRReceiver(Part):
+    """An infrared receiver module (a VS1838B): OUT, GND and VCC. It hears the 38 kHz bursts a remote sends and gives
+    its output LOW for each burst, HIGH (its own pull-up) between them: the bursts, inverted, without the carrier.
+
+    A remote aimed at it (``infrared.Remote.aim``) puts its bursts on the receiver's timeline (``bursts``, in the
+    circuit's time); the board's time going on (``board.advance``) plays them, so OUT follows."""
+    kind = "vs1838b"
+    terminals = ("out", "gnd", "vcc")
+    fidelity = "simplified"
+    assumptions = ("Its output is LOW exactly while a burst of 38 kHz light arrives, through about 100 ohms, and "
+                   "HIGH through its own pull-up of about 30 kilohms between bursts: no delay, no stretching of the "
+                   "bursts, no noise. It draws 1.5 mA as a resistor would (less from a lower supply), and hears "
+                   "nothing with VCC under 2.7 V.")
+    units = {}
+    sources = {}
+    model_values = (("carrier_hertz", 38, "kHz", 38000.0), ("on_ohms", 100, "Ω", 100.0),
+                    ("pullup_ohms", 30, "kilohms", 30000.0), ("amps", 1.5, "mA", 0.0015), ("min_volts", 2.7, "V", 2.7))
+    unknowns = ("A real receiver lengthens each burst a little and shortens each gap; how much is not known here.",
+                "How far away and how far off to the side a remote still works is not known: aimed means heard.",
+                "Sunlight, lamps and other remotes that a real receiver also hears are not modelled.")
+
+    def __post_init__(self):
+        self.bursts = []                                  # (start, end) in the circuit's time, oldest first
+        self.active = False                               # a burst is arriving now: OUT is pulled LOW
+        self.remote = None                                # the remote aimed at it, if any
+        self.time = 0.0                                   # how far its timeline has been played
+
+    def resistors(self):
+        out, gnd, vcc = self.nodes
+        found = [("load", vcc, gnd, 5.0 / IR["amps"]), ("pullup", vcc, out, IR["pullup_ohms"])]
+        if self.active:
+            found.append(("pull_down", out, gnd, IR["on_ohms"]))
+        return found
+
+    def stamp(self, s, x, t):
+        for _, a, b, ohms in self.resistors():
+            s.conductance(a, b, 1.0 / ohms)
+
+    def dc_paths(self):
+        return [(a, b) for _, a, b, _ in self.resistors()]
+
+    def report(self, sol):
+        out, gnd, vcc = self.nodes
+        v = _voltage(sol, vcc, gnd)
+        i = sum(_voltage(sol, a, b) / ohms for _, a, b, ohms in self.resistors() if a == vcc)
+        return {"volts": v, "amps": i, "watts": v * i, "out_volts": _voltage(sol, out, gnd)}
+
+    def hearing(self, within=0.05):
+        """True if a burst arrived in the last ``within`` seconds (50 ms: long enough to see)."""
+        return any(start <= self.time and end > self.time - within for start, end in self.bursts)
+
+    def burst_at(self, t):
+        return any(start <= t < end for start, end in self.bursts)
+
+    def edges(self, start, end):
+        """The times in [start, end) at which OUT changes, each with True for a burst starting, False for one ending."""
+        found = []
+        for a, b in self.bursts:
+            if start <= a < end:
+                found.append((a, True))
+            if start <= b < end:
+                found.append((b, False))
+        return sorted(found)
+
+    def watch(self, result, seconds):
+        """The board moves its time on by ``seconds``: play the bursts in that stretch; OUT is as at its end."""
+        start = result.circuit.time
+        self.time = start + seconds
+        self.active = self.burst_at(self.time)
+        self.bursts = [(a, b) for a, b in self.bursts if b > start - 1.0]     # keep the last second
+
 KINDS = {cls.kind: cls for cls in (Resistor, Switch, Potentiometer, LightSensor, VoltageSource, Diode, LED,
                                    Capacitor, NPN, NMOS, Regulator, Piezo, Servo, TMP36, Ultrasonic, SoilProbe,
                                    MotionSensor, SoundSensor, Rectifier, Inductor, Motor, Relay, NPN2N2222,
                                    Darlington, RealTimeClock, MotionSensor6050, OledDisplay, LcdBackpack,
                                    HumiditySensor, SlotSensor, LineSensor, ShiftRegister, MotorDriver,
                                    DarlingtonArray, Stepper, CharacterLcd, I2cLcd, RotaryEncoder, TemperatureProbe,
-                                   TouchPlate, Segment, PixelRing, CardReader)}
+                                   TouchPlate, Segment, PixelRing, CardReader, IRReceiver)}

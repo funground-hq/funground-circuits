@@ -95,6 +95,7 @@ A knob on A0 of a Nano, as saved:
 | `tmp36` | `vs`, `out`, `gnd` | `celsius` |
 | `hcsr04` | `vcc`, `trig`, `echo`, `gnd` | `distance_cm` (null: nothing in range) |
 | `i2c_lcd` | `vcc`, `gnd`, `sda`, `scl` | `address` (8 to 119, usually 39 = 0x27), `pullups` |
+| `vs1838b` | `out`, `gnd`, `vcc` | none (a remote's presses are not saved) |
 
 ## Rules
 

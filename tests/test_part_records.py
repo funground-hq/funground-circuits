@@ -78,6 +78,7 @@ def everything():
     FourDigitDisplay(c)
     c.pixel_ring("V+", "w")
     c.card_reader("s1", "s2", "s3", "s4", "s5", vcc="V+")
+    c.ir_receiver("i1", vcc="V+")
     uno, nano = Uno(), Nano()
     for board in (uno, nano):
         pwm = board.pin("D9")

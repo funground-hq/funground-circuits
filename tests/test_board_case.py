@@ -2,6 +2,8 @@
 case.mistakes: no overlap but the screws' bites, and no plastic thinner than 1.6 mm."""
 from __future__ import annotations
 
+import math
+
 import pytest
 
 from funground_circuits import bodies, case
@@ -106,11 +108,34 @@ def test_closed_the_only_overlaps_are_the_screws_biting_their_own_posts(plan, ma
     assert len(found) == len(plan.bites()) == 8
 
 
+def test_every_post_pilot_board_hole_and_screw_in_the_closed_case_measures_its_diameter(plan, made):
+    """Each round thing in the case as it closes, measured from area and volume, never with ``cylinder`` (D-222: a
+    radius passed as a diameter halves every hole without an error)."""
+    solid = case._solid()
+    parts = made["parts"]
+    for name, post, at, tall in (("uno", "standoff", plan.uno_at, plan.uno_at[2] - plan.wall_mm),
+                                 ("lcd1602", "post", plan.lcd_at, plan.post_mm)):
+        b = bodies.board(name)
+        across = case.standoff_across(name)
+        bx, by, bz = at
+        for n, (x, y) in enumerate(b.holes, 1):
+            p = parts[f"{name} {post} {n}"]
+            assert p.size[0] == pytest.approx(across, rel=0.01)
+            pilot = math.sqrt(across ** 2 - 4 * p.volume / (math.pi * tall))
+            assert pilot == pytest.approx(b.pilot_mm, rel=0.02), (name, n)
+            rod = parts[f"{name} screw {n}"]
+            assert math.sqrt(4 * rod.volume / (math.pi * case.SCREW_LONG_MM)) == pytest.approx(b.screw_mm, rel=0.01)
+            size = b.hole_mm + 1.0
+            square = solid.box(size, size, b.thick_mm).translate(bx + x - size / 2, by + y - size / 2, bz)
+            hole = size * size - (parts[f"{name} board"] & square).volume / b.thick_mm
+            assert math.sqrt(4 * hole / math.pi) == pytest.approx(b.hole_mm, rel=0.01), (name, n)
+
+
 @pytest.mark.parametrize("name, post", [("uno", "standoff"), ("lcd1602", "post")])
 def test_a_board_whose_holes_are_one_millimetre_off_its_posts_is_found(plan, made, name, post):
     parts = dict(made["parts"])
     for k in [k for k in parts if k.startswith(f"{name} ") and f" {post} " not in k]:
-        parts[k] = parts[k].move(1.0, 0, 0)            # the board and its screws, not the posts printed in the case
+        parts[k] = parts[k].translate(1.0, 0, 0)        # the board and its screws, not the posts printed in the case
     found = case.mistakes(parts, bites=plan.bites())
     bites = {(f"{name} {post} {n}", f"{name} screw {n}") for n in range(1, 5)}
     also = {("lid", "lcd1602 display")} if name == "lcd1602" else set()     # 1 mm is more than the window's 0.2
@@ -131,11 +156,11 @@ def test_the_walls_floor_and_lid_are_solid_for_one_point_six_millimetres(plan, m
     oL, oW, H = plan.outside
     t = case.MIN_WALL_MM
     base, lid = made["parts"]["base"], made["parts"]["lid"]
-    probes = [(base, solid.box(oL - 2, t, H - 2).move(1, 0, 1)),            # the side walls
-              (base, solid.box(oL - 2, t, H - 2).move(1, oW - t, 1)),
-              (base, solid.box(t, oW - 2, H - 2).move(oL - t, 1, 1)),        # the far end wall
-              (base, solid.box(oL - 2, oW - 2, t).move(1, 1, 0)),            # the floor
-              (lid, solid.box(oL - 2, 6, t).move(1, 1, H + plan.wall_mm - t))]   # the lid, beside the window
+    probes = [(base, solid.box(oL - 2, t, H - 2).translate(1, 0, 1)),            # the side walls
+              (base, solid.box(oL - 2, t, H - 2).translate(1, oW - t, 1)),
+              (base, solid.box(t, oW - 2, H - 2).translate(oL - t, 1, 1)),        # the far end wall
+              (base, solid.box(oL - 2, oW - 2, t).translate(1, 1, 0)),            # the floor
+              (lid, solid.box(oL - 2, 6, t).translate(1, 1, H + plan.wall_mm - t))]   # the lid, beside the window
     for part, probe in probes:
         assert (part & probe).volume == pytest.approx(probe.volume, rel=1e-6)
 
@@ -145,7 +170,7 @@ def test_the_display_stands_in_the_window_and_the_plugs_pass_the_end_wall(plan, 
     parts = made["parts"]
     assert (parts["lid"] & parts["lcd1602 display"]).volume == 0
     for o in plan.openings:
-        plug = solid.box(plan.wall_mm + plan.clearance_mm, o.width_mm - 0.2, o.height_mm - 0.2).move(
+        plug = solid.box(plan.wall_mm + plan.clearance_mm, o.width_mm - 0.2, o.height_mm - 0.2).translate(
             -0.0, o.low + 0.1, o.bottom + 0.1)
         assert (parts["base"] & plug).volume < 0.001, o.name
 

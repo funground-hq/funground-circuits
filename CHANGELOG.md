@@ -100,6 +100,60 @@
 - The Repath binding gains `send_serial` and `mcu_state`, as Repath's WebAssembly build has them: type into a simulated
   ATmega328P's serial port, and read what it printed, its notices and faults (FC-S-025). No `funground_circuits` name
   changes. Design note: `docs/developer/AVR_Device.md`.
+- **The bench draws what the sketch just changed** (FC-S-057): a pin a sketch writes for the first time between
+  `bench.update()` and `bench.draw()` adds a part, and `draw()` failed with "no net 'D13'" because it drew the answer
+  `update()` kept. `draw()` now takes the circuit's answer as it is when it draws; the scope still samples in
+  `update()`. Also fixed: the current arrow on the Uno's L-light buffer (one-ended, like a pin) crashed whenever pin 13
+  was high.
+- **A rotary encoder** (FC-S-054, QUAD): `c.rotary_encoder(vcc, gnd, clk, dt, sw)`, a KY-040-style module whose
+  contacts close to GND in quadrature, four changes a click. `knob.turn(clicks)` turns it in the circuit's own time,
+  and the board makes each change at its moment. `board.track_encoder(2, 3)` counts every change as the Encoder library
+  does on interrupts (`encoder_read`, `encoder_write`, `encoder_missed`). The card on the bench turns it a click at a
+  time and presses it. It has a record with every number traced, agrees with ngspice, and comes with example 36 and
+  lesson 33 (which way it turns, and how polling too slowly counts backwards). Its firmware side is not there yet:
+  fg_link has no command for an encoder (DEV-28).
+- **DS18B20 temperature sensors on a 1-Wire bus** (FC-S-055, ONEW): `c.ds18b20(vdd, dq, gnd)`, many on one wire,
+  each with its own address (family `28`, a CRC-8 that checks). Its datasheet's numbers throughout: 9 to 12 bits, up
+  to 750 ms a conversion, 85 °C at power-up, and the datasheet's temperature bytes and power-up scratchpad, byte for
+  byte. The board reads them as OneWire and DallasTemperature do: `onewire_search`, `ds18b20_request` (waiting or
+  not), `ds18b20_read` (−127 with a reason if a sensor doesn't answer, as with no pull-up) and
+  `ds18b20_resolution`. A bench card with a temperature slider, a traced record, ngspice agreement, example 37 and
+  lesson 34. Its firmware side is not there yet: fg_link has no command for 1-Wire (DEV-28).
+- **A touch plate made of foil** (FC-S-056, CAP): `c.touch_plate(pin)`, a 10 pF capacitor that grows by a body's
+  100 pF while touched (typical numbers, said to be so). `board.capacitive_sense(send, receive, samples)` times it as
+  the CapacitiveSensor library does: each edge is solved through in the circuit's own time, so the readings follow
+  the RC formula (and ngspice), the pin's own input leak included. It gives −2 with a reason when there is no
+  resistor. A bench card you hold to touch, a traced record, example 38 (a touch lamp) and lesson 35. Its firmware
+  side is not there yet: fg_link has no command for touch sensing (DEV-28).
+- **A four-digit seven-segment display, multiplexed** (FC-S-058, MUX): `circuits.FourDigitDisplay(c, pins=...)` adds
+  32 segments (`Segment`, an LED with its own traced record) on twelve nets, common cathode or common anode. It
+  follows the circuit's own time (`nano.advance` tells it how long each state lasted), and reads what the eye sees:
+  `text()`, each segment's `glow`, the `refresh_hertz()` and whether it `flickers()` (under 60 times a second). A
+  segment held backwards is normal here and not warned about; a digit pin sinking a whole digit is, by its own
+  rating. One bench card for the display, example 39 (minutes and seconds) and lesson 36. Its firmware side is not
+  there yet: fg_link has no command for driving a multiplexed display (DEV-28).
+- **A ring of WS2812B colour pixels** (FC-S-059, NEO): `c.pixel_ring(vdd, din)` and `board.neopixel(pin, count)`,
+  the Adafruit_NeoPixel library's calls (`set_pixel_color`, `fill`, `set_brightness` scaling as the library does,
+  `show`). Whole frames: `show()` checks the ring is on the pin, VDD at least 3.5 V and a HIGH at DIN of 0.7 VDD, then
+  sends 24 bits a pixel in green-red-blue order at 1.25 µs a bit and latches after 50 µs LOW, moving the board's time
+  on by it. The ring draws 20 mA a colour at full from its supply, so a full-white ring of sixteen trips the USB
+  supply's 500 mA. A traced record, a bench card drawing the ring's colours, example 40 and lesson 37. Its firmware
+  side is not there yet: fg_link has no command for WS2812B pixels (DEV-28).
+- **A card lock: an RC522 reader over SPI, and a servo** (FC-S-060, SPI): `c.card_reader(...)` is an MFRC522 at
+  register level (registers, FIFO, CRC, timer) with MIFARE Classic cards that answer REQA, anticollision, SELECT and
+  HLTA; `board.spi_transfer(ss, data)` reaches it, and `rfid.MFRC522` ports the Arduino library onto it. SPI checks
+  the wiring, VCC, RST and that a HIGH arrives as HIGH each way; a 5 V HIGH on the 3.3 V chip's inputs is flagged
+  against its VCC + 0.5 V limit. `board.servo(pin)` (the Servo library) drives `c.servo(plus, gnd, signal)`, the servo
+  of FC-S-035, whose arm now turns at its own speed in the circuit's time, drawing more while it turns. Traced records, bench cards (click the reader to hold the
+  next card), example 41 and lesson 38. Its firmware side is not there yet: fg_link has no command for SPI or servos
+  (DEV-28).
+- **An infrared remote: a VS1838B receiver and NEC codes** (FC-S-061, IR): `c.ir_receiver(out)` pulls OUT LOW for
+  each burst from an aimed `infrared.Remote`, which sends NEC codes (leader, address, ~address, command, ~command,
+  stop) and a repeat code every 108 ms while a button is held. `board.ir_receiver(pin)` decodes them as the IRremote
+  library does (50 µs ticks, 25 % tolerance, a code whole after 5 ms of HIGH, `resume()` to listen again), and
+  refuses, with the reason, a receiver that is unpowered or whose LOW or HIGH doesn't reach the pin. Traced record,
+  a bench card (click it to press the remote's next button), example 42 and lesson 39. Its firmware side is not there
+  yet: fg_link has no command for infrared (DEV-28).
 - **An Uno** (FC-S-021, CIR-22): `circuits.Uno(circuit)`, the same chip as the Nano on the bigger board. A0 to A5
   only, the same PWM pins, 5 V and 3.3 V, and the L light driven through a buffer that follows pin 13, as on the R3.
   Its headers are listed in order as printed on the board, and `uno_picture.wiring_svg` draws them with a lead from

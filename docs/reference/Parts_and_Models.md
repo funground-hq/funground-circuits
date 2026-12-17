@@ -40,6 +40,36 @@ I = V / R. Rated 0.25 W (a common through-hole resistor): above that, an `over_r
 Closed: 0.01 Ω. Open: a 1e-12 S leak (1 TΩ). It never bounces (a real one chatters for a few milliseconds; the
 line_link firmware waits 20 ms for that). A button (`momentary=True`) is closed only while held on the bench.
 
+## Rotary encoder · `simplified`
+
+A KY-040-style module with an EC11-type encoder (FC-S-054). Contacts A (CLK) and B (DT) close to GND through 1 Ω in a
+Gray-code cycle: four changes a click, 20 clicks a turn, both open at rest. Clockwise, A closes first. CLK and DT have
+the module's 10 kΩ pull-ups to VCC. SW has none, as on most modules (its place on the board is empty), so give its
+pin `input_pullup`. `knob.turn(clicks, seconds=None)` turns it in the circuit's own time, 50 ms a click unless
+given, and the board makes each change at its moment (`board.advance`). Its contacts never bounce, unlike a real
+encoder's. Every number is typical; the pull-ups and contact resistance are assumed. Checked against ngspice.
+## DS18B20 temperature sensor · `simplified`
+
+A 1-Wire digital thermometer (FC-S-055), simulated at the level of whole commands, not bits. Every number is from
+Maxim's datasheet:
+- Range −55 to 125 °C; steps of 0.0625 °C at 12 bits, up to 0.5 °C at 9.
+- Conversions take the datasheet's longest time: 750 ms at 12 bits, down to 93.75 ms at 9.
+- It reads 85 °C until its first conversion.
+- Its address is family code `28`, 48 bits made from its name (or `serial`), and a CRC-8. Its scratchpad matches the
+  datasheet byte for byte at power-up.
+- On the circuit: its standby draw (1 µA), and with `module=True` a 4.7 kΩ pull-up on DQ.
+- A bus with no pull-up, a sensor with too little on VDD, and parasite power (VDD to GND, not simulated) each give
+  −127 °C and a reason in `board.onewire_problem`.
+- It reads exactly: a real one can be 0.5 °C off, and lags. Checked against ngspice.
+## Touch plate (foil) · `simplified`
+
+A capacitor from its pin to GND (FC-S-056): 10 pF for the foil, its wire and the pin, and 100 pF more while
+`touched`, the human-body model's figure. Both are typical, not measured. A real body's capacitance is to the room and
+the earth, not the board's GND, and only part of it couples through a cover. Real readings jump about with mains hum
+and noise; these don't. `board.capacitive_sense(send, receive, samples=30)` times it as the CapacitiveSensor library
+does, by solving the circuit through each edge. The answer is in microseconds; the library's loop counts differ by a
+factor that depends on the chip. Checked against the RC formula and ngspice.
+
 ## Potentiometer (knob) · `ideal`
 
 Two resistors meeting at the wiper: from end a to the wiper R × (1 − turn), from the wiper to end b R × turn (never
@@ -184,6 +214,42 @@ gives a large, finite current and an `over_rating` problem rather than an overfl
 does the same). (The spike's native solver instead adds a 1e-12 S leak and carries on as a straight line above 1 A.)
 No reverse breakdown, no heating, no capacitance.
 Rated 200 mA, 300 mA absolute maximum.
+
+## Segment (of a four-digit display) · `simplified`
+
+An LED like any other (FC-S-058), fitted to its colour's forward voltage at 10 mA, rated 20 mA held on and likely
+damaged beyond 30 mA (a typical 0.56-inch display; *typical*). `FourDigitDisplay` adds 32 of them. Held backwards, as
+a multiplexed display holds most of its segments most of the time, it is not warned about; the most voltage it takes
+backwards is not known. What the eye sees is the display's own reckoning, not a part's: each segment's current
+averaged over the last 200 ms (*assumed*), lit above 20 µA on average (*assumed*), and a digit lit fewer than 60
+times a second flickers (*typical*: people differ). Writing a pin takes no time here, so the faint ghost a real
+display shows when its segments change before its digits does not appear. Checked against ngspice with one digit
+showing "8." through 470 Ω.
+## Pixel ring (WS2812B) · `simplified`
+
+A ring of colour pixels (FC-S-059), whole frames only. Each pixel takes 24 bits (green, red, blue) at 1.25 µs a bit,
+and a frame latches once DIN has rested LOW for 50 µs (*datasheet*: WS2812B; newer parts need 280 µs). It takes no
+colour unless VDD is at least 3.5 V and a HIGH reaches DIN at 0.7 of VDD (*datasheet*). Each colour of each pixel
+draws its share of 20 mA at full (*typical*: 60 mA a pixel at full white), modelled as a resistance from VDD to GND
+sized for 5 V, so it draws a little less as VDD sags, where real pixels hold their current. DIN is a 100 MΩ input
+(*assumed*). Not known: a dark pixel's own current (here nothing), how bright a colour looks, a ring's own colour
+order. DOUT isn't modelled: one ring to a pin. Checked against ngspice with a lit ring on a supply with 0.5 Ω in it.
+## Card reader (RC522) · `simplified`
+
+An MFRC522 on SPI (FC-S-060), at register level: its registers, FIFO, CRC unit and timer as the datasheet has them,
+and MIFARE Classic cards with 4-byte UIDs that answer REQA, WUPA, anticollision, SELECT and HLTA (ISO/IEC 14443-3).
+No authentication or block reads, one card at a time, no IRQ pin. SPI bytes take 2 µs (a 4 MHz clock); a card's
+answer comes after its bits at 106 kbit/s. Electrically: 26 mA from VCC (*typical*), VCC 2.5 to 3.6 V, an input reads
+HIGH at 0.7 of VCC and takes at most VCC + 0.5 V (*datasheet*), each input 100 MΩ and MISO behind 50 Ω (*assumed*).
+A 5 V HIGH on an input is an `over_rating` problem, whether it is there at rest or only while sending.
+## Infrared receiver (VS1838B) · `simplified`
+
+A 38 kHz infrared receiver module (FC-S-061): OUT is LOW exactly while a burst from an aimed `infrared.Remote`
+arrives, through 100 Ω (*assumed*), and HIGH between bursts through its own 30 kΩ pull-up (*assumed*). It draws
+1.5 mA from VCC (*typical*), modelled as a resistor; VCC 2.7 to 5.5 V (*typical*), and under 2.7 V the board hears
+nothing. The bursts are kept in the circuit's time and played as the board's time moves on, so `nano.advance` in big
+steps loses nothing. Not modelled: the receiver's delay and its stretching of marks, range and angle, sunlight and
+other remotes, carriers other than 38 kHz.
 
 ## LED · `simplified`
 
@@ -375,8 +441,11 @@ pin's edges ([Repath_Engine.md § Limits](../developer/Repath_Engine.md#limits))
 544 µs for 0° and 2400 µs for 180°, as Arduino's `Servo` library sends them. As a load: it draws 10 mA `idle`,
 250 mA `moving` and 650 mA `stalled` from its supply (an SG90 as commonly measured, not a datasheet, so `typical`),
 falling away as the supply falls towards nothing; its signal input is 10 kΩ to gnd (assumed). A stalled servo on the
-board's 5V passes the USB supply's 500 mA and is reported. `explain()` gives the angle its pulses ask for. Not
-modelled: the motor, its speed and torque, and the bursts a moving servo really draws.
+board's 5V passes the USB supply's 500 mA and is reported. `explain()` gives the angle its pulses ask for and where
+its arm is. Its arm (`angle`) turns at 600 °/s (*typical*) towards that angle as the board's time goes on
+(`nano.advance`), and not at all with its supply under 4 V (*assumed*) or without pulses; `load` follows, `moving` while
+it turns and `idle` when it is there (a `stalled` servo stays stalled) (FC-S-060's motion, folded in). Not modelled:
+its torque, the load on its arm, its start-up surge, and the bursts a moving servo really draws.
 
 ## TMP36 temperature sensor · `typical` · Repath only
 

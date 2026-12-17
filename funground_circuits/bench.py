@@ -34,6 +34,7 @@ from . import hd44780
 from . import parts as P
 from .board import Nano, Pin, Supply
 from .circuit import _si
+from .display import DISPLAY, LETTERS, FourDigitDisplay
 from .instruments import BOARD, Voltmeter, flow, ground_first
 from .scope import Scope
 
@@ -76,6 +77,7 @@ class Bench:
         self._was_pressed = False
         self._was_space = False
         self.result = self.nano.result if self.nano else self.circuit.solve()
+        self._revision = self.circuit.revision
         # The shared simulation clock (FC-S-017, ADR-P2), if one is given: it decides how many fixed steps run each
         # frame, and the bench's circuit is one of its domains. Without one, the bench moves on by each frame's time.
         self.clock = clock
@@ -88,11 +90,16 @@ class Bench:
     # --- which parts get a card ----------------------------------------------------------------------------------
     def cards(self):
         """Your parts first, then the pins they use, then the board's own light; the voltmeter, if any, last."""
-        parts = [p for p in self.circuit.parts if not (isinstance(p, Supply) or p.name == "L resistor")]
+        parts = [p for p in self.circuit.parts if not (isinstance(p, (Supply, P.Segment)) or p.name == "L resistor")]
         mine = [p for p in parts if not getattr(p, "board_part", False)]
+        mine += self.displays()                         # a display is one card, not its 32 segments
         pins = sorted((p for p in parts if _is_pin(p)), key=lambda p: (p.nodes[0][0], int(p.nodes[0][1:])))
         board = [p for p in parts if getattr(p, "board_part", False) and not _is_pin(p)]
         return mine + pins + board + ([self.voltmeter] if self.voltmeter else [])
+
+    def displays(self):
+        """The circuit's four-digit displays (``display.FourDigitDisplay``)."""
+        return [w for w in getattr(self.circuit, "watchers", ()) if isinstance(w, FourDigitDisplay)]
 
     def meter_nets(self):
         """The nets a voltmeter lead can move to: ground first, then every net a card's part touches."""
@@ -106,6 +113,17 @@ class Bench:
     def _card_box(self, k):
         col, row = k % self.columns, k // self.columns
         return (self.x + 16 + col * (CARD_W + GAP), self.y + 56 + row * (CARD_H + GAP), CARD_W, CARD_H)
+
+    def _catch_up(self):
+        """Take the answer for the circuit as it is now, if the sketch changed it after ``update()``: a pin written for
+        the first time adds a part, and the answer ``update()`` kept has no net for it (FC-S-057). The board's own
+        answer is fresh (each write solves again); a circuit with no board is solved for now, keeping its charges."""
+        if self.nano is not None:
+            if self.nano.result is not self.result:
+                self.result = self.nano.result
+        elif self.result is not None and self._revision != self.circuit.revision:
+            self.result = self.circuit.now()
+        self._revision = self.circuit.revision
 
     # --- time and the mouse ----------------------------------------------------------------------------------------
     def update(self, seconds=None):
@@ -130,6 +148,7 @@ class Bench:
             self.result = self.nano.result
         else:
             self.result = self.circuit.run(dt) if dt > 0 else self.circuit.solve()
+        self._revision = self.circuit.revision
         if self.scope:
             self.scope.sample(self.result)
         return self.result
@@ -188,16 +207,33 @@ class Bench:
                 elif isinstance(p, (P.MotionSensor, P.SoundSensor)) and pressed:   # held: motion, or a sound
                     setattr(p, "motion" if isinstance(p, P.MotionSensor) else "loud", True)
                     self._holding.add(p.name)
+                elif isinstance(p, P.RotaryEncoder):
+                    if clicked and slider:              # the left half turns it back a click, the right half on
+                        p.turn(-1 if mx < x + w / 2 else 1)
+                    elif clicked:
+                        p.pressed = True                # the rest of its card pushes the knob, while held
+                        self._pressing = p
+                elif isinstance(p, P.TouchPlate):
+                    p.touched = pressed                 # a finger on the foil while the mouse is held on its card
+                elif isinstance(p, P.CardReader) and clicked:   # no card, then each card it knows in turn
+                    p.present = p.present + 1 if p.present + 1 < len(p.cards) else -1
+                elif isinstance(p, P.IRReceiver) and clicked and p.remote is not None:
+                    p.remote.press_next()
                 elif isinstance(p, (P.Potentiometer, P.LightSensor, P.SoilProbe, P.HumiditySensor, P.SlotSensor,
-                                    P.LineSensor)) and clicked and slider:
+                                    P.LineSensor, P.TemperatureProbe)) and clicked and slider:
                     self._dragging = (p, x, w)
         self._scope_mouse(mx, my, clicked)
+        knob = getattr(self, "_pressing", None)         # a knob the bench pushed is let go with the mouse
+        if knob is not None and (not pressed or knob is not self.hover):
+            knob.pressed, self._pressing = False, None
         for p in self.cards():                          # a button let go of outside its card opens again
             if isinstance(p, P.Switch) and p.momentary and p is not self.hover:
                 p.closed = False
             elif getattr(p, "name", None) in self._holding and (not pressed or p is not self.hover):   # let go: only what it set
                 setattr(p, "motion" if isinstance(p, P.MotionSensor) else "loud", False)
                 self._holding.discard(p.name)
+            if isinstance(p, P.TouchPlate) and p is not self.hover:
+                p.touched = False
         if self._dragging:
             if not pressed:
                 self._dragging = None
@@ -214,6 +250,8 @@ class Bench:
                     p.turns_per_second = round(10 * t, 1)     # 0 to 10 turns a second
                 elif isinstance(p, P.LineSensor):
                     p.reflectance = round(t, 2)               # black tape at the left, white paper at the right
+                elif isinstance(p, P.TemperatureProbe):
+                    p.celsius = round(80 * t - 20, 1)          # -20 to 60 °C: a freezer to a hot day in the sun
                 else:
                     p.lux = round(10 ** (t * 4), 1)          # 1 to 10,000 lux, on a log scale
 
@@ -231,6 +269,7 @@ class Bench:
 
     # --- drawing -------------------------------------------------------------------------------------------------
     def draw(self):
+        self._catch_up()
         f.push()
         f.background(*PAPER)
         f.text_style("normal")
@@ -266,6 +305,8 @@ class Bench:
     def _card(self, p, x, y, w, h):
         if isinstance(p, Voltmeter):
             return self._meter_card(p, x, y, w, h)
+        if isinstance(p, FourDigitDisplay):
+            return self._display_card(p, x, y, w, h)
         problems = self._problems_for(p)
         f.stroke_width(2 if problems or p is self.hover else 1)
         if problems:
@@ -313,10 +354,28 @@ class Bench:
             self._slider(x, y, w, h, min(1.0, max(0.0, p.turns_per_second / 10)), "%g turns/s" % p.turns_per_second)
         elif isinstance(p, P.LineSensor):
             self._slider(x, y, w, h, p.reflectance, "%d%% reflected" % round(100 * p.reflectance))
+        elif isinstance(p, P.TemperatureProbe):
+            self._slider(x, y, w, h, min(1.0, max(0.0, (p.celsius + 20) / 80)), "feels %g °C" % p.celsius)
         elif isinstance(p, P.Switch):
             f.fill(*FAINT)
             f.text_size(10)
             f.text("hold to press" if p.momentary else "click to switch", x + 12, y + h - 8)
+        elif isinstance(p, P.RotaryEncoder):
+            f.fill(*FAINT)
+            f.text_size(10)
+            f.text("◀ click a click back · on ▶ · hold above to press", x + 12, y + h - 8)
+        elif isinstance(p, P.TouchPlate):
+            f.fill(*FAINT)
+            f.text_size(10)
+            f.text("hold to touch", x + 12, y + h - 8)
+        elif isinstance(p, P.CardReader):
+            f.fill(*FAINT)
+            f.text_size(10)
+            f.text("click to hold the next card", x + 12, y + h - 8)
+        elif isinstance(p, P.IRReceiver) and p.remote is not None:
+            f.fill(*FAINT)
+            f.text_size(10)
+            f.text("click: the next button", x + 12, y + h - 8)
 
     def _oled(self, p, x, y, w, h):
         """Its screen, a pixel a pixel, black with its lit pixels pale blue; under it, why it is dark if it is."""
@@ -474,6 +533,13 @@ class Bench:
             lines[1:] = ["I  " + _si(r["amps"], "A"), "%d half steps" % p.position, "shaft %.1f°" % p.degrees]
             if p.missed:
                 lines[0] = "missed %d steps" % p.missed
+        elif isinstance(p, P.RotaryEncoder):
+            a, b_ = p.contacts
+            lines.append("%+d clicks · A %s B %s" % (p.clicks, "on" if a else "off", "on" if b_ else "off"))
+        elif isinstance(p, P.TemperatureProbe):
+            lines.append("last %g °C · %d bits" % (p.converted, p.bits))
+        elif isinstance(p, P.TouchPlate):
+            lines.append("%s · %s" % ("touched" if p.touched else "not touched", _si(p.farads, "F")))
         else:
             lines.append("P  " + _si(r["watts"], "W"))
         if hasattr(self.result.solution, "pieces"):   # a pin is doing PWM: every meter shows the average, as a real one
@@ -501,6 +567,62 @@ class Bench:
         f.fill(*FLOW)
         tip = cx + 18 * sign
         f.triangle(tip, cy, tip - 8 * sign, cy - 5, tip - 8 * sign, cy + 5)
+
+    def _display_card(self, d, x, y, w, h):
+        """A four-digit display: each segment drawn as bright as its glow (its average current, the share of time it
+        is lit included), and under it the refresh rate, or that it flickers."""
+        problems = d.problems(self.result)
+        hz = d.refresh_hertz()
+        flickers = hz is not None and hz < DISPLAY["flicker_hertz"]
+        f.stroke_width(2 if problems or flickers or d is self.hover else 1)
+        if problems:
+            f.stroke(*PROBLEM_COLORS.get(problems[0].kind, FAINT))
+        elif flickers:
+            f.stroke(*PROBLEM_COLORS["floating"])
+        else:
+            f.stroke(*((90, 120, 200) if d is self.hover else (205, 200, 190)))
+        f.fill(255, 255, 255)
+        f.rect(x, y, w, h, 10)
+        f.no_stroke()
+        f.fill(*INK)
+        f.text_size(14)
+        f.text(d.name, x + 12, y + 20)
+        f.fill(*FAINT)
+        f.text_size(11)
+        f.text("4 digits · common %s" % d.common, x + 12, y + 35)
+        f.fill(30, 30, 34)
+        f.rect(x + 10, y + 42, w - 20, 58, 4)
+        rgb = LED_COLORS.get(d.color, LED_COLORS["red"])
+        for k in range(4):
+            self._digit(d, k + 1, x + 20 + k * 43, y + 48, rgb)
+        f.text_size(11)
+        if hz is None:
+            line, color = ("held on, not multiplexed" if d.text().strip() else "dark"), FAINT
+        elif flickers:
+            line, color = "flickers: %.0f Hz (under %d)" % (hz, DISPLAY["flicker_hertz"]), PROBLEM_COLORS["floating"]
+        else:
+            line, color = "each digit %.0f times a second" % hz, FAINT
+        f.fill(*color)
+        f.text(line, x + 12, y + h - 8)
+
+    def _digit(self, d, digit, x0, y0, rgb, w=22, h=44, t=4):
+        """One digit's eight segments, a box of w x h from (x0, y0); a lit one in its colour, as bright as it glows."""
+        half = h / 2
+        boxes = {"a": (x0 + t, y0, w - 2 * t, t), "b": (x0 + w - t, y0 + t, t, half - 1.5 * t),
+                 "c": (x0 + w - t, y0 + half + 0.5 * t, t, half - 1.5 * t), "d": (x0 + t, y0 + h - t, w - 2 * t, t),
+                 "e": (x0, y0 + half + 0.5 * t, t, half - 1.5 * t), "f": (x0, y0 + t, t, half - 1.5 * t),
+                 "g": (x0 + t, y0 + half - t / 2, w - 2 * t, t)}
+        lit = d.lit(digit)
+        for s in LETTERS:
+            if s in lit:
+                k = min(1.0, 0.3 + 0.7 * math.sqrt(min(1.0, d.glow(digit, s) / 0.25)))
+                f.fill(*(round(55 + (c - 55) * k) for c in rgb))
+            else:
+                f.fill(55, 52, 52)
+            if s == "dp":
+                f.circle(x0 + w + 5, y0 + h - 2, 5)
+            else:
+                f.rect(*boxes[s])
 
     def _meter_card(self, meter, x, y, w, h):
         hovered = meter is self.hover
@@ -560,6 +682,16 @@ class Bench:
             _diode(cx, cy)
             f.line(cx + 6, cy - 14, cx + 14, cy - 22)
             f.line(cx + 12, cy - 10, cx + 20, cy - 18)
+        elif isinstance(p, P.RotaryEncoder):             # its knob, its pointer turned as it is: 20 clicks a turn
+            f.circle(cx, cy, 30)
+            turn = 2 * math.pi * p.steps / (P.ENCODER["steps_per_click"] * P.ENCODER["clicks_per_turn"]) - math.pi / 2
+            f.line(cx, cy, cx + 13 * math.cos(turn), cy + 13 * math.sin(turn))
+            if p.pressed:
+                f.circle(cx, cy, 22)
+        elif isinstance(p, P.TemperatureProbe):           # its TO-92 body, flat face forward, and three legs
+            f.arc(cx, cy - 4, 26, 26, 180, 360, "chord")
+            for k in (-7, 0, 7):
+                f.line(cx + k, cy - 4, cx + k, cy + 16)
         elif isinstance(p, P.Diode):
             _diode(cx, cy)
         elif isinstance(p, P.HumiditySensor):            # its grille
@@ -616,6 +748,31 @@ class Bench:
             f.circle(cx, cy, 30)
             turn = math.radians(p.position * 360.0 / 64)
             f.line(cx, cy, cx + 13 * math.cos(turn - math.pi / 2), cy + 13 * math.sin(turn - math.pi / 2))
+        elif isinstance(p, P.PixelRing):                # each pixel a dot round a circle, in the colour it latched
+            f.no_stroke()
+            f.fill(30, 30, 34)                          # the ring's dark board, so white pixels show
+            f.circle(cx, cy - 4, 46)
+            n = p.count
+            for k, rgb in enumerate(p.pixels):
+                angle = 2 * math.pi * k / n - math.pi / 2
+                x, y = cx + 17 * math.cos(angle), cy - 4 + 17 * math.sin(angle)
+                lit = any(rgb)
+                # drawn on a rough eye curve (a quarter of full looks about half as bright); only the picture
+                f.fill(*(tuple(round(40 + 215 * (c / 255) ** 0.45) for c in rgb) if lit else (60, 58, 58)))
+                f.circle(x, y, max(3, min(7, 90 / n)))
+        elif isinstance(p, P.CardReader):               # the antenna's coil, and a card on it if one is held
+            f.rect(cx - 18, cy - 14, 36, 28, 3)
+            f.rect(cx - 12, cy - 8, 24, 16, 2)
+            if p.card is not None:
+                f.no_stroke()
+                f.fill(90, 120, 200, 200)
+                f.rect(cx - 8, cy - 20, 30, 20, 3)
+        elif isinstance(p, P.IRReceiver):               # its dome, glowing while a burst arrives
+            f.rect(cx - 14, cy - 6, 28, 18, 2)
+            if p.hearing():
+                f.fill(200, 60, 60)
+            f.circle(cx, cy - 6, 16)
+            f.no_fill()
         elif isinstance(p, P.LightSensor):
             f.rect(cx - 16, cy - 7, 32, 14)
             f.line(cx - 22, cy - 24, cx - 10, cy - 12)
@@ -633,11 +790,10 @@ class Bench:
             f.line(cx + 6, cy, cx + 14, cy)
             for k in (1, 2):
                 f.arc(cx + 10, cy, 10 * k + 6, 10 * k + 6, -40, 40)    # degrees, as funground takes them
-        elif isinstance(p, P.Servo):                   # a box with its arm, turned to the angle it is told
-            angle = P.servo_angle(self._signal_pin(p))
+        elif isinstance(p, P.Servo):                   # a box with its arm, where it has turned to (FC-S-060)
             f.rect(cx - 18, cy - 10, 36, 22, 3)
             f.circle(cx + 6, cy - 2, 8)
-            turn = math.radians(180 - (90 if angle is None else angle))
+            turn = math.radians(180 - p.angle)
             f.line(cx + 6, cy - 2, cx + 6 + 16 * math.cos(turn), cy - 2 - 16 * math.sin(turn))
         elif isinstance(p, P.Ultrasonic):              # its board, with the two round transducers on the front
             f.rect(cx - 24, cy - 12, 48, 24, 3)
@@ -684,6 +840,13 @@ class Bench:
             f.line(cx + 16, cy, cx + 24, cy)
             for k in range(4):
                 f.arc(cx - 12 + 8 * k, cy, 8, 10, 180, 360)
+        elif isinstance(p, P.TouchPlate):                # a square of foil, and a fingertip on it when touched
+            f.rect(cx - 14, cy - 10, 28, 20, 2)
+            f.line(cx, cy + 10, cx, cy + 20)
+            if p.touched:
+                f.fill(230, 190, 160)
+                f.circle(cx + 4, cy - 2, 14)
+                f.no_fill()
         elif isinstance(p, P.Capacitor):
             f.line(cx - 4, cy - 14, cx - 4, cy + 14)
             f.line(cx + 4, cy - 14, cx + 4, cy + 14)
@@ -897,7 +1060,12 @@ def _kind_label(p, board="Nano"):
             "lcd_i2c": "16x2 LCD, I2C backpack", "dht11": "temperature + humidity (DHT11)",
             "slot_sensor": "slotted optical sensor", "line_sensor": "line sensor",
             "74hc595": "shift register (74HC595)", "l293d": "motor driver (L293D)", "uln2003": "driver (ULN2003)",
-            "28byj48": "stepper (28BYJ-48)", "lcd1602": "16x2 LCD", "i2c_lcd": "16x2 display (I2C)"}.get(p.kind, p.kind.replace("_", " "))
+            "28byj48": "stepper (28BYJ-48)", "lcd1602": "16x2 LCD", "i2c_lcd": "16x2 display (I2C)",
+            "ds18b20": "temperature (DS18B20)",
+            "touch_plate": "touch plate (foil)",
+            "pixel_ring": "WS2812B pixel ring",
+            "rc522": "RC522 card reader",
+            "vs1838b": "infrared receiver"}.get(p.kind, p.kind.replace("_", " "))
 
 
 def _value_label(p):
@@ -916,7 +1084,7 @@ def _value_label(p):
     if isinstance(p, P.Piezo):
         return "piezo %s" % _si(p.farads, "F")
     if isinstance(p, P.Servo):
-        return "SG90 · %s" % p.load
+        return "SG90 · %s · arm %.0f°" % (p.load, p.angle)
     if isinstance(p, P.TMP36):
         return "TMP36 · %g °C" % p.celsius
     if isinstance(p, P.Ultrasonic):
@@ -971,4 +1139,12 @@ def _value_label(p):
         return "ULN2003"
     if isinstance(p, P.Stepper):
         return "28BYJ-48"
+    if isinstance(p, P.PixelRing):
+        return "%d pixels" % p.count
+    if isinstance(p, P.CardReader):
+        return ("card %s" % p.card.hex().upper()) if p.card is not None else "no card"
+    if isinstance(p, P.IRReceiver):
+        if p.remote is None or not p.remote.pressed:
+            return "nothing sent yet"
+        return "last sent: %s" % p.remote.pressed[-1][0]
     return ""

@@ -640,6 +640,43 @@ class LED(Diode):
 
 
 @dataclass
+class Segment(LED):
+    """One segment of a seven-segment display: an LED shaped as a bar (or the dot). ``display.FourDigitDisplay`` adds
+    32 of them, one for each of the eight segments (a to g and the dot, dp) of each of four digits. Every segment of a
+    digit shares one end (the digit's common pin); each segment letter is joined across the four digits (its segment
+    pin). So twelve pins reach 32 lights, and only one digit can show its own pattern at a time: multiplexing."""
+    display: str = "display"
+    digit: int = 1
+    segment: str = "a"
+    common: str = "cathode"
+    kind = "segment"
+    assumptions = ("Each segment is an LED like any other: Shockley's law with n = 2, fitted to drop its colour's "
+                   "forward voltage at 10 mA. Held backwards (its digit off, its segment pin on), as a multiplexed "
+                   "display does most of the time, it is not warned about. The display's glow is each segment's current "
+                   "averaged over the last 200 ms, the share of time it is lit included; a digit lit fewer than 60 "
+                   "times a second is said to flicker.")
+    rating: Rating = field(default_factory=lambda: Rating(max_current=0.020, absolute_current=0.030,
+                                                         source="a typical 0.56-inch display's segment, held on"))
+    units = {**LED.units, "display": ("", "the display it is part of"), "digit": ("", "its digit, from the left"),
+             "segment": ("", "its segment: a to g, or dp for the dot"),
+             "common": ("", "which end its digit's segments share: cathode or anode")}
+    sources = {"color": ("typical", "funground's default"),
+               "forward_volts": ("typical", "a typical LED of its colour")}
+    model_values = (("emission", 2, "", 2.0), ("fit_amps", 10, "mA", 0.010), ("glow_seconds", 200, "ms", 0.2),
+                    ("flicker_hertz", 60, "", 60.0))
+    unknowns = ("How much current it takes in short pulses is not known: only its steady rating is checked, though "
+                "multiplexed displays are often driven harder for a short time.",
+                "The most voltage it takes backwards is not known.",
+                "How bright it looks is not known in light units: only its average share of the rated current.",
+                "Writing a pin takes no time here, so the faint ghost of the next digit that a real display shows "
+                "when its segments change before its digits does not appear.")
+
+    def params(self):
+        return {**super().params(), "display": self.display, "digit": self.digit, "segment": self.segment,
+                "common": self.common}
+
+
+@dataclass
 class Capacitor(Part):
     """A capacitor. For a steady state it is an open gap; over time it charges (trapezoidal steps, see Time_Steps.md)."""
     farads: float = 1e-6
@@ -1144,39 +1181,56 @@ class Piezo(Capacitor):
 SERVO_AMPS = {"idle": 0.010, "moving": 0.250, "stalled": 0.650}   # an SG90 micro servo at 5 V, as commonly measured
 SERVO_SIGNAL_OHMS = 10000.0      # ohms: the signal input, from signal to gnd (assumed)
 SERVO_PULSE = (544e-6, 2400e-6)  # seconds: the pulse for 0 and 180 degrees, as Arduino's Servo library sends them
+# How its arm moves (FC-S-060's motion, folded into this servo): it turns towards the angle its pulses ask for.
+SERVO = {
+    "degrees_per_second": 600.0,  # typical: an SG90, 0.1 s for 60 degrees at 4.8 V
+    "min_volts": 4.0,             # assumed: below this an SG90 (rated 4.8 V) does not turn
+}
 
 
 @dataclass
 class Servo(_RepathOnly):
     """A hobby servo (SG90-like) as a load: what it draws from its supply while ``load`` is "idle", "moving" or
-    "stalled", and a signal input. The angle it is told comes from the pulses on its signal (``servo_write``)."""
+    "stalled", and a signal input. The angle it is told comes from the pulses on its signal (``servo_write``).
+
+    Its arm (``angle``) turns towards that angle as the board's time goes on (``watch``, which the board calls), and
+    its load follows: "moving" while it turns, "idle" when it is there. A "stalled" servo stays stalled."""
     load: str = "moving"
+    angle: float = 90.0
     kind = "servo"
     terminals = ("plus", "gnd", "signal")
     fidelity = "typical"
     assumptions = ("Its supply current as one figure for each state, at 5 V: 10 mA idle, 250 mA moving, 650 mA "
                    "stalled (an SG90 as commonly measured, not a datasheet), falling away as its supply falls "
-                   "towards nothing. Its signal input is taken as 10 kilohms to gnd. The motor, its speed and its torque are "
-                   "not modelled.")
+                   "towards nothing. Its signal input is taken as 10 kilohms to gnd. Its arm turns at 600 degrees a "
+                   "second towards the angle its pulses ask for, and not at all with its supply under 4 V or without "
+                   "pulses. Its torque is not modelled.")
     rating: Rating = field(default_factory=Rating)
-    units = {"load": ("", "what it is doing: idle, moving or stalled")}
-    sources = {"load": ("typical", "funground's default: moving")}
+    units = {"load": ("", "what it is doing: idle, moving or stalled"), "angle": ("°", "where its arm is")}
+    sources = {"load": ("typical", "funground's default: moving"),
+               "angle": ("ideal", "funground's default: half way")}
     model_values = (("idle_amps", 10, "mA", SERVO_AMPS["idle"]), ("moving_amps", 250, "mA", SERVO_AMPS["moving"]),
                     ("stalled_amps", 650, "mA", SERVO_AMPS["stalled"]), ("supply_volts", 5, "V", 5.0),
-                    ("signal_ohms", 10, "kΩ", SERVO_SIGNAL_OHMS))
+                    ("signal_ohms", 10, "kΩ", SERVO_SIGNAL_OHMS),
+                    ("degrees_per_second", 600, "", SERVO["degrees_per_second"]),
+                    ("min_volts", 4, "V", SERVO["min_volts"]))
     unknowns = ("This servo's own currents are not known: they differ between makers and with the load on its arm.",
-                "The bursts of current a moving servo really draws are not modelled: only their level.")
+                "The bursts of current a moving servo really draws are not modelled: only their level.",
+                "How much its arm is loaded is not known: a door bolt slows it and makes it draw more.")
 
     def __post_init__(self):
         if self.load not in SERVO_AMPS:
             raise ValueError("a servo's load is idle, moving or stalled, not %r" % (self.load,))
+        self.angle = float(self.angle)
+        self.moving = False
+        self.target = None
 
     @property
     def amps_drawn(self):
         return SERVO_AMPS[self.load]
 
     def params(self):
-        return {"load": self.load}
+        return {"load": self.load, "angle": self.angle}
 
     def dc_paths(self):
         plus, gnd, signal = self.nodes
@@ -1188,6 +1242,25 @@ class Servo(_RepathOnly):
         v = _voltage(sol, plus, gnd)
         i = self._measured(sol)
         return {"volts": v, "amps": i, "signal_volts": _voltage(sol, signal, gnd), "watts": v * i}
+
+    def asked(self, circuit):
+        """The angle its signal's pulses ask for, or None when no servo pulses come."""
+        pins = [p for p in circuit.parts if getattr(p, "kind", "") == "pin" and p.nodes[0] == self.nodes[2]]
+        return servo_angle(pins[0]) if pins and pins[0].mode == "output" else None
+
+    def watch(self, result, seconds):
+        """The circuit stayed as ``result`` for ``seconds``: turn towards the asked angle (the board calls this)."""
+        self.target = self.asked(result.circuit)
+        powered = result.ok and _voltage(result.solution, self.nodes[0], self.nodes[1]) >= SERVO["min_volts"]
+        if self.target is None or not powered or abs(self.target - self.angle) < 1e-9:
+            self.moving = False
+        else:
+            self.moving = True
+            step = SERVO["degrees_per_second"] * seconds
+            gap = self.target - self.angle
+            self.angle = self.target if abs(gap) <= step else self.angle + math.copysign(step, gap)
+        if self.load != "stalled":
+            self.load = "moving" if self.moving else "idle"
 
 
 def servo_angle(pin):
@@ -2848,9 +2921,653 @@ class I2cLcd(_RepathOnly):
                 "watts": v * i}
 
 
+# A rotary encoder module (FC-S-054, QUAD): a KY-040 board with an EC11-type mechanical encoder on it.
+ENCODER = {
+    "pullup_ohms": 10000.0,       # typical: the KY-040's 10 kilohm pull-ups on CLK and DT
+    "on_ohms": 1.0,               # typical: a closed contact, about an ohm (assumed)
+    "steps_per_click": 4,         # typical: an EC11 with as many pulses as clicks makes a whole cycle a click
+    "clicks_per_turn": 20,        # typical: 20 clicks a turn
+    "seconds_per_click": 0.05,    # funground's default: a brisk turn by hand, a click in 50 ms
+}
+_GRAY = ((False, False), (True, False), (True, True), (False, True))   # (A closed, B closed) at each step of a cycle
+
+
+@dataclass
+class RotaryEncoder(Part):
+    """A rotary encoder module (a KY-040 kind): a knob that clicks round with no end, and two contacts, A and B, that
+    close to GND in turn as it goes. The module's pull-ups hold CLK (A) and DT (B) HIGH while their contacts are open.
+    Pressing the knob closes SW to GND. FC-S-054 (QUAD).
+
+    Turning it clockwise, A closes before B; anticlockwise, B before A. That order is how a program tells the way it
+    turns. Each click is a whole cycle of four changes, and the knob rests between clicks with both contacts open.
+
+    ``steps`` is where the knob is, in changes from where it started (4 a click; negative: anticlockwise).
+    ``turn(clicks)`` turns it, taking the circuit's own time: the board steps through every change as its time
+    moves on (``board.advance``)."""
+    steps: int = 0
+    pressed: bool = False
+    target: int | None = None                           # where a turn in progress is going, in steps
+    seconds_per_click: float = ENCODER["seconds_per_click"]
+    pullup_ohms: float = ENCODER["pullup_ohms"]
+    on_ohms: float = ENCODER["on_ohms"]
+    kind = "rotary_encoder"
+    terminals = ("vcc", "gnd", "clk", "dt", "sw")
+    fidelity = "simplified"
+    assumptions = ("Simplified: the encoder on a common encoder module, its contacts closing to GND through 1 ohm in a Gray-code "
+                   "cycle of 4 changes a click, 20 clicks a turn; at rest between clicks both are open. CLK and DT have "
+                   "the module's 10 kilohm pull-ups to VCC; SW has none, as on most such modules (its place is left "
+                   "empty): give its pin INPUT_PULLUP. A turn takes the circuit's own time, 50 ms a click unless told; "
+                   "between two of the board's solves it does not change. Its contacts never bounce.")
+    units = {"steps": ("", "where the knob is: changes from the start, 4 a click"),
+             "pressed": ("", "the knob pushed in"),
+             "target": ("", "where a turn in progress is going, in changes"),
+             "seconds_per_click": ("s", "how long a click takes while turning"),
+             "pullup_ohms": ("Ω", "CLK's and DT's pull-ups"), "on_ohms": ("Ω", "a closed contact")}
+    sources = {"steps": ("ideal", "funground's default: where it starts"),
+               "pressed": ("ideal", "funground's default: not pressed"),
+               "seconds_per_click": ("ideal", "funground's default: a brisk turn by hand"),
+               "pullup_ohms": ("typical", "the KY-040 module's 10 kilohm resistors (assumed)"),
+               "on_ohms": ("typical", "an EC11-type encoder's closed contact (assumed)")}
+    model_values = (("on_ohms", 1, "Ω", 1.0), ("steps_per_click", 4, "", 4), ("clicks_per_turn", 20, "", 20),
+                    ("pullup_ohms", 10, "kΩ", 10000.0), ("seconds_per_click", 50, "ms", 0.05))
+    unknowns = ("Its contacts bounce for a moment at each change on a real encoder; here they never do, so a program "
+                "that counts every edge sees no false counts it would see on the bench.",
+                "Encoders differ in how many clicks a turn and changes a click they have: check the one you have.",
+                "How much current its contacts can take is not known.")
+
+    def params(self):
+        out = {"steps": self.steps, "pressed": self.pressed}
+        if self.target is not None:
+            out["target"] = self.target
+        return out
+
+    @property
+    def clicks(self):
+        """Whole clicks from the start (negative: anticlockwise), as a knob's position is usually read."""
+        return int(self.steps / ENCODER["steps_per_click"])
+
+    @property
+    def contacts(self):
+        """(A closed, B closed) as the knob is now."""
+        return _GRAY[self.steps % 4]
+
+    def turn(self, clicks, seconds=None):
+        """Turn the knob ``clicks`` clicks (negative: anticlockwise) over ``seconds`` of the circuit's own time
+        (``seconds_per_click`` a click unless given). Added to any turn still in progress."""
+        clicks = int(clicks)
+        if seconds is not None and not seconds > 0:
+            raise ValueError("a turn takes some time: seconds must be more than 0, not %r" % (seconds,))
+        if seconds is not None and clicks:
+            self._pace = seconds / abs(clicks)          # this turn's pace; the knob's own is left as it is
+        start = self.steps if self.target is None else self.target
+        self.target = start + clicks * ENCODER["steps_per_click"]
+        if self.target == self.steps:
+            self.target, self._pace = None, None
+
+    @property
+    def step_seconds(self):
+        """How long each change of the turn in progress takes."""
+        return (getattr(self, "_pace", None) or self.seconds_per_click) / ENCODER["steps_per_click"]
+
+    def next_step(self):
+        """+1 or -1: the next change of a turn in progress, or 0 when the knob is still."""
+        if self.target is None or self.target == self.steps:
+            return 0
+        return 1 if self.target > self.steps else -1
+
+    def step(self):
+        """Make the next change of a turn in progress (the board calls this as its time reaches it)."""
+        d = self.next_step()
+        self.steps += d
+        if self.target == self.steps:
+            self.target, self._pace = None, None
+        return d
+
+    # --- what it is on the circuit ---------------------------------------------------------------------------------
+    def resistors(self):
+        vcc, gnd, clk, dt, sw = self.nodes
+        a, b = self.contacts
+        out = [("clk pullup", vcc, clk, self.pullup_ohms), ("dt pullup", vcc, dt, self.pullup_ohms)]
+        if a:
+            out.append(("a", clk, gnd, self.on_ohms))
+        if b:
+            out.append(("b", dt, gnd, self.on_ohms))
+        if self.pressed:
+            out.append(("sw", sw, gnd, self.on_ohms))
+        return out
+
+    def stamp(self, s, x, t):
+        for _, a, b, ohms in self.resistors():
+            s.conductance(a, b, 1.0 / ohms)
+
+    def dc_paths(self):
+        return [(a, b) for _, a, b, _ in self.resistors()]
+
+    def report(self, sol):
+        vcc, gnd = self.nodes[:2]
+        v = _voltage(sol, vcc, gnd)
+        i = sum(_voltage(sol, a, b) / ohms for what, a, b, ohms in self.resistors() if what.endswith("pullup"))
+        return {"volts": v, "amps": i, "watts": v * i}
+
+
+# A DS18B20 temperature sensor on a 1-Wire bus (FC-S-055, ONEW). Numbers from Maxim's DS18B20 datasheet unless marked.
+DS18B20 = {
+    "celsius": 22.0,              # funground's default: a room
+    "min_celsius": -55.0,         # datasheet: its range
+    "max_celsius": 125.0,
+    "power_on_celsius": 85.0,     # datasheet: the temperature register at power-up, before a conversion
+    "bits": 12,                   # datasheet: the resolution at power-up
+    "convert_seconds": {9: 0.09375, 10: 0.1875, 11: 0.375, 12: 0.75},   # datasheet: tCONV, at most
+    "error_celsius": 0.5,         # datasheet: ±0.5 °C from -10 to +85 °C
+    "min_volts": 3.0,             # datasheet: VDD 3.0 to 5.5 V
+    "standby_ohms": 5e6,          # datasheet: standby about 1 µA at 5 V
+    "pullup_ohms": 4700.0,        # datasheet's figure: 4.7 kilohms from DQ to VDD
+    "family": 0x28,               # datasheet: its family code, the first byte of every address
+}
+DEVICE_DISCONNECTED_C = -127.0    # what the DallasTemperature library gives for a sensor that does not answer
+
+
+def _crc8(data):
+    """The Dallas/Maxim CRC-8 (x^8 + x^5 + x^4 + 1, bits least first), as an address's last byte."""
+    crc = 0
+    for byte in data:
+        for _ in range(8):
+            mix = (crc ^ byte) & 1
+            crc >>= 1
+            if mix:
+                crc ^= 0x8C
+            byte >>= 1
+    return crc
+
+
+@dataclass
+class TemperatureProbe(Part):
+    """A DS18B20 digital temperature sensor (FC-S-055, ONEW): three legs, VDD, DQ and GND, and a 64-bit address of
+    its own, so many can share one wire, DQ, with one pull-up (4.7 kilohms to VDD) for them all.
+
+    The board asks every sensor on the wire to convert (``board.ds18b20_request``), waits up to 750 ms at 12 bits, then
+    reads each one by its address (``board.ds18b20_read``). ``celsius`` is what it feels; ``converted`` is the last
+    temperature it worked out, 85 °C from power-up until its first conversion. ``serial`` makes its address (none:
+    from its name). ``module=True``: on a breakout board with its own 4.7 kilohm pull-up."""
+    celsius: float = DS18B20["celsius"]
+    bits: int = DS18B20["bits"]
+    converted: float = DS18B20["power_on_celsius"]
+    serial: int | None = None
+    module: bool = False
+    pullup_ohms: float = DS18B20["pullup_ohms"]
+    standby_ohms: float = DS18B20["standby_ohms"]
+    min_volts = DS18B20["min_volts"]
+    kind = "ds18b20"
+    terminals = ("vdd", "dq", "gnd")
+    fidelity = "simplified"
+    assumptions = ("Simplified: a protocol-level one-wire device, read at the level of whole commands, not bits. A "
+                   "conversion takes its datasheet's longest time, 750 ms at 12 bits and half as long for each bit "
+                   "less, down to 93.75 ms at 9; it measures what it feels when asked, exactly, with none of its "
+                   "error (up to 0.5 °C), rounded to its step (0.0625 °C at 12 bits, 0.5 °C at 9) and kept in its "
+                   "range (-55 to 125 °C). Until its first conversion it reads 85 °C. A read by address takes the "
+                   "board 12 ms of circuit time (a reset, the address, nine bytes back, about 70 µs a bit). On the "
+                   "circuit: its standby draw (5 megohms, 1 µA at 5 V; the 1 mA it draws converting is not on the "
+                   "circuit) and, on a module, its 4.7 kilohm pull-up on DQ. Parasite power (VDD to GND) is not "
+                   "modelled: it needs 3 V or more on VDD.")
+    units = {"celsius": ("°C", "temperature it feels"), "bits": ("bits", "its resolution, 9 to 12"),
+             "converted": ("°C", "the last temperature it worked out"),
+             "serial": ("", "the 48 bits of its address after the family code"),
+             "module": ("", "on a breakout board, with a pull-up on DQ"),
+             "pullup_ohms": ("Ω", "a module's pull-up on DQ"), "standby_ohms": ("Ω", "its standby draw, as a resistance")}
+    sources = {"celsius": ("typical", "funground's default: a room"),
+               "bits": ("datasheet", "its resolution at power-up"),
+               "converted": ("datasheet", "its temperature register at power-up"),
+               "serial": ("ideal", "funground's default: made from its name"),
+               "module": ("typical", "the bare sensor, or a waterproof probe, with a pull-up of your own"),
+               "pullup_ohms": ("datasheet", "the pull-up its datasheet shows"),
+               "standby_ohms": ("datasheet", "its standby current, about 1 µA")}
+    model_values = (("convert_ms_12", 750, "ms", 0.75), ("bits_12", 12, "bits", 12), ("convert_ms_9", 93.75, "ms",
+                    0.09375), ("bits_9", 9, "bits", 9), ("error_celsius", 0.5, "°C", 0.5),
+                    ("step_12", 0.0625, "°C", 0.0625), ("step_9", 0.5, "°C", 0.5),
+                    ("min_celsius", -55, "°C", -55.0), ("max_celsius", 125, "°C", 125.0),
+                    ("power_on_celsius", 85, "°C", 85.0), ("read_ms", 12, "ms", 0.012), ("bytes", 9, "", 9),
+                    ("bit_us", 70, "µs", 70e-6), ("standby_ohms", 5, "MΩ", 5e6), ("standby", 1, "µA", 1e-6),
+                    ("supply", 5, "V", 5.0), ("converting", 1, "mA", 1e-3), ("pullup_ohms", 4.7, "kΩ", 4700.0),
+                    ("min_volts", 3, "V", 3.0))
+    unknowns = ("Its own error, within its datasheet's limit, is not modelled: a real one reads a little off, and "
+                "each one by a different amount.",
+                "How long it takes to follow a change of temperature is not modelled: a real one, in a probe, lags.",
+                "The wire's length and the bits' timing are not modelled: a long wire with too weak a pull-up fails "
+                "on a real board and not here.")
+
+    def __post_init__(self):
+        self.done_at = None                            # circuit time its conversion in progress ends
+        self.pending = None                            # what that conversion will give
+
+    def params(self):
+        out = {"celsius": self.celsius, "bits": self.bits, "converted": self.converted, "module": self.module}
+        if self.serial is not None:
+            out["serial"] = self.serial
+        return out
+
+    @property
+    def address(self):
+        """Its 64-bit address as the eight bytes it sends, family code first and CRC last."""
+        serial = self.serial if self.serial is not None else _name_serial(self.name)
+        body = [DS18B20["family"]] + [(serial >> (8 * k)) & 0xFF for k in range(6)]
+        return bytes(body + [_crc8(body)])
+
+    @property
+    def address_text(self):
+        """Its address as the DallasTemperature examples print it: eight bytes in hex, family code first."""
+        return " ".join("%02X" % b for b in self.address)
+
+    @property
+    def step(self):
+        """The smallest change it can show: 0.0625 °C at 12 bits, doubling for each bit less."""
+        return 0.5 / 2 ** (self.bits - 9)
+
+    @property
+    def convert_seconds(self):
+        return DS18B20["convert_seconds"][self.bits]
+
+    def measure(self):
+        """What a conversion now gives: what it feels, kept in its range and rounded to its step."""
+        c = min(DS18B20["max_celsius"], max(DS18B20["min_celsius"], self.celsius))
+        return round(c / self.step) * self.step
+
+    def scratchpad(self):
+        """The nine bytes a Read Scratchpad sends: temperature (sixteenths of a °C, low byte first), TH, TL, the
+        configuration (its resolution), three reserved bytes, and their CRC."""
+        raw = int(round(self.converted * 16)) & 0xFFFF
+        config = 0x1F | ((self.bits - 9) << 5)
+        body = [raw & 0xFF, raw >> 8, 0x4B, 0x46, config, 0xFF, 0x0C, 0x10]
+        return bytes(body + [_crc8(body)])
+
+    # --- what it is on the circuit ---------------------------------------------------------------------------------
+    def resistors(self):
+        vdd, dq, gnd = self.nodes
+        out = [("standby", vdd, gnd, self.standby_ohms)]
+        if self.module:
+            out.append(("pullup", vdd, dq, self.pullup_ohms))
+        return out
+
+    def stamp(self, s, x, t):
+        for _, a, b, ohms in self.resistors():
+            s.conductance(a, b, 1.0 / ohms)
+
+    def dc_paths(self):
+        return [(a, b) for _, a, b, _ in self.resistors()]
+
+    def report(self, sol):
+        vdd, dq, gnd = self.nodes
+        v = _voltage(sol, vdd, gnd)
+        i = v / self.standby_ohms + (_voltage(sol, vdd, dq) / self.pullup_ohms if self.module else 0.0)
+        return {"volts": v, "amps": i, "watts": v * i}
+
+
+def _name_serial(name):
+    """48 bits made from a part's name, so a circuit's sensors keep their addresses from run to run."""
+    import zlib
+    data = name.encode("utf-8")
+    return (zlib.crc32(data) << 16 | zlib.crc32(data[::-1]) & 0xFFFF) & 0xFFFFFFFFFFFF
+
+
+# A foil touch sensor (FC-S-056, CAP): a piece of foil on a pin, read by how long it takes to charge.
+TOUCH = {
+    "plate_farads": 10e-12,       # typical: a few square centimetres of foil, its wire and the pin, to their
+                                  # surroundings (assumed; measure yours)
+    "body_farads": 100e-12,       # typical: a person to their surroundings, the 100 pF of the human-body model
+    "send_ohms": 1e6,             # the CapacitiveSensor library's suggested resistor, 1 megohm and up
+    "timeout_seconds": 2.0,       # the library's CS_Timeout_Millis: 2000 ms
+}
+
+
+@dataclass
+class TouchPlate(Capacitor):
+    """A touch sensor made of foil (FC-S-056, CAP): a plate of foil on a pin, which is a small capacitor to the
+    things round it. Touch it and your body joins it, and the capacitor is ten times bigger. A board times how long a
+    resistor takes to charge it (``board.capacitive_sense``): longer means touched.
+
+    ``plate_farads``: the foil, its wire and the pin, to their surroundings; ``body_farads``: what a touch adds;
+    ``touched``: a finger on it. Its capacitance (``farads``) follows these."""
+    touched: bool = False
+    plate_farads: float = TOUCH["plate_farads"]
+    body_farads: float = TOUCH["body_farads"]
+    kind = "touch_plate"
+    terminals = ("plate", "gnd")
+    fidelity = "simplified"
+    units = {"touched": ("", "a finger on it"), "plate_farads": ("F", "the foil, its wire and the pin, to their "
+             "surroundings"), "body_farads": ("F", "what a touch adds"), "start_volts": ("V", "voltage at the start")}
+    sources = {"touched": ("ideal", "funground's default: nobody touching"),
+               "plate_farads": ("typical", "a few square centimetres of foil and its wire (assumed: measure yours)"),
+               "body_farads": ("typical", "the human-body model's 100 pF, a person to their surroundings"),
+               "start_volts": ("ideal", "funground's default: empty")}
+    model_values = (("plate_farads", 10, "pF", 10e-12), ("body_farads", 100, "pF", 100e-12),
+                    ("step_error", 0.1, "%", 0.001))
+    assumptions = ("Simplified: the foil is a capacitor from its pin to GND, 10 pF untouched; a touch adds the body's "
+                   "100 pF at once, all of it, as if the finger were on bare foil. A real body's capacitance is to "
+                   "the room and the earth, not to the board's GND, and only part of it couples through a cover. "
+                   "Repath sizes the time steps so the error in each stays under about 0.1 %.")
+    unknowns = ("How much a real body adds depends on the person, their shoes, the room and the cover on the foil: "
+                "measure untouched and touched readings on the bench and set the threshold between them.",
+                "Mains hum picked up by a body, and the board's own noise, are not modelled: real readings jump "
+                "about.")
+
+    def __post_init__(self):
+        self.farads = self._total()
+        super().__post_init__()
+
+    def _total(self):
+        plate = getattr(self, "plate_farads", TOUCH["plate_farads"])
+        body = getattr(self, "body_farads", TOUCH["body_farads"])
+        return plate + (body if getattr(self, "touched", False) else 0.0)
+
+    def __setattr__(self, name, value):
+        super().__setattr__(name, value)
+        if name in ("touched", "plate_farads", "body_farads"):
+            super().__setattr__("farads", self._total())
+
+    def params(self):
+        return {"touched": self.touched, "plate_farads": self.plate_farads, "body_farads": self.body_farads,
+                "start_volts": self.start_volts}
+
+
+
+# A ring of WS2812B colour pixels ("NeoPixels", FC-S-059, NEO): each pixel is three LEDs (green, red, blue) and a chip
+# that takes its colour from the data line and passes the rest on. Whole frames only: no bit's own waveform.
+PIXELS = {
+    "bit_seconds": 1.25e-6,       # datasheet: WS2812B, one bit every 1.25 µs (800 kHz)
+    "bits_per_pixel": 24,         # datasheet: 8 bits each of green, red and blue, in that order
+    "reset_seconds": 50e-6,       # datasheet: WS2812B, the line held LOW 50 µs latches the frame (newer parts: 280 µs)
+    "min_supply_volts": 3.5,      # datasheet: WS2812B, VDD 3.5 V to 5.3 V
+    "high_share": 0.7,            # datasheet: WS2812B, a HIGH on DIN is at least 0.7 x VDD
+    "channel_amps": 0.020,        # typical: about 20 mA a colour at full, 60 mA a pixel at full white
+    "rated_volts": 5.0,           # the supply the current above is for
+    "input_ohms": 1e8,            # assumed: DIN, a chip's input, as the board's own pins are taken
+}
+
+
+def _hex(rgb):
+    return "%02X%02X%02X" % tuple(rgb)
+
+
+@dataclass
+class PixelRing(Part):
+    """A ring of WS2812B colour pixels (a "NeoPixel" ring): VDD and GND power it, DIN takes the colours from a pin.
+
+    Each pixel lights in the colour last latched (``colors``, one "RRGGBB" a pixel, as a string). The ring draws
+    from VDD what its lit pixels need: about 20 mA for each colour at full, in proportion to how bright it is set,
+    so a whole ring at full white is close to a USB port's 500 mA. The board sends it colours a whole frame at a time
+    (``board.neopixel(pin, count)``, then ``.show()``), taking the time the frame takes on the wire."""
+    count: int = 16
+    colors: str = ""
+    kind = "pixel_ring"
+    terminals = ("vdd", "din", "gnd")
+    fidelity = "simplified"
+    assumptions = ("Whole frames only: each pixel takes 24 bits (green, red, blue) at 1.25 µs a bit, and a frame "
+                   "is latched once DIN has been held LOW for 50 µs; no bit's own waveform is solved. Each colour of "
+                   "each pixel draws its share of 20 mA at full, at 5 V, as a resistance from VDD to GND (so less if "
+                   "VDD sags; real pixels hold their current). DIN is a 100 megohm input; a HIGH on it must reach "
+                   "0.7 of VDD, and VDD at least 3.5 V, or no colour is taken.")
+    units = {"count": ("", "pixels on the ring"), "colors": ("", "each pixel's colour as RRGGBB, as last latched")}
+    sources = {"count": ("typical", "a common ring of sixteen"), "colors": ("ideal", "funground's default: all dark")}
+    model_values = (("bits_per_pixel", 24, "", 24), ("bit_seconds", 1.25, "µs", 1.25e-6),
+                    ("reset_seconds", 50, "µs", 50e-6), ("channel_amps", 20, "mA", 0.020),
+                    ("rated_volts", 5, "V", 5.0), ("input_ohms", 100, "megohm", 1e8), ("high_share", 0.7, "", 0.7),
+                    ("min_supply_volts", 3.5, "V", 3.5))
+    unknowns = ("How bright a colour looks is not known: the eye does not see the steps from dark to full as even, "
+                "and the three colours differ in brightness.",
+                "The current a dark pixel's chip draws is not known: here a dark ring draws nothing.",
+                "Rings differ in which colour order they take and in how long a LOW latches a frame: check yours.",
+                "Its DOUT is not modelled: one ring a pin, with nothing chained after it.")
+
+    def __post_init__(self):
+        self.count = int(self.count)
+        if self.count < 1:
+            raise ValueError("a ring has at least one pixel, not %r" % self.count)
+
+    def params(self):
+        return {"count": self.count, "colors": self.colors}
+
+    @property
+    def pixels(self):
+        """Each pixel's (red, green, blue), 0 to 255, as last latched; dark where nothing was latched."""
+        words = self.colors.split()
+        out = [tuple(int(w[k:k + 2], 16) for k in (0, 2, 4)) for w in words[:self.count]]
+        return out + [(0, 0, 0)] * (self.count - len(out))
+
+    def latch(self, pixels):
+        """Take a frame's colours: the first ``count`` of ``pixels``; pixels the frame did not reach keep theirs."""
+        now = self.pixels
+        for k, rgb in enumerate(list(pixels)[:self.count]):
+            now[k] = tuple(min(255, max(0, int(c))) for c in rgb)
+        self.colors = " ".join(_hex(rgb) for rgb in now)
+
+    @property
+    def load_amps(self):
+        """What the lit pixels draw at 5 V: each colour's share of 20 mA."""
+        return PIXELS["channel_amps"] * sum(sum(rgb) for rgb in self.pixels) / 255.0
+
+    def resistors(self):
+        vdd, din, gnd = self.nodes
+        amps = self.load_amps
+        load = PIXELS["rated_volts"] / amps if amps > 0 else 1.0 / GMIN
+        return [("load", vdd, gnd, load), ("din", din, gnd, PIXELS["input_ohms"])]
+
+    def stamp(self, s, x, t):
+        for _, a, b, ohms in self.resistors():
+            s.conductance(a, b, 1.0 / ohms)
+
+    def dc_paths(self):
+        return [(a, b) for _, a, b, _ in self.resistors()]
+
+    def report(self, sol):
+        vdd, din, gnd = self.nodes
+        v = _voltage(sol, vdd, gnd)
+        i = v / self.resistors()[0][3]
+        return {"volts": v, "amps": i, "watts": v * i}
+
+
+# An RC522 card reader module (an MFRC522 chip, FC-S-060, SPI): a 3.3 V part on SPI. Its registers are rfid.py's.
+READER = {
+    "min_volts": 2.5,             # datasheet: MFRC522, VDD 2.5 V to 3.6 V
+    "max_volts": 3.6,
+    "input_margin": 0.5,          # datasheet: MFRC522, an input takes at most VDD + 0.5 V
+    "high_share": 0.7,            # datasheet: MFRC522, a HIGH on an input is at least 0.7 x VDD
+    "amps": 0.026,                # typical: an RC522 module's listing, 13 to 26 mA at 3.3 V (the most taken)
+    "miso_ohms": 50.0,            # assumed: MISO, a chip's output, behind 50 ohms
+    "input_ohms": 1e8,            # assumed: an input, as the board's own pins are taken
+}
+
+
+@dataclass
+class CardReader(Part):
+    """An RC522 card reader module: an MFRC522 chip and its antenna, on SPI (SDA is its chip select), powered at
+    3.3 V. A card held on it (``present``, an index into ``uids``) answers through the chip's registers, which
+    ``board.spi_transfer`` reaches and ``rfid.MFRC522`` (a port of the Arduino library) drives.
+
+    Its inputs take at most VCC + 0.5 V: an Uno's 5 V HIGH straight on SDA, SCK, MOSI or RST is over that, and is said
+    so (a divider or a level shifter brings each down)."""
+    uids: str = "DEADBEEF"
+    present: int = -1
+    kind = "rc522"
+    terminals = ("vcc", "gnd", "sda", "sck", "mosi", "miso", "rst")
+    fidelity = "simplified"
+    assumptions = ("The MFRC522's registers, FIFO, CRC and timer as its datasheet has them, and MIFARE Classic cards "
+                   "with 4-byte UIDs that answer REQA, WUPA, anticollision, SELECT and HLTA; no authentication, no "
+                   "reading of blocks, one card at a time. Bytes on SPI take 2 µs each (a 4 MHz clock); a card's "
+                   "answer comes after its bits at 106 kbit/s. It draws 26 mA from VCC (typical); VCC must be 2.5 V "
+                   "to 3.6 V, an input reads HIGH at 0.7 of VCC, and takes at most VCC + 0.5 V; MISO drives behind "
+                   "50 ohms, and each input is 100 megohms.")
+    units = {"uids": ("", "the cards it knows, each UID in hex"),
+             "present": ("", "which card is on it, counting from 0; -1 none")}
+    sources = {"uids": ("ideal", "funground's default: one card"), "present": ("ideal", "funground's default: none")}
+    model_values = (("uid_bytes", 4, "", 4), ("spi_byte_seconds", 2, "µs", 2e-6), ("spi_hertz", 4, "MHz", 4e6),
+                    ("rf_bits_per_second", 106, "kbit/s", 106e3), ("amps", 26, "mA", 0.026),
+                    ("min_volts", 2.5, "V", 2.5), ("max_volts", 3.6, "V", 3.6), ("high_share", 0.7, "", 0.7),
+                    ("input_margin", 0.5, "V", 0.5), ("miso_ohms", 50, "Ω", 50.0), ("input_ohms", 100, "megohm", 1e8))
+    unknowns = ("How far from the antenna a card is read is not known: a card here is on it or not.",
+                "Cards that need authentication to be read, and cards with longer UIDs, are not modelled.",
+                "Whether a real module survives a signal from a board at five volts for long is not known: it is "
+                "said to be over its limit.",
+                "Its interrupt pin, IRQ, is not modelled: a program polls the chip's registers.")
+
+    def __post_init__(self):
+        from .rfid import Chip
+        self.chip = Chip(self)
+        self.high_seen = {}                               # input -> volts a HIGH from the board reached, sending
+
+    def __setattr__(self, name, value):
+        if name == "present" and getattr(self, "present", value) != value and hasattr(self, "chip"):
+            self.chip._card_key = None                    # taken off the antenna: the card loses its power and state
+        super().__setattr__(name, value)
+
+    def params(self):
+        return {"uids": self.uids, "present": self.present}
+
+    @property
+    def cards(self):
+        """The UIDs it knows, as bytes."""
+        return [bytes.fromhex(u) for u in self.uids.split()]
+
+    @property
+    def card(self):
+        """The UID of the card on it, or None."""
+        cards = self.cards
+        return cards[self.present] if 0 <= self.present < len(cards) else None
+
+    def hold(self, which=None):
+        """Put card ``which`` (an index, or a UID as hex) on the reader; None takes it away."""
+        if isinstance(which, str):
+            which = [c.hex().upper() for c in self.cards].index(which.upper())
+        self.present = -1 if which is None else int(which)
+
+    def resistors(self):
+        vcc, gnd, sda, sck, mosi, miso, rst = self.nodes
+        out = [("load", vcc, gnd, 3.3 / READER["amps"])]               # its 26 mA at 3.3 V
+        out += [(what, net, gnd, READER["input_ohms"]) for what, net in (("sda", sda), ("sck", sck), ("mosi", mosi),
+                                                                        ("rst", rst))]
+        level = self.chip.miso_level
+        if level is None:
+            out.append(("miso", miso, gnd, READER["input_ohms"]))          # not chosen: MISO lets go
+        else:
+            out.append(("miso", vcc, miso, READER["miso_ohms"]) if level else ("miso", miso, gnd, READER["miso_ohms"]))
+        return out
+
+    def stamp(self, s, x, t):
+        for _, a, b, ohms in self.resistors():
+            s.conductance(a, b, 1.0 / ohms)
+
+    def dc_paths(self):
+        return [(a, b) for _, a, b, _ in self.resistors()]
+
+    def report(self, sol):
+        vcc, gnd = self.nodes[:2]
+        v = _voltage(sol, vcc, gnd)
+        return {"volts": v, "amps": v / self.resistors()[0][3], "watts": v * v / self.resistors()[0][3]}
+
+    def warnings(self, sol):
+        """(kind, message): VCC out of its range, or an input above VCC + 0.5 V."""
+        vcc, gnd, sda, sck, mosi, miso, rst = self.nodes
+        v = _voltage(sol, vcc, gnd)
+        found = []
+        if v > READER["max_volts"]:
+            found.append(("over_rating", "%s's VCC is at %.2f V, more than the 3.6 V an MFRC522 takes (its "
+                                         "datasheet): it is a 3.3 V part." % (self.name, v)))
+        for label, net in (("SDA", sda), ("SCK", sck), ("MOSI", mosi), ("RST", rst)):
+            vin = max(_voltage(sol, net, gnd), self.high_seen.get(label, 0.0))   # now, or while sending
+            if vin > v + READER["input_margin"] + 1e-9:
+                found.append(("over_rating", "%s's %s is at %.2f V, more than its VCC + 0.5 V (%.2f V), the most "
+                                             "its inputs take (MFRC522 datasheet): bring a 5 V signal down with a "
+                                             "divider or a level shifter." % (self.name, label, vin,
+                                                                               v + READER["input_margin"])))
+        return found
+
+
+
+# An infrared receiver (a VS1838B, FC-S-061, IR): it hears 38 kHz bursts of infrared light and pulls its output LOW for
+# each one. The bursts themselves come from a remote (infrared.Remote): the receiver keeps when each one is.
+IR = {
+    "min_volts": 2.7,             # typical: a VS1838B works from 2.7 V to 5.5 V
+    "amps": 0.0015,               # typical: about 1.5 mA from its supply
+    "pullup_ohms": 30000.0,       # assumed: its output's own pull-up, about 30 kilohms (as similar receivers have)
+    "on_ohms": 100.0,             # assumed: its output transistor, pulling LOW, about 100 ohms
+    "carrier_hertz": 38000.0,     # typical: the carrier it is tuned to
+}
+
+
+@dataclass
+class IRReceiver(Part):
+    """An infrared receiver module (a VS1838B): OUT, GND and VCC. It hears the 38 kHz bursts a remote sends and gives
+    its output LOW for each burst, HIGH (its own pull-up) between them: the bursts, inverted, without the carrier.
+
+    A remote aimed at it (``infrared.Remote.aim``) puts its bursts on the receiver's timeline (``bursts``, in the
+    circuit's time); the board's time going on (``board.advance``) plays them, so OUT follows."""
+    kind = "vs1838b"
+    terminals = ("out", "gnd", "vcc")
+    fidelity = "simplified"
+    assumptions = ("Its output is LOW exactly while a burst of 38 kHz light arrives, through about 100 ohms, and "
+                   "HIGH through its own pull-up of about 30 kilohms between bursts: no delay, no stretching of the "
+                   "bursts, no noise. It draws 1.5 mA as a resistor would (less from a lower supply), and hears "
+                   "nothing with VCC under 2.7 V.")
+    units = {}
+    sources = {}
+    model_values = (("carrier_hertz", 38, "kHz", 38000.0), ("on_ohms", 100, "Ω", 100.0),
+                    ("pullup_ohms", 30, "kilohms", 30000.0), ("amps", 1.5, "mA", 0.0015), ("min_volts", 2.7, "V", 2.7))
+    unknowns = ("A real receiver lengthens each burst a little and shortens each gap; how much is not known here.",
+                "How far away and how far off to the side a remote still works is not known: aimed means heard.",
+                "Sunlight, lamps and other remotes that a real receiver also hears are not modelled.")
+
+    def __post_init__(self):
+        self.bursts = []                                  # (start, end) in the circuit's time, oldest first
+        self.active = False                               # a burst is arriving now: OUT is pulled LOW
+        self.remote = None                                # the remote aimed at it, if any
+        self.time = 0.0                                   # how far its timeline has been played
+
+    def resistors(self):
+        out, gnd, vcc = self.nodes
+        found = [("load", vcc, gnd, 5.0 / IR["amps"]), ("pullup", vcc, out, IR["pullup_ohms"])]
+        if self.active:
+            found.append(("pull_down", out, gnd, IR["on_ohms"]))
+        return found
+
+    def stamp(self, s, x, t):
+        for _, a, b, ohms in self.resistors():
+            s.conductance(a, b, 1.0 / ohms)
+
+    def dc_paths(self):
+        return [(a, b) for _, a, b, _ in self.resistors()]
+
+    def report(self, sol):
+        out, gnd, vcc = self.nodes
+        v = _voltage(sol, vcc, gnd)
+        i = sum(_voltage(sol, a, b) / ohms for _, a, b, ohms in self.resistors() if a == vcc)
+        return {"volts": v, "amps": i, "watts": v * i, "out_volts": _voltage(sol, out, gnd)}
+
+    def hearing(self, within=0.05):
+        """True if a burst arrived in the last ``within`` seconds (50 ms: long enough to see)."""
+        return any(start <= self.time and end > self.time - within for start, end in self.bursts)
+
+    def burst_at(self, t):
+        return any(start <= t < end for start, end in self.bursts)
+
+    def edges(self, start, end):
+        """The times in [start, end) at which OUT changes, each with True for a burst starting, False for one ending."""
+        found = []
+        for a, b in self.bursts:
+            if start <= a < end:
+                found.append((a, True))
+            if start <= b < end:
+                found.append((b, False))
+        return sorted(found)
+
+    def watch(self, result, seconds):
+        """The board moves its time on by ``seconds``: play the bursts in that stretch; OUT is as at its end."""
+        start = result.circuit.time
+        self.time = start + seconds
+        self.active = self.burst_at(self.time)
+        self.bursts = [(a, b) for a, b in self.bursts if b > start - 1.0]     # keep the last second
+
 KINDS = {cls.kind: cls for cls in (Resistor, Switch, Potentiometer, LightSensor, VoltageSource, Diode, LED,
                                    Capacitor, NPN, NMOS, Regulator, Piezo, Servo, TMP36, Ultrasonic, SoilProbe,
                                    MotionSensor, SoundSensor, Rectifier, Inductor, Motor, Relay, NPN2N2222,
                                    Darlington, RealTimeClock, MotionSensor6050, OledDisplay, LcdBackpack,
                                    HumiditySensor, SlotSensor, LineSensor, ShiftRegister, MotorDriver,
-                                   DarlingtonArray, Stepper, CharacterLcd, I2cLcd)}
+                                   DarlingtonArray, Stepper, CharacterLcd, I2cLcd, RotaryEncoder, TemperatureProbe,
+                                   TouchPlate, Segment, PixelRing, CardReader, IRReceiver)}

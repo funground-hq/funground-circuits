@@ -74,6 +74,13 @@ Short of time, or want a goal? [The learner ladder](ladder/README.md) takes one 
 | 28 | [Turning by steps](28_turning_by_steps.md) | A stepper through a ULN2003: coil patterns, half steps, counting, and missed steps | 25 |
 | 31 | [A 16×2 LCD](31_a_16x2_lcd.md) | Words on an LCD from six pins: RS, E, 4-bit mode, and why a first one shows nothing | 25 |
 | 19 | [A display that talks](19_a_display_that_talks.md) | A compiled sketch writes on a 16×2 I2C display; three ways to get a blank one | 20 |
+| 33 | [A knob that turns forever](33_a_knob_that_turns_forever.md) | A rotary encoder: which way it turns, counting on interrupts, and what polling gets wrong | 20 |
+| 34 | [Temperatures on one wire](34_temperatures_on_one_wire.md) | Two DS18B20s on one wire: the pull-up, addresses, and fine or fast readings | 20 |
+| 35 | [A touch lamp from foil](35_a_touch_lamp_from_foil.md) | A foil plate as a capacitor: timing it through a resistor, baselines, and bigger resistors | 20 |
+| 36 | [Four digits on twelve pins](36_four_digits_on_twelve_pins.md) | A seven-segment display, multiplexed: one digit at a time, flicker, and one pin carrying a whole digit | 25 |
+| 37 | [A ring of colour pixels](37_a_ring_of_colour_pixels.md) | WS2812B pixels: a frame down one wire, GRB, latching, and the power budget | 25 |
+| 38 | [A card lock](38_a_card_lock.md) | An RC522 reader over SPI, register by register; 5 V into a 3.3 V part; a servo | 30 |
+| 39 | [An infrared remote](39_an_infrared_remote.md) | A VS1838B receiver, the NEC code, decoding and repeats; a remote lamp | 25 |
 
 ## Words you will meet
 

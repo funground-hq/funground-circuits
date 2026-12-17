@@ -8,7 +8,7 @@ import sys
 
 import pytest
 
-from funground_circuits import Circuit, records
+from funground_circuits import Circuit, FourDigitDisplay, records
 from funground_circuits import _honest as copy
 from funground_circuits import parts as P
 from funground_circuits.board import Buffer, Nano, Pin, Supply, Uno
@@ -72,6 +72,13 @@ def everything():
 
 
     c.i2c_lcd("V+", "GND", "sd", "sc")
+    c.rotary_encoder("V+", "GND", "e1", "e2", "e3")
+    c.ds18b20("V+", "q", "GND")
+    c.touch_plate("b")
+    FourDigitDisplay(c)
+    c.pixel_ring("V+", "w")
+    c.card_reader("s1", "s2", "s3", "s4", "s5", vcc="V+")
+    c.ir_receiver("i1", vcc="V+")
     uno, nano = Uno(), Nano()
     for board in (uno, nano):
         pwm = board.pin("D9")

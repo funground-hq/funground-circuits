@@ -68,10 +68,16 @@ A knob on A0 of a Nano, as saved:
 | `mpu6050` | `vcc`, `gnd`, `sda`, `scl` | `pitch`, `roll`, `turn_x`, `turn_y`, `turn_z`, `celsius`, `ad0` |
 | `ssd1306` | `vcc`, `gnd`, `sda`, `scl` | `sa0` |
 | `ds3231` | `vcc`, `gnd`, `sda`, `scl` | `time` (the date and time held at `set_at`), `weekday`, `set_at`, `celsius` |
+| `rotary_encoder` | `vcc`, `gnd`, `clk`, `dt`, `sw` | `steps` (where the knob is, 4 a click), `pressed` (bool), `target` (where a turn in progress is going; left out when still) |
+| `ds18b20` | `vdd`, `dq`, `gnd` | `celsius`, `bits` (9 to 12), `converted` (the last temperature it worked out), `module` (bool), `serial` (its address's 48 bits; left out: made from its name) |
+| `touch_plate` | `plate`, `gnd` | `touched` (bool), `plate_farads`, `body_farads`, `start_volts` |
 | `battery` | `plus`, `minus` | `volts`, `ohms` (internal) |
 | `diode` | `anode`, `cathode` | `saturation` (A), `emission` |
 | `1n4007` | `anode`, `cathode` | as `diode` |
 | `led` | `anode`, `cathode` | `color`, `forward_volts` (at 10 mA) |
+| `segment` | `anode`, `cathode` | as `led`, and `display`, `digit` (1 to 4), `segment` (a to g, dp), `common` (`cathode` or `anode`). A display's 32 come back as parts; `FourDigitDisplay.find(circuit, name)` gives back the object that reads them |
+| `pixel_ring` | `vdd`, `din`, `gnd` | `count`, `colors` (each pixel's latched colour as `RRGGBB`, space-separated) |
+| `rc522` | `vcc`, `gnd`, `sda`, `sck`, `mosi`, `miso`, `rst` | `uids` (each card's UID in hex, space-separated), `present` (which card is on it; -1 none) |
 | `capacitor` | `a`, `b` | `farads`, `start_volts` |
 | `inductor` | `a`, `b` | `henries`, `start_amps` |
 | `relay` | `coil_a`, `coil_b`, `com`, `no`, `nc` | `ohms`, `henries`, `pull_in`, `drop_out`, `contact_ohms` |
@@ -85,10 +91,11 @@ A knob on A0 of a Nano, as saved:
 | `nmos` | `drain`, `gate`, `source` | `threshold` (V), `gain` (A/V²) |
 | `regulator` | `in`, `gnd`, `out` | `volts`, `dropout` (V), `quiescent` (A) |
 | `piezo` | `a`, `b` | `farads`, `start_volts` |
-| `servo` | `plus`, `gnd`, `signal` | `load` (`idle`, `moving` or `stalled`) |
+| `servo` | `plus`, `gnd`, `signal` | `load` (`idle`, `moving` or `stalled`), `angle` (where its arm is, degrees) |
 | `tmp36` | `vs`, `out`, `gnd` | `celsius` |
 | `hcsr04` | `vcc`, `trig`, `echo`, `gnd` | `distance_cm` (null: nothing in range) |
 | `i2c_lcd` | `vcc`, `gnd`, `sda`, `scl` | `address` (8 to 119, usually 39 = 0x27), `pullups` |
+| `vs1838b` | `out`, `gnd`, `vcc` | none (a remote's presses are not saved) |
 
 ## Rules
 

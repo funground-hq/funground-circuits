@@ -174,6 +174,9 @@ class Buffer(Pin):
         return self.drive_volts, PIN_MODEL["output_ohms"]
 
 
+_TIME_EPS = 1e-9                  # seconds: two moments closer than this are the same moment
+
+
 class Nano:
     """A simulated Arduino Nano wired into ``circuit``. Nets named D2..D13, A0..A7, 5V, 3V3 and GND are its pins."""
 
@@ -191,6 +194,10 @@ class Nano:
         self.dht_problem = ""                          # why the last DHT11 read got no answer, in words
 
         self._counters = {}                            # net -> what counts its edges (count_pulses)
+        self._encoders = {}                          # CLK's net -> what track_encoder counts
+        self.onewire_problem = ""                     # why the last 1-Wire command found nothing
+        self.touch_problem = ""                       # why the last capacitive_sense gave -2
+        self.touch_last = None                         # its last cycle: (seconds to HIGH, seconds to LOW)
         c = self.circuit
         c.add(Supply("5V supply", volts=5.0, ohms=0.05,
                      rating=P.Rating(max_current=0.5, source="the USB supply's 500 mA fuse")), "5V", "GND")
@@ -343,6 +350,105 @@ class Nano:
         self.advance(timeout)
         self._solve()
         return 0
+
+    def neopixel(self, name, count):
+        """A strip of ``count`` WS2812B pixels on pin ``name``, as ``Adafruit_NeoPixel strip(count, pin)``: its
+        ``set_pixel_color``, ``fill``, ``set_brightness`` and ``show``. The pin becomes an output, LOW."""
+        strip = NeoPixel(self, name, count)
+        self.write(strip.pin, 0)
+        return strip
+
+    # --- SPI and servos (FC-S-060) ---------------------------------------------------------------------------------
+    SPI_PINS = {"sck": "D13", "mosi": "D11", "miso": "D12"}        # the ATmega328P's SPI pins, on a Nano and an Uno
+
+    def _near(self, net):
+        """``net`` and every net one resistor away from it (a series resistor, or the top of a divider)."""
+        near = {net}
+        for p in self.circuit.parts:
+            if isinstance(p, P.Resistor) and net in p.nodes:
+                near |= set(p.nodes)
+        return near
+
+    def _spi_reader(self, ss):
+        """The card reader chosen by pin ``ss``, and what stops it answering (None if nothing)."""
+        readers = [p for p in self.circuit.parts if isinstance(p, P.CardReader) and p.nodes[2] in self._near(ss)]
+        if not readers:
+            return None, "no card reader has its SDA (chip select) on %s" % ss
+        reader = readers[0]
+        vcc, gnd, sda, sck, mosi, miso, rst = reader.nodes
+        for what, net in (("SCK", sck), ("MOSI", mosi), ("MISO", miso)):
+            pin = self.SPI_PINS[what.lower()]
+            if net not in self._near(pin):
+                return reader, "%s's %s is not on %s, the board's %s pin" % (reader.name, what, pin, what)
+        sol = self.result.solution if self.result.ok else None
+        if sol is None:
+            return reader, "the circuit could not be solved"
+        v = sol.v(vcc) - sol.v(gnd)
+        if v < P.READER["min_volts"]:
+            return reader, "%s's VCC is %.2f V, under the 2.5 V an MFRC522 needs" % (reader.name, v)
+        if sol.v(rst) - sol.v(gnd) < 0.3 * v:
+            reader.chip.powered = False                   # RST LOW: the chip is powered down
+            return reader, "%s's RST is LOW: the chip is powered down" % reader.name
+        if not reader.chip.powered:
+            reader.chip.reset()                           # RST back HIGH: a hard reset
+        return reader, self._spi_levels(reader)
+
+    def _spi_levels(self, reader):
+        """Whether a HIGH from the board reaches the reader's inputs as HIGH, and its MISO the board's: solved once
+        with the lines HIGH, then kept until a part is added or taken away."""
+        cache = getattr(self, "_spi_checked", {})
+        key = (reader.name, self.circuit.revision)
+        if key in cache:
+            return cache[key]
+        vcc, gnd, sda, sck, mosi, miso, rst = reader.nodes
+        lines = [self.pin(n) for n in (self._spi_ss_pin(reader), "D13", "D11")]
+        saved = [(p.mode, p.level, p.duty) for p in lines]
+        for p in lines:
+            p.mode, p.level, p.duty = "output", 1, None
+        reader.chip.miso_level = 1
+        self._solve()
+        sol = self.result.solution
+        v = sol.v(vcc) - sol.v(gnd)
+        problem = None
+        reader.high_seen = {what: sol.v(net) - sol.v(gnd) for what, net in (("SDA", sda), ("SCK", sck), ("MOSI", mosi))}
+        for what, net in (("SDA", sda), ("SCK", sck), ("MOSI", mosi)):
+            if sol.v(net) - sol.v(gnd) < P.READER["high_share"] * v:
+                problem = ("a HIGH reaches %s's %s at %.2f V, under 0.7 of its VCC (%.2f V): it cannot read it"
+                           % (reader.name, what, sol.v(net) - sol.v(gnd), P.READER["high_share"] * v))
+                break
+        if problem is None and sol.v("D12") < PIN_MODEL["high_above"]:
+            problem = ("%s's MISO reaches D12 at %.2f V, under the %.1f V the board reads as HIGH"
+                       % (reader.name, sol.v("D12"), PIN_MODEL["high_above"]))
+        for p, (mode, level, duty) in zip(lines, saved):
+            p.mode, p.level, p.duty = mode, level, duty
+        reader.chip.miso_level = None
+        self._solve()
+        cache[key] = problem
+        self._spi_checked = cache
+        return problem
+
+    def _spi_ss_pin(self, reader):
+        sda = reader.nodes[2]
+        for p in self._pins():
+            if p.nodes[0] in self._near(sda) and p.mode == "output":
+                return p.nodes[0]
+        return next(n for n in self._near(sda) if n in DIGITAL)
+
+    def spi_transfer(self, ss, data):
+        """One SPI exchange with the device whose chip select is on pin ``ss``, as SPI.transfer with SS held LOW: the
+        bytes back, one for each byte sent. The board's time moves on 2 µs a byte (a 4 MHz clock). Nothing answers
+        (all 0) if no reader is chosen or it cannot be read; ``spi_problem`` says why."""
+        ss, data = self._check(ss), bytes(data)
+        from .rfid import TIMING
+        reader, problem = self._spi_reader(ss)
+        self.spi_problem = problem
+        out = bytes(len(data)) if problem else reader.chip.spi(data, self.circuit.time)
+        self.advance(len(data) * TIMING["spi_byte_seconds"])
+        return out
+
+    def servo(self, name):
+        """A servo on pin ``name``, as ``Servo s; s.attach(pin)``: it sends a pulse every 20 ms, 1500 µs to start."""
+        return ServoOut(self, name)
 
     def digital_read(self, name):
         """1 or 0 from the pin's voltage, with the chip's thresholds. In between, the last reading stays."""
@@ -558,22 +664,289 @@ class Nano:
         return self.result.v(net) if self.result.ok else 0.0
 
     def advance(self, seconds):
-        """Move the circuit's own time on (capacitors charge, slotted sensors' wheels turn); the sketch's frame rate
-        never sets the step."""
-        if seconds > 0:
-            wheels = any(isinstance(p, P.SlotSensor) for p in self.circuit.parts)
-            if wheels and self._counters:
-                self._solve()                          # a flag moved by hand since the last solve is counted first
-            self.result = self.circuit.run(seconds, self.step)
-            if wheels:
-                self._turn_wheels(seconds)
-                counters, self._counters = self._counters, {}
-                try:
-                    self._solve()                      # the wheels where they are now: their edges are counted
-                finally:
-                    self._counters = counters
-                for net, counter in counters.items():
-                    counter["level"] = self._level(net)
+        """Move the circuit's own time on (capacitors charge, slotted sensors' wheels turn, a turning encoder
+        clicks round); the sketch's frame rate never sets the step. A turning encoder's every change is made at its
+        moment, the circuit solved there, and each tracked encoder (``track_encoder``) counts it, as interrupts on its
+        pins would."""
+        if not seconds > 0:
+            return
+        left = seconds
+        while left > _TIME_EPS:
+            moving = [p for p in self.circuit.parts if isinstance(p, P.RotaryEncoder) and p.next_step()]
+            if not moving:
+                self._run_for(left)
+                return
+            for p in moving:
+                if getattr(p, "_wait", None) is None:
+                    p._wait = p.step_seconds
+            dt = min(p._wait for p in moving)
+            if dt > left + _TIME_EPS:                  # no change before this advance ends
+                self._run_for(left)
+                for p in moving:
+                    p._wait -= left
+                return
+            dt = min(dt, left)
+            if dt > _TIME_EPS:
+                self._run_for(dt)
+            for p in moving:
+                p._wait -= dt
+                if p._wait <= _TIME_EPS:               # its change is due now
+                    p.step()
+                    p._wait = p.step_seconds if p.next_step() else None
+            self._solve()
+            self._follow_encoders()
+            left -= dt
+
+    def _run_for(self, seconds):
+        """Run the circuit on by ``seconds`` with nothing changed by hand (slotted sensors' wheels turn)."""
+        wheels = any(isinstance(p, P.SlotSensor) for p in self.circuit.parts)
+        if wheels and self._counters:
+            self._solve()                          # a flag moved by hand since the last solve is counted first
+        for watcher in getattr(self.circuit, "watchers", ()):   # a display sees how long this state lasts
+            watcher.watch(self.result, seconds)
+        self.result = self.circuit.run(seconds, self.step)
+        if wheels:
+            self._turn_wheels(seconds)
+            counters, self._counters = self._counters, {}
+            try:
+                self._solve()                      # the wheels where they are now: their edges are counted
+            finally:
+                self._counters = counters
+            for net, counter in counters.items():
+                counter["level"] = self._level(net)
+
+    # --- a rotary encoder, as the Encoder library counts it (FC-S-054, QUAD) ---------------------------------------
+    INTERRUPT_PINS = ("D2", "D3")
+    _QUADRATURE = ((1, 1), (0, 1), (0, 0), (1, 0))    # CLK and DT turning clockwise: CLK (A) goes LOW first
+
+    def track_encoder(self, clk, dt):
+        """Count a rotary encoder's every change from now, as the Encoder library does with both its pins on
+        interrupts (``Encoder knob(2, 3)``): +1 a change clockwise, -1 anticlockwise, 4 a click. Only pins 2 and 3 have
+        an interrupt. ``encoder_read(clk)`` reads the count. Swap the pins and it counts the other way."""
+        a, b = self._check(clk), self._check(dt)
+        for net in (a, b):
+            if net not in self.INTERRUPT_PINS:
+                raise ValueError("%s cannot track an encoder: on a%s %s only pins 2 and 3 have an interrupt, and "
+                                 "the encoder needs both" % (net, "n" if self.TITLE[0] in "AEIOU" else "", self.TITLE))
+        if a == b:
+            raise ValueError("CLK and DT must be two different pins, not both %s" % a)
+        self.pin(a), self.pin(b)
+        self._solve()
+        self._encoders[a] = {"dt": b, "count": 0, "missed": 0,
+                             "levels": (self._encoder_level(a), self._encoder_level(b))}
+
+    def encoder_read(self, clk):
+        """How many changes ``track_encoder`` has counted on the encoder whose CLK is on ``clk`` (4 a click)."""
+        return self._tracked(clk)["count"]
+
+    def encoder_write(self, clk, count=0):
+        """Set the count, as ``knob.write(0)`` does."""
+        self._tracked(clk)["count"] = int(count)
+
+    def encoder_missed(self, clk):
+        """Changes that came too fast to tell which way (both pins changed between two looks): 0 when tracked on
+        interrupts, as here; a program that reads the pins itself, too slowly, misses some."""
+        return self._tracked(clk)["missed"]
+
+    def _tracked(self, clk):
+        net = self._check(clk)
+        if net not in self._encoders:
+            raise ValueError("no encoder is tracked on %s: call track_encoder(%r, dt) first" % (net, clk))
+        return self._encoders[net]
+
+    def _encoder_level(self, net):
+        v = self.result.v(net) if self.result.ok else 0.0
+        if v >= PIN_MODEL["high_above"]:
+            return 1
+        if v <= PIN_MODEL["low_below"]:
+            return 0
+        return self._last_read.get(net, 0)
+
+    def _follow_encoders(self):
+        for a, e in self._encoders.items():
+            now = (self._encoder_level(a), self._encoder_level(e["dt"]))
+            if now == e["levels"]:
+                continue
+            was = self._QUADRATURE.index(e["levels"])
+            moved = (self._QUADRATURE.index(now) - was) % 4
+            if moved == 1:
+                e["count"] += 1
+            elif moved == 3:
+                e["count"] -= 1
+            else:
+                e["missed"] += 1
+            e["levels"] = now
+
+    # --- DS18B20 temperature sensors on a 1-Wire bus (FC-S-055, ONEW), as OneWire and DallasTemperature do ------------
+    ONEWIRE_READ_SECONDS = 0.012       # a reset, a sensor's address and nine bytes back, at about 70 µs a bit
+
+    def onewire_search(self, name):
+        """The addresses of every DS18B20 that answers on pin ``name``, in the order a 1-Wire search finds them (as
+        ``sensors.getAddress(addr, i)`` gives them). Empty if none answers; ``onewire_problem`` then says why."""
+        return [p.address_text for p in self._onewire(name)]
+
+    def ds18b20_request(self, name, wait=True):
+        """Ask every DS18B20 on pin ``name`` to measure, as ``sensors.requestTemperatures()``: each one converts,
+        taking up to 750 ms at 12 bits. With ``wait`` (the library's default) the board's time moves on until the
+        slowest is done. Returns the seconds a conversion takes, or 0 if none answers (``onewire_problem`` says why)."""
+        sensors = self._onewire(name)
+        if not sensors:
+            return 0.0
+        now = self.circuit.time
+        for p in sensors:
+            p.pending, p.done_at = p.measure(), now + p.convert_seconds
+        seconds = max(p.convert_seconds for p in sensors)
+        if wait:
+            self.advance(seconds)
+            self._finish_conversions(sensors)
+        return seconds
+
+    def ds18b20_read(self, name, which=0):
+        """The temperature in °C of one DS18B20 on pin ``name``, as ``sensors.getTempC(addr)``: ``which`` is its place
+        in the search's order (0, 1, ...) or its address. What it last converted; 85 °C until its first conversion
+        is done. A read takes 12 ms of circuit time. ``DEVICE_DISCONNECTED_C`` (-127) if it does not answer, with
+        the reason in ``onewire_problem``."""
+        sensors = self._onewire(name)
+        p = self._which(name, sensors, which)
+        if p is None:
+            return P.DEVICE_DISCONNECTED_C
+        self._finish_conversions(sensors)
+        self.advance(self.ONEWIRE_READ_SECONDS)
+        raw = int.from_bytes(p.scratchpad()[:2], "little", signed=True)
+        return raw / 16.0
+
+    def ds18b20_resolution(self, name, bits, which=None):
+        """Set the resolution, 9 to 12 bits, of one DS18B20 on pin ``name`` (``which``), or of every one (None), as
+        ``sensors.setResolution(bits)``: fewer bits, coarser steps, faster conversions."""
+        if bits not in P.DS18B20["convert_seconds"]:
+            raise ValueError("a DS18B20's resolution is 9, 10, 11 or 12 bits, not %r" % (bits,))
+        sensors = self._onewire(name)
+        chosen = sensors if which is None else [p for p in [self._which(name, sensors, which)] if p is not None]
+        for p in chosen:
+            p.bits = bits
+        return len(chosen)
+
+    def _onewire(self, name):
+        """The DS18B20s that answer on a pin, in search order; ``onewire_problem`` says why any do not."""
+        net = self._check(name)
+        on_bus = [p for p in self.circuit.parts if isinstance(p, P.TemperatureProbe) and p.nodes[1] == net]
+        self._finish_conversions(on_bus)               # any conversion whose time is up is done, read or not
+        self.onewire_problem = ""
+        if not on_bus:
+            self.onewire_problem = "nothing answers on %s: no DS18B20's DQ is joined to it" % net
+            return []
+        self.mode(net, "input")                        # the OneWire library lets go of the line: no pull-up of its own
+        if not self.result.ok:
+            self.onewire_problem = "the circuit could not be solved, so nothing on %s could be read" % net
+            return []
+        if self.result.v(net) < PIN_MODEL["high_above"]:
+            self.onewire_problem = ("%s stays LOW (%.2f V) when the board lets go of it, so no DS18B20 can answer: a "
+                                    "1-Wire bus needs a pull-up, 4.7 kilohms from DQ to VDD"
+                                    % (net, self.result.v(net)))
+            return []
+        answering, quiet = [], []
+        for p in on_bus:
+            vdd, _dq, gnd = p.nodes
+            volts = self.result.v(vdd) - self.result.v(gnd)
+            if vdd == gnd or abs(volts) < 0.1:
+                quiet.append("%s has VDD on GND: that is parasite power, which is not simulated; give VDD 5 V"
+                             % p.name)
+            elif volts < p.min_volts:
+                quiet.append("%s has %.2f V on VDD and needs %g V" % (p.name, volts, p.min_volts))
+            else:
+                answering.append(p)
+        if quiet:
+            self.onewire_problem = "; ".join(quiet)
+        return sorted(answering, key=lambda p: [(b >> k) & 1 for b in p.address for k in range(8)])
+
+    def _which(self, name, sensors, which):
+        if isinstance(which, int):
+            if 0 <= which < len(sensors):
+                return sensors[which]
+            if sensors or not self.onewire_problem:
+                self.onewire_problem = ("there is no sensor %d on %s: %d answer%s" % (which, self._check(name),
+                                        len(sensors), "s" if len(sensors) == 1 else ""))
+            return None
+        wanted = which.hex(" ").upper() if isinstance(which, (bytes, bytearray)) else str(which).upper()
+        for p in sensors:
+            if p.address_text == wanted:
+                return p
+        self.onewire_problem = "no sensor with address %s answers on %s%s" % (
+            wanted, self._check(name), ("; " + self.onewire_problem) if self.onewire_problem else "")
+        return None
+
+    def _finish_conversions(self, sensors):
+        for p in sensors:
+            if p.done_at is not None and self.circuit.time >= p.done_at - 1e-9:
+                p.converted, p.done_at, p.pending = p.pending, None, None
+
+    # --- a touch sensor, as the CapacitiveSensor library times it (FC-S-056, CAP) -----------------------------------
+    def capacitive_sense(self, send, receive, samples=30):
+        """How long, in microseconds, a resistor from pin ``send`` takes to charge and then discharge pin ``receive``
+        and what is on it (a foil plate), added up over ``samples`` cycles, as ``cs.capacitiveSensorRaw(samples)``.
+        Bigger means more capacitance: a finger on the foil.
+
+        Each cycle, as the library does it: ``receive`` is held LOW for 10 µs and let go, ``send`` goes HIGH, and the
+        time until ``receive`` reads HIGH is measured; ``receive`` is charged right up, ``send`` goes LOW, and the time
+        until it reads LOW is measured. The circuit is solved through each edge in its own time. One cycle is
+        measured; the plate gives the same every time here, so the rest are counted as the same and the board's time
+        moves on by all of them. -2 (the library's timeout) if an edge takes over 2 s, with the reason in
+        ``touch_problem``.
+
+        The library counts turns of a loop, not microseconds: how many a microsecond depends on the chip, its clock
+        and the library's version, so compare readings with each other, not with a real board's numbers."""
+        tx, rx = self._check(send), self._check(receive)
+        if tx == rx:
+            raise ValueError("send and receive must be two different pins, not both %s" % tx)
+        samples = int(samples)
+        if samples < 1:
+            raise ValueError("samples must be 1 or more, not %r" % (samples,))
+        self.touch_problem = ""
+        limit = P.TOUCH["timeout_seconds"]
+        self.write(tx, 0)
+        self.write(rx, 0)                              # the plate emptied
+        self.advance(10e-6)
+        self.mode(rx, "input")
+        self.write(tx, 1)
+        rise = self._edge(rx, True, limit)
+        if rise is None:
+            self.touch_problem = ("%s never read HIGH within %g s of %s going HIGH: is there a resistor from %s to %s?"
+                                  % (rx, limit, tx, tx, rx))
+            self.write(tx, 0)
+            return -2
+        self.write(rx, 1)                              # charged right up, for a moment
+        self.advance(1e-6)
+        self.mode(rx, "input")
+        self.write(tx, 0)
+        fall = self._edge(rx, False, limit)
+        if fall is None:
+            self.touch_problem = ("%s never read LOW within %g s of %s going LOW: something holds it up"
+                                  % (rx, limit, tx))
+            return -2
+        self.touch_last = (rise, fall)
+        if samples > 1:
+            self.advance((samples - 1) * (rise + fall + 11e-6))
+        return int(round(samples * (rise + fall) * 1e6))
+
+    def _edge(self, net, rising, limit):
+        """Seconds until ``net`` crosses the pin's HIGH (or LOW) threshold, stepping the circuit through its own time;
+        None if it has not by ``limit``. The crossing is found between two steps, each at most a twentieth of the time
+        so far."""
+        target = PIN_MODEL["high_above"] if rising else PIN_MODEL["low_below"]
+        before = self.result.v(net) if self.result.ok else 0.0
+        t = 0.0
+        while t < limit:
+            dt = min(max(0.25e-6, 0.05 * t), limit - t)
+            self.result = self.circuit.run(dt)
+            if not self.result.ok:
+                return None
+            v = self.result.v(net)
+            t += dt
+            if (v >= target) if rising else (v <= target):
+                share = (target - before) / (v - before) if v != before else 1.0
+                return t - dt + share * dt
+            before = v
+        return None
 
     def now(self):
         """Solve for this moment, without moving time, and return the Result (also kept as ``nano.result``)."""
@@ -604,6 +977,51 @@ class Nano:
                 p.powered = self.result.v(vcc) - self.result.v(gnd) >= p.min_volts
         if self._counters:
             self._count_changes()
+
+    # --- infrared (FC-S-061) ---------------------------------------------------------------------------------------
+    def ir_receiver(self, pin):
+        """Read the infrared receiver whose OUT is on ``pin``, as IRremote's ``IrReceiver.begin(pin)``: an
+        ``infrared.IRIn`` with ``decode()``, ``decoded`` and ``resume()``."""
+        from .infrared import IRIn
+        return IRIn(self, pin)
+
+    def _ir_levels(self, rx, pin):
+        """Whether the receiver's LOW and HIGH reach ``pin`` as LOW and HIGH, and it has the supply it needs: solved
+        once with OUT pulled LOW and once with it let go, then kept until a part is added or taken away."""
+        cache = getattr(self, "_ir_checked", {})
+        key = (rx.name, pin, self.circuit.revision)
+        if key in cache:
+            return cache[key]
+        out, gnd, vcc = rx.nodes
+        saved = rx.active
+        seen = {}
+        for active in (True, False):
+            rx.active = active
+            self._solve()
+            if not self.result.ok:
+                seen = None
+                break
+            sol = self.result.solution
+            seen[active] = (sol.v(pin), sol.v(vcc) - sol.v(gnd))
+        rx.active = saved
+        self._solve()
+        if seen is None:
+            problem = "the circuit could not be solved"
+        elif seen[False][1] < P.IR["min_volts"]:
+            problem = ("%s's VCC is %.2f V, under the %.1f V a VS1838B needs: it hears nothing"
+                       % (rx.name, seen[False][1], P.IR["min_volts"]))
+        elif seen[False][0] < PIN_MODEL["high_above"]:
+            problem = ("%s's OUT, let go, reaches %s at %.2f V, under the %.1f V the board reads as HIGH: something "
+                       "pulls it down harder than its own pull-up" % (rx.name, pin, seen[False][0],
+                                                                    PIN_MODEL["high_above"]))
+        elif seen[True][0] > PIN_MODEL["low_below"]:
+            problem = ("%s's OUT, pulling LOW, reaches %s at %.2f V, over the %.1f V the board reads as LOW"
+                       % (rx.name, pin, seen[True][0], PIN_MODEL["low_below"]))
+        else:
+            problem = None
+        cache[key] = problem
+        self._ir_checked = cache
+        return problem
 
 
 class Uno(Nano):
@@ -659,6 +1077,156 @@ class Uno(Nano):
     def advance(self, seconds):
         self._follow_13()
         super().advance(seconds)
+
+
+
+def _hsv(hue, sat=255, val=255):
+    """(r, g, b) for a hue of 0 to 65535 round the colour wheel (red, yellow, green, cyan, blue, magenta), a saturation
+    and a value of 0 to 255: plain HSV, near Adafruit's ColorHSV but not its exact numbers."""
+    h = (hue % 65536) / 65536.0 * 6.0
+    k, frac = int(h), h - int(h)
+    v, s = val / 255.0, sat / 255.0
+    p, q, t = v * (1 - s), v * (1 - s * frac), v * (1 - s * (1 - frac))
+    rgb = [(v, t, p), (q, v, p), (p, v, t), (p, q, v), (t, p, v), (v, p, q)][k]
+    return tuple(int(round(255 * c)) for c in rgb)
+
+
+class NeoPixel:
+    """A strip of WS2812B pixels on one pin, as the Adafruit_NeoPixel library has it: set colours in a buffer, then
+    ``show()`` sends the whole frame. Make one with ``board.neopixel(pin, count)``.
+
+    ``show()`` checks the wiring and the voltages, sends ``count`` pixels of 24 bits (green, red, blue: ``frame``),
+    and holds the line LOW to latch them; the board's time moves on by all of it (``last_show_seconds``). The ring on
+    the pin then shows the colours. If it cannot, nothing is latched and ``problem`` says why."""
+
+    def __init__(self, board, pin, count):
+        self.board, self.pin, self.count = board, board._check(pin), int(count)
+        self.buffer = [(0, 0, 0)] * self.count
+        self.brightness = 255
+        self.problem = None
+        self.frame = b""
+        self.last_show_seconds = 0.0
+
+    @staticmethod
+    def color(r, g, b):
+        """The colour packed as one number, 0xRRGGBB, as ``strip.Color(r, g, b)``."""
+        return (int(r) & 255) << 16 | (int(g) & 255) << 8 | (int(b) & 255)
+
+    @staticmethod
+    def color_hsv(hue, sat=255, val=255):
+        """A colour round the wheel, packed (hue 0 to 65535), as ``strip.ColorHSV``."""
+        return NeoPixel.color(*_hsv(hue, sat, val))
+
+    def _scaled(self, rgb):
+        """The library scales each colour as it is set, by brightness + 1 out of 256 (255 leaves it as it is)."""
+        if self.brightness >= 255:
+            return tuple(rgb)
+        return tuple((c * (self.brightness + 1)) >> 8 for c in rgb)
+
+    def set_pixel_color(self, n, r, g=None, b=None):
+        """Pixel ``n``'s colour: ``(n, r, g, b)`` or ``(n, packed)``. Out of range does nothing, as the library."""
+        if g is None:
+            r, g, b = (r >> 16) & 255, (r >> 8) & 255, r & 255
+        if 0 <= n < self.count:
+            self.buffer[n] = self._scaled((min(255, max(0, int(r))), min(255, max(0, int(g))), min(255, max(0, int(b)))))
+
+    def fill(self, color=0, first=0, count=None):
+        last = self.count if count is None else min(self.count, first + count)
+        for n in range(first, last):
+            self.set_pixel_color(n, color)
+
+    def clear(self):
+        self.buffer = [(0, 0, 0)] * self.count
+
+    def set_brightness(self, value):
+        """0 to 255: colours set from now on are scaled by it (as the library, colours already set are not)."""
+        self.brightness = min(255, max(0, int(value)))
+
+    def get_pixel_color(self, n):
+        return self.color(*self.buffer[n]) if 0 <= n < self.count else 0
+
+    def num_pixels(self):
+        return self.count
+
+    def _ring(self):
+        """The ring whose DIN is on this pin, straight or through one resistor (the usual few hundred ohms)."""
+        c = self.board.circuit
+        near = {self.pin}
+        for p in c.parts:
+            if isinstance(p, P.Resistor) and self.pin in p.nodes:
+                near |= set(p.nodes)
+        rings = [p for p in c.parts if isinstance(p, P.PixelRing) and p.nodes[1] in near]
+        return rings[0] if rings else None
+
+    def show(self):
+        """Send the frame and latch it. Returns True if the ring took it."""
+        board, pin = self.board, self.pin
+        self.problem = None
+        ring = self._ring()
+        frame_seconds = self.count * P.PIXELS["bits_per_pixel"] * P.PIXELS["bit_seconds"]
+        self.frame = bytes(c for r, g, b in self.buffer for c in (g, r, b))
+        if ring is None:
+            self.problem = ("no pixel ring has its DIN on %s (straight, or through one resistor): the frame goes "
+                            "nowhere" % pin)
+        else:
+            board.write(pin, 1)                               # a HIGH on the data line, to check it reaches DIN
+            vdd = board.volts(ring.nodes[0]) - board.volts(ring.nodes[2])
+            din = board.volts(ring.nodes[1]) - board.volts(ring.nodes[2])
+            if vdd < P.PIXELS["min_supply_volts"]:
+                self.problem = ("%s's VDD is %.2f V, under the %.1f V its pixels need: it takes no colours"
+                                % (ring.name, vdd, P.PIXELS["min_supply_volts"]))
+            elif din < P.PIXELS["high_share"] * vdd:
+                self.problem = ("a HIGH on %s reaches %s's DIN at %.2f V, under %.1f of its VDD (%.2f V): the pixels "
+                                "cannot read the data" % (pin, ring.name, din, P.PIXELS["high_share"],
+                                                          P.PIXELS["high_share"] * vdd))
+        board.write(pin, 0)                                   # the line rests LOW, which latches the frame
+        board.advance(frame_seconds + P.PIXELS["reset_seconds"])
+        self.last_show_seconds = frame_seconds + P.PIXELS["reset_seconds"]
+        if self.problem:
+            return False
+        ring.latch(self.buffer)                               # pixels past a short frame keep their colours
+        board.now()
+        return True
+
+    def current(self):
+        """The ring's supply current now, in amps (None if no ring is on the pin)."""
+        ring = self._ring()
+        return None if ring is None else P.report(ring, self.board.result.solution)["amps"]
+
+
+class ServoOut:
+    """The Arduino Servo library on one pin: a pulse every 20 ms whose width asks for an angle (``write``), 544 µs
+    for 0 degrees to 2400 µs for 180. Made by ``board.servo(pin)``. On an Uno the library takes Timer1, so pins 9 and
+    10 can no longer do analogWrite."""
+
+    def __init__(self, board, pin):
+        self.board, self.pin = board, board._check(pin)
+        self.write_microseconds(1500)
+
+    def write(self, value):
+        """An angle, 0 to 180; a value of 544 or more is taken as microseconds, as the library does."""
+        if value >= P.SERVO_PULSE[0] * 1e6:
+            return self.write_microseconds(value)
+        angle = min(180.0, max(0.0, float(value)))
+        lo, hi = P.SERVO_PULSE[0] * 1e6, P.SERVO_PULSE[1] * 1e6
+        self.board.servo_write(self.pin, angle)       # the board's own Servo.write (FC-S-035)
+        self.microseconds = lo + (hi - lo) * angle / 180.0
+
+    def write_microseconds(self, us):
+        us = min(P.SERVO_PULSE[1] * 1e6, max(P.SERVO_PULSE[0] * 1e6, float(us)))
+        p = self.board.pin(self.pin)
+        p.mode, p.level, p.duty, p.hertz = "output", 0, us * 1e-6 / 0.020, 50.0
+        self.microseconds = us
+        self.board._solve()
+
+    def read(self):
+        """The angle last written, as the library gives it back (a whole number)."""
+        lo, hi = P.SERVO_PULSE[0] * 1e6, P.SERVO_PULSE[1] * 1e6
+        return int(round(180.0 * (self.microseconds - lo) / (hi - lo)))
+
+    def detach(self):
+        """No more pulses: the servo stays where it is."""
+        self.board.write(self.pin, 0)
 
 
 BOARDS = {"nano": Nano, "uno": Uno}

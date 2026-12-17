@@ -55,6 +55,8 @@ class Circuit:
         self.parts.append(part)
         self._x = None
         self.revision += 1
+        if hasattr(part, "watch"):                     # a part that moves with time (a servo) is told of it
+            self.__dict__.setdefault("watchers", []).append(part)
         return part
 
     def _auto(self, prefix):
@@ -242,10 +244,11 @@ class Circuit:
         """A passive piezo buzzer (a 27 mm disc): play it with ``board.tone(pin, hertz)``."""
         return self.add(P.Piezo(name or self._auto("PZ"), farads=farads), a, b)
 
-    def servo(self, plus, gnd, signal, load="moving", name=None):
-        """A hobby servo (SG90-like) as a load: ``load`` is "idle", "moving" or "stalled". Turn it with
-        ``board.servo_write(pin, degrees)``."""
-        return self.add(P.Servo(name or self._auto("SERVO"), load=load), plus, gnd, signal)
+    def servo(self, plus, gnd, signal, load="moving", angle=90.0, name=None):
+        """A hobby servo (SG90-like) as a load: ``load`` is "idle", "moving" or "stalled"; its arm at ``angle``. Turn
+        it with ``board.servo_write(pin, degrees)`` (or ``board.servo(pin)``): its arm turns as the board's time
+        goes on."""
+        return self.add(P.Servo(name or self._auto("SERVO"), load=load, angle=angle), plus, gnd, signal)
 
     def tmp36(self, vs, out, gnd, celsius=25.0, name=None):
         """A TMP36 temperature sensor: ``out`` is 0.5 V plus 10 mV per degree Celsius."""
@@ -259,6 +262,37 @@ class Circuit:
         """A 16x2 display with an I2C backpack at ``address``; on an Uno, ``sda`` is A4 and ``scl`` A5. A compiled
         sketch drives it (``firmware.run``)."""
         return self.add(P.I2cLcd(name or self._auto("LCD"), address=address, pullups=pullups), vcc, gnd, sda, scl)
+
+    def rotary_encoder(self, vcc, gnd, clk, dt, sw, name=None):
+        """A rotary encoder module: VCC, GND, and its CLK (A), DT (B) and SW (push) pins. ``.turn(clicks)`` turns it."""
+        return self.add(P.RotaryEncoder(name or self._auto("K")), vcc, gnd, clk, dt, sw)
+
+    def ds18b20(self, vdd, dq, gnd, celsius=22.0, module=False, name=None):
+        """A DS18B20 temperature sensor (``T1``, ...). Many can share one DQ wire; it needs a 4.7 kilohm pull-up from DQ
+        to VDD (``module=True``: on a breakout board that has one). Read it with ``board.ds18b20_request(pin)`` and
+        ``board.ds18b20_read(pin, which)``."""
+        return self.add(P.TemperatureProbe(name or self._auto("T"), celsius=celsius, module=module), vdd, dq, gnd)
+
+    def touch_plate(self, plate, gnd="GND", touched=False, name=None):
+        """A touch sensor made of foil (``F1``, ...) on net ``plate``: a small capacitor to ``gnd`` that grows when
+        touched. Join it to a pin, and that pin to another through a resistor of 1 megohm or more; read it with
+        ``board.capacitive_sense(send, receive)``. ``.touched`` puts a finger on it."""
+        return self.add(P.TouchPlate(name or self._auto("F"), touched=touched), plate, gnd)
+
+    def pixel_ring(self, vdd, din, gnd="GND", count=16, name=None):
+        """A ring of ``count`` WS2812B colour pixels (``RING1``, ...): VDD and GND power it, DIN takes colours from a
+        pin (through a resistor of a few hundred ohms, as is usual). Drive it with ``board.neopixel(pin, count)``."""
+        return self.add(P.PixelRing(name or self._auto("RING"), count=count), vdd, din, gnd)
+
+    def card_reader(self, sda, sck, mosi, miso, rst, vcc="3V3", gnd="GND", uids="DEADBEEF", name=None):
+        """An RC522 card reader module (``RFID1``, ...) on SPI, powered at 3.3 V; ``uids`` the cards it knows (8 hex
+        digits each). Drive it with ``rfid.MFRC522(board, ss, rst)``; ``.hold(card)`` puts a card on it."""
+        return self.add(P.CardReader(name or self._auto("RFID"), uids=uids), vcc, gnd, sda, sck, mosi, miso, rst)
+
+    def ir_receiver(self, out, vcc="5V", gnd="GND", name=None):
+        """An infrared receiver module (``IR1``, ...), a VS1838B: OUT goes LOW for each burst of 38 kHz light. Aim an
+        ``infrared.Remote`` at it, and read it with ``board.ir_receiver(pin)``."""
+        return self.add(P.IRReceiver(name or self._auto("IR")), out, gnd, vcc)
 
     def records(self, board=False):
         """Every part's record (``Part.record``); the board's own parts too with ``board=True``."""
@@ -275,7 +309,10 @@ class Circuit:
         raise KeyError(name)
 
     def remove(self, name):
-        self.parts.remove(self[name])
+        part = self[name]
+        self.parts.remove(part)
+        if part in getattr(self, "watchers", ()):
+            self.watchers.remove(part)
         self._x = None
         self.revision += 1
 
@@ -737,8 +774,10 @@ def _explain_servo(p, r, circuit):
     angle = P.servo_angle(q)
     told = ("%s's pulses tell it to turn to %d degrees" % (q.name, round(angle)) if angle is not None else
             "nothing sends it servo pulses, so it holds where it is")
-    return ("%s is %s: %s. It draws %s from its %s supply." % (p.name, p.load, told, _si(r["amps"], "A"),
-                                                              _si(r["volts"], "V")))
+    turning = ", turning to %.0f" % p.target if p.moving and p.target is not None else ""
+    arm = "Its arm is at %.0f degrees%s." % (p.angle, turning)
+    return ("%s is %s: %s. %s It draws %s from its %s supply." % (p.name, p.load, told, arm, _si(r["amps"], "A"),
+                                                                 _si(r["volts"], "V")))
 
 
 def _explain_switch(p, r):
@@ -853,7 +892,8 @@ class Result:
                                      "hot, and its voltage would fall." % (p.name, _si(p.ohms, "Ω"), _si(amps, "A"))))
             if rt.max_volts and not getattr(p, "board_part", False):
                 found += _over_voltage(p, r, self.circuit)
-            if (isinstance(p, P.Diode) and r["volts"] < -1.0 and not (set(p.nodes) & floating)
+            if (isinstance(p, P.Diode) and not isinstance(p, P.Segment) and r["volts"] < -1.0
+                    and not (set(p.nodes) & floating)
                     and not _across_a_load(p, self.circuit)):
                 found.append(Problem("reversed", p.name, "%s is reverse biased: its cathode is %s above its anode, "
                                      "so only %s flows. %s conducts only from anode (+) to cathode (-)."
@@ -876,6 +916,9 @@ class Result:
         bus = i2c.bus_problems(self.circuit, self.solution)
         weak = {q.part for q in bus if q.kind == "i2c_weak_pullups"}   # said better there: no pull-up on the bus
         found = [q for q in found if not (q.kind == "floating" and q.part in weak)] + bus
+        for p in self.circuit.parts:                   # what a part says about itself (a 3.3 V part's inputs)
+            if hasattr(p, "warnings"):
+                found += [Problem(kind, p.name, message) for kind, message in p.warnings(self.solution)]
         return found
 
     def explain(self, name):
@@ -1052,6 +1095,35 @@ class Result:
         elif isinstance(p, P.Potentiometer):
             text = ("%s is turned %d%% of the way; its wiper sits at %s." % (name, round(100 * p.turn),
                                                                             _si(r["wiper_volts"], "V")))
+        elif isinstance(p, P.RotaryEncoder):
+            a, b = p.contacts
+            text = ("%s is %d click%s from where it started (%d changes); A is %s, B is %s, and it is %s."
+                    % (name, p.clicks, "" if abs(p.clicks) == 1 else "s", p.steps, "closed" if a else "open",
+                       "closed" if b else "open", "pressed" if p.pressed else "not pressed"))
+        elif isinstance(p, P.TemperatureProbe):
+            text = ("%s, a DS18B20 (address %s) with DQ on %s, feels %g °C; at %d bits a conversion would give %g °C "
+                    "(steps of %g °C), and it last converted %g °C. It is powered with %s and draws %s%s."
+                    % (name, p.address_text, p.nodes[1], p.celsius, p.bits, p.measure(), p.step, p.converted,
+                       _si(r["volts"], "V"), _si(r["amps"], "A"), ", its pull-up included" if p.module else ""))
+            if r["volts"] < p.min_volts:
+                text += " That is too little to work: it needs %g V." % p.min_volts
+        elif isinstance(p, P.TouchPlate):
+            text = ("%s, a foil touch plate, is %s: %s to its surroundings (%s of foil and wire%s), with %s on it."
+                    % (name, "touched" if p.touched else "not touched", _si(p.farads, "F"), _si(p.plate_farads, "F"),
+                       (", %s of body" % _si(p.body_farads, "F")) if p.touched else "", _si(r["volts"], "V")))
+        elif isinstance(p, P.PixelRing):
+            lit = sum(1 for rgb in p.pixels if any(rgb))
+            text = ("%s, a ring of %d colour pixels, has %d lit and draws %s from its supply at %s."
+                    % (name, p.count, lit, _si(r["amps"], "A"), _si(r["volts"], "V")))
+        elif isinstance(p, P.CardReader):
+            card = p.card
+            text = ("%s, an RC522 card reader, has %s on it and draws %s at %s."
+                    % (name, ("card %s" % card.hex().upper()) if card else "no card", _si(r["amps"], "A"),
+                       _si(r["volts"], "V")))
+        elif isinstance(p, P.IRReceiver):
+            text = ("%s, an infrared receiver, %s: its OUT is at %s; it draws %s."
+                    % (name, "is hearing a burst" if p.active else "hears nothing now", _si(r["out_volts"], "V"),
+                       _si(r["amps"], "A")))
         elif isinstance(p, P.Switch):
             text = "%s is %s: %s flows through it." % (name, "closed" if p.closed else "open", _si(r["amps"], "A"))
         elif isinstance(p, P.SoilProbe):

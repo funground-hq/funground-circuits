@@ -2389,6 +2389,359 @@ class ShiftRegister(Part):
         return format(self.storage, "08b")
 
 
+HC = {"output_ohms": HC595["output_ohms"], "min_volts": HC595["min_volts"], "high_share": HC595["high_share"],
+      "low_share": HC595["low_share"], "chip_amps": 0.050}       # CIR-14: the 74HC gates, flip-flops and counters
+
+
+@dataclass
+class _LogicChip(Part):
+    """What every 74HC logic chip here shares (CIR-14): its inputs read HIGH or LOW at each solve, it works out what
+    it does next (``step``), and its outputs are switches to VCC or GND behind ``output_ohms``.
+
+    A subclass gives ``inputs`` and ``outputs`` (terminal names), ``power_up(noise)`` (``memory``: what it holds when first
+    powered, anything on a real one, here fixed by its name), ``step(levels, last, state)`` (its next state, from its
+    inputs now and at the last solve) and ``drive(state, levels)`` (each output: True HIGH, False LOW, None let go).
+    ``Circuit._logic`` calls ``begin`` once before it settles the chips, then ``sense`` and ``commit`` each round."""
+    output_ohms: float = HC["output_ohms"]
+    fidelity = "simplified"
+    inputs = ()
+    outputs = ()
+    rating: Rating = field(default_factory=lambda: Rating(
+        absolute_current=HC["chip_amps"],
+        source="74HC datasheets: 50 mA through its VCC or its GND, absolute maximum", label="datasheet"))
+    units = {"output_ohms": ("Ω", "each output's resistance, HIGH or LOW")}
+    sources = {"output_ohms": ("typical", "a 74HC datasheet's typical output at 4 to 6 mA, about 30 Ω (rounded)")}
+    unknowns = ("Its timing is not modelled: how long an output takes to change after an input, and how fast it can "
+                "be clocked.",
+                "The limit of a single output is not checked, only all of them together through its VCC or GND.")
+
+    def __post_init__(self):
+        self.memory = self.power_up(random.Random(self.name))   # anything at power-up, but the same each run
+        self._levels = None                            # its inputs at the last solve, HIGH or LOW (and powered)
+        self._next = None
+        self._seen = []                                # its states in this settling (Circuit._logic), oldest first
+
+    def params(self):
+        return {"output_ohms": self.output_ohms}
+
+    # --- what a subclass gives ---------------------------------------------------------------------------------------
+    def power_up(self, noise):
+        raise NotImplementedError
+
+    def step(self, levels, last, state):
+        raise NotImplementedError
+
+    def drive(self, state, levels):
+        raise NotImplementedError
+
+    # --- what it is on the circuit -------------------------------------------------------------------------------------
+    def net(self, terminal):
+        return self.nodes[self.terminals.index(terminal)]
+
+    def driving(self):
+        """{output: True (HIGH), False (LOW) or None (let go)} now. Nothing drives below its least VCC."""
+        if self._levels is not None and not self._levels["powered"]:
+            return {o: None for o in self.outputs}
+        return self.drive(self.memory, self._levels)
+
+    def resistors(self):
+        """Its parts on the circuit, as (suffix, a, b, ohms): a switch from each output to VCC and one to GND (one of
+        them on while it drives), and a tiny leak from each input."""
+        vcc, gnd = self.net("vcc"), self.net("gnd")
+        out = []
+        driving = self.driving()
+        for what in self.outputs:
+            q, high = self.net(what), driving.get(what)
+            out.append((what + "h", q, vcc, self.output_ohms if high is True else 1.0 / GMIN))
+            out.append((what + "l", q, gnd, self.output_ohms if high is False else 1.0 / GMIN))
+        for what in self.inputs:                       # "in_": an input's name may be an output's and a side ("bl")
+            out.append(("in_" + what, self.net(what), gnd, 1.0 / GMIN))
+        return out
+
+    def stamp(self, s, x, t):
+        for _, a, b, ohms in self.resistors():
+            s.conductance(a, b, 1.0 / ohms)
+
+    def dc_paths(self):
+        return [(a, b) for _, a, b, ohms in self.resistors() if ohms < 1.0 / GMIN]
+
+    def report(self, sol):
+        """``volts``: VCC to GND; ``amps``: the larger of what flows in at VCC and out at GND, which its rating is
+        for; ``source_amps`` and ``sink_amps``: each."""
+        vcc, gnd = self.net("vcc"), self.net("gnd")
+        source = sink = 0.0
+        for what, high in self.driving().items():
+            if high is True:
+                source += _voltage(sol, vcc, self.net(what)) / self.output_ohms
+            elif high is False:
+                sink += _voltage(sol, self.net(what), gnd) / self.output_ohms
+        v = _voltage(sol, vcc, gnd)
+        amps = max(source, sink)
+        return {"volts": v, "amps": amps, "watts": v * amps, "source_amps": source, "sink_amps": sink}
+
+    # --- its logic -----------------------------------------------------------------------------------------------------
+    def begin(self):
+        """A new settling starts (Circuit._logic): forget the states of the last one."""
+        self._seen = [self.memory]
+
+    def sense(self, sol):
+        """Read its inputs from ``sol`` and work out what it does next (``commit`` does it), so that chips clocked
+        together each use what the others held before. True if its outputs will change."""
+        vcc, gnd = self.net("vcc"), self.net("gnd")
+        supply = _voltage(sol, vcc, gnd)
+        last = self._levels or {}
+        levels = {"powered": supply >= HC["min_volts"]}
+        for what in self.inputs:
+            v = _voltage(sol, self.net(what), gnd)
+            levels[what] = (True if v >= HC["high_share"] * supply else
+                            False if v <= HC["low_share"] * supply else last.get(what, False))
+        state = self.memory
+        if levels["powered"]:
+            state = self.step(levels, last if self._levels is not None else levels, self.memory)
+        self._next = (levels, state)
+        before = self.driving()
+        after = ({o: None for o in self.outputs} if not levels["powered"] else self.drive(state, levels))
+        return before != after or levels["powered"] != last.get("powered", levels["powered"])
+
+    def commit(self):
+        self._levels, self.memory = self._next
+        self._seen = (self._seen + [self.memory])[-3:]
+
+    @property
+    def lines(self):
+        """Its outputs as characters in ``outputs`` order: 1 HIGH, 0 LOW, - let go."""
+        return "".join({True: "1", False: "0", None: "-"}[v] for v in (self.driving()[o] for o in self.outputs))
+
+    def bit(self, output):
+        """One output now: 1 HIGH, 0 LOW, None let go."""
+        v = self.driving()[output]
+        return None if v is None else int(v)
+
+
+GATES = {                        # chip -> (what each of its four gates is, the gate's rule)
+    "74hc00": ("NAND", lambda a, b: not (a and b)),
+    "74hc08": ("AND", lambda a, b: a and b),
+    "74hc32": ("OR", lambda a, b: a or b),
+    "74hc86": ("XOR", lambda a, b: a != b),
+}
+
+
+@dataclass
+class GateChip(_LogicChip):
+    """A 74HC00, 74HC08, 74HC32 or 74HC86: four gates of two inputs each, all of one sort (NAND, AND, OR or XOR). CIR-14.
+
+    Gate 1 takes 1A and 1B and drives 1Y, and so on to gate 4. All four chips share one pinout:
+
+    ::
+
+        1A 1 ─┐ ┌─ 14 VCC
+        1B 2  │ │  13 4B
+        1Y 3  │ │  12 4A
+        2A 4  │ │  11 4Y
+        2B 5  │ │  10 3B
+        2Y 6  │ │   9 3A
+       GND 7 ─┘ └─  8 3Y
+
+    Each gate's output follows its inputs at the next solve. Gates wired into each other (a latch from two NANDs)
+    settle over several solves, as ``Circuit._logic`` runs them. Two gates of one chip racing each other (both
+    changing back and forth) are settled as a real pair is, by which one is faster: here the faster is fixed by the
+    chip's name, as a real chip's is fixed by how it was made."""
+    chip: str = "74hc00"
+    kind = "gates"
+    inputs = ("1a", "1b", "2a", "2b", "3a", "3b", "4a", "4b")
+    outputs = ("1y", "2y", "3y", "4y")
+    outputs_may_be_unused = outputs
+    terminals = ("vcc", "gnd") + inputs + outputs
+    assumptions = ("Simplified: its logic, at each solve, so nothing about timing is modelled. An input is HIGH above "
+                   "0.7 of its VCC and LOW below 0.3 of it, and between the two keeps what it was. Each output is a "
+                   "switch to VCC or to GND behind 30 ohms. Its outputs at power-up are a fixed pattern from its name. "
+                   "Two of its gates that would change back and forth together are settled by letting the faster one "
+                   "change first. It does nothing below 2 V. Its inputs draw nothing.")
+    units = {**_LogicChip.units, "chip": ("", "which chip: 74HC00 (NAND), 74HC08 (AND), 74HC32 (OR) or 74HC86 (XOR)")}
+    model_values = (("high_share", 0.7, "", 0.7), ("low_share", 0.3, "", 0.3), ("output_ohms", 30, "Ω", 30.0),
+                    ("min_volts", 2, "V", 2.0))
+
+    def __post_init__(self):
+        self.chip = self.chip.lower()
+        if self.chip not in GATES:
+            raise ValueError("a gate chip is one of %s, not %r" % (", ".join(c.upper() for c in GATES), self.chip))
+        super().__post_init__()
+        self._order = random.Random(self.name + " speed").sample(range(4), 4)   # its gates, fastest first
+
+    def params(self):
+        return {"chip": self.chip, **super().params()}
+
+    @property
+    def gate(self):
+        """The sort of gate it has four of: "NAND", "AND", "OR" or "XOR"."""
+        return GATES[self.chip][0]
+
+    def power_up(self, noise):
+        return tuple(bool(noise.getrandbits(1)) for _ in range(4))
+
+    def step(self, levels, last, state):
+        rule = GATES[self.chip][1]
+        target = tuple(bool(rule(levels["%da" % k], levels["%db" % k])) for k in range(1, 5))
+        changing = [k for k in range(4) if target[k] != state[k]]
+        if len(changing) > 1 and len(self._seen) >= 2 and target == self._seen[-2]:
+            fastest = min(changing, key=self._order.index)          # a race: the faster gate changes first
+            return tuple(target[k] if k == fastest else state[k] for k in range(4))
+        return target
+
+    def drive(self, state, levels):
+        return {"%dy" % (k + 1): state[k] for k in range(4)}
+
+
+@dataclass
+class FlipFlop(_LogicChip):
+    """A 74HC74: two D flip-flops, each one bit of memory. CIR-14.
+
+    At the rise of its clock CP (LOW to HIGH), a flip-flop takes what D is and holds it: Q shows it, Q̄ (``qn``) the
+    opposite, until the next rise. Between rises, D can do anything. S̄D (``sd``, set) LOW makes Q HIGH at once, R̄D
+    (``rd``, reset) LOW makes it LOW, whatever the clock does; both LOW make Q and Q̄ both HIGH, which is not a bit at
+    all. Pinout: 1R̄D 1, 1D 2, 1CP 3, 1S̄D 4, 1Q 5, 1Q̄ 6, GND 7, 2Q̄ 8, 2Q 9, 2S̄D 10, 2CP 11, 2D 12, 2R̄D 13, VCC 14."""
+    kind = "74hc74"
+    inputs = ("1d", "1cp", "1sd", "1rd", "2d", "2cp", "2sd", "2rd")
+    outputs = ("1q", "1qn", "2q", "2qn")
+    outputs_may_be_unused = outputs
+    terminals = ("vcc", "gnd") + inputs + outputs
+    assumptions = ("Simplified: its logic, at each solve. A clock's rise is seen when a solve finds it HIGH after one "
+                   "that found it LOW, as when a program writes a pin: so nothing about timing is modelled, and D is "
+                   "taken as it is at that solve. An input is HIGH above 0.7 of its VCC and LOW below 0.3 of it, and "
+                   "between the two keeps what it was. Each output is a switch to VCC or to GND behind 30 ohms. Its "
+                   "bits at power-up are a fixed pattern from its name. When set and reset go HIGH together, Q stays "
+                   "HIGH. It does nothing below 2 V. Its inputs draw nothing.")
+    model_values = GateChip.model_values
+    unknowns = _LogicChip.unknowns + (
+        "Where a real one lands when set and reset are let go at the same moment is not known: it may be either.",)
+
+    def power_up(self, noise):
+        return tuple(bool(noise.getrandbits(1)) for _ in range(2))
+
+    def step(self, levels, last, state):
+        out = []
+        for k, q in zip("12", state):
+            sd, rd = levels[k + "sd"], levels[k + "rd"]
+            if not sd:
+                q = True
+            elif not rd:
+                q = False
+            elif levels[k + "cp"] and not last[k + "cp"]:
+                q = levels[k + "d"]
+            out.append(q)
+        return tuple(out)
+
+    def drive(self, state, levels):
+        out = {}
+        for k, q in zip("12", state):
+            both = levels is not None and not levels[k + "sd"] and not levels[k + "rd"]
+            out[k + "q"], out[k + "qn"] = (True, True) if both else (q, not q)
+        return out
+
+    def held(self, which=1):
+        """What flip-flop ``which`` (1 or 2) holds: 1 or 0."""
+        return int(self.memory[which - 1])
+
+
+@dataclass
+class Counter(_LogicChip):
+    """A 74HC393: two 4-bit binary counters. CIR-14.
+
+    Each counts the falls of its clock CP̄ (``cp``, HIGH to LOW): Q0 to Q3 show the count in binary, 0 to 15, then it
+    starts again at 0. MR (``mr``, master reset) HIGH holds it at 0. Q3 of the first joined to CP̄ of the second makes
+    one 8-bit counter, 0 to 255: the second counts each time the first starts again. Pinout: 1CP̄ 1, 1MR 2, 1Q0 3,
+    1Q1 4, 1Q2 5, 1Q3 6, GND 7, 2Q3 8, 2Q2 9, 2Q1 10, 2Q0 11, 2MR 12, 2CP̄ 13, VCC 14."""
+    kind = "74hc393"
+    inputs = ("1cp", "1mr", "2cp", "2mr")
+    outputs = ("1q0", "1q1", "1q2", "1q3", "2q0", "2q1", "2q2", "2q3")
+    outputs_may_be_unused = outputs
+    terminals = ("vcc", "gnd") + inputs + outputs
+    assumptions = ("Simplified: its logic, at each solve. A clock's fall is seen when a solve finds it LOW after one "
+                   "that found it HIGH, as when a program writes a pin: so nothing about timing is modelled, and the "
+                   "short wrong counts a real ripple counter shows while its bits change one after another do not "
+                   "appear. An input is HIGH above 0.7 of its VCC and LOW below 0.3 of it, and between the two keeps "
+                   "what it was. Each output is a switch to VCC or to GND behind 30 ohms. Its counts at power-up are a "
+                   "fixed pattern from its name. It does nothing below 2 V. Its inputs draw nothing.")
+    model_values = (("high_share", 0.7, "", 0.7), ("low_share", 0.3, "", 0.3), ("output_ohms", 30, "Ω", 30.0),
+                    ("min_volts", 2, "V", 2.0))
+
+    def power_up(self, noise):
+        return (noise.getrandbits(4), noise.getrandbits(4))
+
+    def step(self, levels, last, state):
+        out = []
+        for k, n in zip("12", state):
+            if levels[k + "mr"]:
+                n = 0
+            elif last[k + "cp"] and not levels[k + "cp"]:
+                n = (n + 1) & 15
+            out.append(n)
+        return tuple(out)
+
+    def drive(self, state, levels):
+        return {"%sq%d" % (k, b): bool(n >> b & 1) for k, n in zip("12", state) for b in range(4)}
+
+    def count(self, which=1):
+        """The count of counter ``which`` (1 or 2), 0 to 15."""
+        return self.memory[which - 1]
+
+
+DECODER = {          # what a 74HC4511 lights for each digit: its 6 has no top bar and its 9 no bottom one
+    0: "abcdef", 1: "bc", 2: "abdeg", 3: "abcdg", 4: "bcfg", 5: "acdfg", 6: "cdefg", 7: "abc", 8: "abcdefg",
+    9: "abcfg"}
+
+
+@dataclass
+class Decoder(_LogicChip):
+    """A 74HC4511: a number in binary in, the segments of a seven-segment digit out. CIR-14.
+
+    D0 to D3 (``d0`` to ``d3``) are the number, 0 to 9, D0 the 1s bit; its outputs ``a`` to ``g`` go HIGH for the
+    segments that draw it, so a common-cathode digit lights them (each through its own resistor). A number from 10 to
+    15 shows nothing. LE (latch enable) LOW lets the number through; HIGH holds the last one, whatever D0 to D3 do. B̄L
+    (``bl``, blank) LOW turns every segment off; L̄T (``lt``, lamp test) LOW turns every one on. Its 6 has no top bar
+    and its 9 no bottom one. Pinout: D1 1, D2 2, L̄T 3, B̄L 4, LE 5, D3 6, D0 7, GND 8, e 9, d 10, c 11, b 12, a 13,
+    g 14, f 15, VCC 16."""
+    kind = "74hc4511"
+    inputs = ("d0", "d1", "d2", "d3", "le", "bl", "lt")
+    outputs = ("a", "b", "c", "d", "e", "f", "g")
+    outputs_may_be_unused = outputs
+    terminals = ("vcc", "gnd") + inputs + outputs
+    assumptions = ("Simplified: its logic, at each solve, so nothing about timing is modelled. An input is HIGH above "
+                   "0.7 of its VCC and LOW below 0.3 of it, and between the two keeps what it was. Each output is a "
+                   "switch to VCC or to GND behind 30 ohms. Its latch at power-up holds a fixed number from its name. "
+                   "It does nothing below 2 V. Its inputs draw nothing.")
+    model_values = GateChip.model_values
+    unknowns = _LogicChip.unknowns + (
+        "A real 74HC4511 can drive its segments harder than other 74HC chips; how much harder is not modelled.",)
+
+    def power_up(self, noise):
+        return noise.getrandbits(4)
+
+    def step(self, levels, last, state):
+        if levels["le"]:
+            return state
+        return sum(1 << b for b in range(4) if levels["d%d" % b])
+
+    def drive(self, state, levels):
+        if levels is not None and not levels["lt"]:
+            lit = "abcdefg"
+        elif levels is not None and not levels["bl"]:
+            lit = ""
+        else:
+            lit = DECODER.get(state, "")
+        return {s: s in lit for s in self.outputs}
+
+    @property
+    def number(self):
+        """The number it holds, 0 to 15 (its latch)."""
+        return self.memory
+
+    @property
+    def lit(self):
+        """The segments it lights now, as a string of letters a to g."""
+        return "".join(s for s, on in self.driving().items() if on)
+
+
 L293D = {"high_ohms": 1.4 / 0.6, "low_ohms": 1.2 / 0.6, "logic_ohms": 5.0 / 0.016, "min_volts": 4.5,
          "high_above": 2.3, "low_below": 1.5}         # FC-S-048
 
@@ -3570,4 +3923,5 @@ KINDS = {cls.kind: cls for cls in (Resistor, Switch, Potentiometer, LightSensor,
                                    Darlington, RealTimeClock, MotionSensor6050, OledDisplay, LcdBackpack,
                                    HumiditySensor, SlotSensor, LineSensor, ShiftRegister, MotorDriver,
                                    DarlingtonArray, Stepper, CharacterLcd, I2cLcd, RotaryEncoder, TemperatureProbe,
-                                   TouchPlate, Segment, PixelRing, CardReader, IRReceiver)}
+                                   TouchPlate, Segment, PixelRing, CardReader, IRReceiver, GateChip, FlipFlop,
+                                   Counter, Decoder)}

@@ -62,6 +62,10 @@ A knob on A0 of a Nano, as saved:
 | `uln2003` | `gnd`, `com`, `in1` … `in7`, `out1` … `out7` | `input_ohms`, `on_ohms` |
 | `28byj48` | `common`, `a`, `b`, `c`, `d` | `coil_ohms` |
 | `74hc595` | `vcc`, `gnd`, `ser`, `srclk`, `rclk`, `oe`, `srclr`, `q0` … `q7`, `q7s` | `output_ohms` |
+| `gates` | `vcc`, `gnd`, `1a`, `1b`, `2a`, `2b`, `3a`, `3b`, `4a`, `4b`, `1y` … `4y` | `chip` (`74hc00`, `74hc08`, `74hc32` or `74hc86`), `output_ohms` |
+| `74hc74` | `vcc`, `gnd`, `1d`, `1cp`, `1sd`, `1rd`, `2d`, `2cp`, `2sd`, `2rd`, `1q`, `1qn`, `2q`, `2qn` | `output_ohms` |
+| `74hc393` | `vcc`, `gnd`, `1cp`, `1mr`, `2cp`, `2mr`, `1q0` … `1q3`, `2q0` … `2q3` | `output_ohms` |
+| `74hc4511` | `vcc`, `gnd`, `d0` … `d3`, `le`, `bl`, `lt`, `a` … `g` | `output_ohms` |
 | `lcd1602` | `vss`, `vdd`, `vo`, `rs`, `rw`, `e`, `d0`–`d7` | none (its controller's state is not saved) |
 | `light_sensor` | `a`, `b` | `lux`, `ohms_at_10_lux`, `gamma`, `dark_ohms` |
 | `battery` | `plus`, `minus` | `volts`, `ohms` (internal), `mah` (capacity; only when given) |
@@ -75,7 +79,7 @@ A knob on A0 of a Nano, as saved:
 | `diode` | `anode`, `cathode` | `saturation` (A), `emission` |
 | `1n4007` | `anode`, `cathode` | as `diode` |
 | `led` | `anode`, `cathode` | `color`, `forward_volts` (at 10 mA) |
-| `segment` | `anode`, `cathode` | as `led`, and `display`, `digit` (1 to 4), `segment` (a to g, dp), `common` (`cathode` or `anode`). A display's 32 come back as parts; `FourDigitDisplay.find(circuit, name)` gives back the object that reads them |
+| `segment` | `anode`, `cathode` | as `led`, and `display`, `digit` (1 to 4, or 1 for a one-digit display), `segment` (a to g, dp), `common` (`cathode` or `anode`). A display's 32 come back as parts; `FourDigitDisplay.find(circuit, name)` gives back the object that reads them |
 | `pixel_ring` | `vdd`, `din`, `gnd` | `count`, `colors` (each pixel's latched colour as `RRGGBB`, space-separated) |
 | `rc522` | `vcc`, `gnd`, `sda`, `sck`, `mosi`, `miso`, `rst` | `uids` (each card's UID in hex, space-separated), `present` (which card is on it; -1 none) |
 | `capacitor` | `a`, `b` | `farads`, `start_volts` |

@@ -230,3 +230,40 @@ def test_the_lcd_example_shows_text_and_the_three_classic_faults(capsys):
     assert "nothing shows at all: VO is too near VDD" in out
     assert "Its controller has not been started" in out
     assert "4. No waits after begin(): 8 of 9 instructions and characters were lost." in out
+
+
+def test_the_gates_example_prints_four_truth_tables_and_the_floating_input(capsys):
+    """CIR-14, lesson 40: AND, OR, XOR, NAND and a NOT from a NAND; a half adder; an input with no resistor."""
+    runpy.run_path(str(EXAMPLES / "43_logic_gates.py"))
+    out = capsys.readouterr().out
+    assert " 0 0 |  0    0    0    1   |   1" in out and " 1 1 |  1    1    0    0   |   0" in out
+    assert "  1 + 1 = 10" in out and "LED and drops 1.94 V and carries 2.97 mA" in out
+    assert "B is not joined to anything" in out and "each a logic input" in out
+
+
+def test_the_memory_bit_example_holds_races_and_flips(capsys):
+    """CIR-14, lesson 41: a NAND latch remembers; both let go is a race; a D flip-flop takes D at the rise."""
+    runpy.run_path(str(EXAMPLES / "44_memory_bit.py"))
+    out = capsys.readouterr().out
+    assert "SET let go (it remembers):       Q 1  Q-bar 0  LED on" in out
+    assert "both held (not a bit at all):    Q 1  Q-bar 1  LED on" in out
+    assert "D goes to 1, no rise:    Q 0" in out and "clock rises:             Q 1   (now it takes the 1)" in out
+    assert "after each of 8 rises: 1 0 1 0 1 0 1 0" in out
+
+
+def test_the_counter_example_counts_in_binary_wraps_and_reaches_200(capsys):
+    """CIR-14, lesson 42: a 74HC393 on four LEDs, then both its counters chained."""
+    runpy.run_path(str(EXAMPLES / "45_counter.py"))
+    out = capsys.readouterr().out
+    assert "pin 2 rises:   ....  count 0 (a rise does nothing)" in out and "pulse 15:      ####  count 15" in out
+    assert "pulse 16:      ....  count  0" in out and "together 11001000 = 200" in out
+
+
+def test_the_number_display_example_counts_0_to_9_on_one_digit(capsys):
+    """CIR-14, lesson 43: counter, decoder and digit; an AND gate resets at 10; lamp test."""
+    runpy.run_path(str(EXAMPLES / "46_number_display.py"))
+    out = capsys.readouterr().out
+    assert "0     1     2     3     4     5     6     7     8     9     0     1     2" in out
+    assert "11    12    13    14    15    0     1     2" in out
+    assert "holds 2 (binary 0010) and lights segments abdeg, a 2" in out
+    assert "lights every segment (lamp test: L-bar-T is LOW)" in out

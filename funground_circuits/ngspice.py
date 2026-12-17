@@ -66,6 +66,9 @@ def netlist(circuit, analysis):
         elif isinstance(p, P.Switch):
             lines.append("R%d %s %s %.12g" % (k, nm(p.nodes[0]), nm(p.nodes[1]),
                                                p.on_ohms if p.closed else 1 / P.GMIN))
+        elif isinstance(p, (P.CardReader, P.Servo)):    # their loads and inputs, as resistors
+            lines += ["R%d%s %s %s %.12g" % (k, chr(97 + j), nm(a), nm(b), ohms)
+                      for j, (_what, a, b, ohms) in enumerate(p.resistors())]
         elif isinstance(p, P.Potentiometer):
             upper, lower = p._halves()
             a, w, b = (nm(n) for n in p.nodes)

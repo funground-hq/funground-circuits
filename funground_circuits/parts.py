@@ -448,5 +448,204 @@ class Capacitor(Part):
         return {"volts": v, "amps": i, "watts": v * i}
 
 
+
+# An RC522 card reader module (an MFRC522 chip, FC-S-060, SPI): a 3.3 V part on SPI. Its registers are rfid.py's.
+READER = {
+    "min_volts": 2.5,             # datasheet: MFRC522, VDD 2.5 V to 3.6 V
+    "max_volts": 3.6,
+    "input_margin": 0.5,          # datasheet: MFRC522, an input takes at most VDD + 0.5 V
+    "high_share": 0.7,            # datasheet: MFRC522, a HIGH on an input is at least 0.7 x VDD
+    "amps": 0.026,                # typical: an RC522 module's listing, 13 to 26 mA at 3.3 V (the most taken)
+    "miso_ohms": 50.0,            # assumed: MISO, a chip's output, behind 50 ohms
+    "input_ohms": 1e8,            # assumed: an input, as the board's own pins are taken
+}
+
+
+@dataclass
+class CardReader(Part):
+    """An RC522 card reader module: an MFRC522 chip and its antenna, on SPI (SDA is its chip select), powered at
+    3.3 V. A card held on it (``present``, an index into ``uids``) answers through the chip's registers, which
+    ``board.spi_transfer`` reaches and ``rfid.MFRC522`` (a port of the Arduino library) drives.
+
+    Its inputs take at most VCC + 0.5 V: an Uno's 5 V HIGH straight on SDA, SCK, MOSI or RST is over that, and is said
+    so (a divider or a level shifter brings each down)."""
+    uids: str = "DEADBEEF"
+    present: int = -1
+    kind = "rc522"
+    terminals = ("vcc", "gnd", "sda", "sck", "mosi", "miso", "rst")
+    fidelity = "simplified"
+    assumptions = ("The MFRC522's registers, FIFO, CRC and timer as its datasheet has them, and MIFARE Classic cards "
+                   "with 4-byte UIDs that answer REQA, WUPA, anticollision, SELECT and HLTA; no authentication, no "
+                   "reading of blocks, one card at a time. Bytes on SPI take 2 µs each (a 4 MHz clock); a card's "
+                   "answer comes after its bits at 106 kbit/s. It draws 26 mA from VCC (typical); VCC must be 2.5 V "
+                   "to 3.6 V, an input reads HIGH at 0.7 of VCC, and takes at most VCC + 0.5 V; MISO drives behind "
+                   "50 ohms, and each input is 100 megohms.")
+    units = {"uids": ("", "the cards it knows, each UID in hex"),
+             "present": ("", "which card is on it, counting from 0; -1 none")}
+    sources = {"uids": ("ideal", "funground's default: one card"), "present": ("ideal", "funground's default: none")}
+    model_values = (("uid_bytes", 4, "", 4), ("spi_byte_seconds", 2, "µs", 2e-6), ("spi_hertz", 4, "MHz", 4e6),
+                    ("rf_bits_per_second", 106, "kbit/s", 106e3), ("amps", 26, "mA", 0.026),
+                    ("min_volts", 2.5, "V", 2.5), ("max_volts", 3.6, "V", 3.6), ("high_share", 0.7, "", 0.7),
+                    ("input_margin", 0.5, "V", 0.5), ("miso_ohms", 50, "Ω", 50.0), ("input_ohms", 100, "megohm", 1e8))
+    unknowns = ("How far from the antenna a card is read is not known: a card here is on it or not.",
+                "Cards that need authentication to be read, and cards with longer UIDs, are not modelled.",
+                "Whether a real module survives a signal from a board at five volts for long is not known: it is "
+                "said to be over its limit.",
+                "Its interrupt pin, IRQ, is not modelled: a program polls the chip's registers.")
+
+    def __post_init__(self):
+        from .rfid import Chip
+        self.chip = Chip(self)
+        self.high_seen = {}                               # input -> volts a HIGH from the board reached, sending
+
+    def __setattr__(self, name, value):
+        if name == "present" and getattr(self, "present", value) != value and hasattr(self, "chip"):
+            self.chip._card_key = None                    # taken off the antenna: the card loses its power and state
+        super().__setattr__(name, value)
+
+    def params(self):
+        return {"uids": self.uids, "present": self.present}
+
+    @property
+    def cards(self):
+        """The UIDs it knows, as bytes."""
+        return [bytes.fromhex(u) for u in self.uids.split()]
+
+    @property
+    def card(self):
+        """The UID of the card on it, or None."""
+        cards = self.cards
+        return cards[self.present] if 0 <= self.present < len(cards) else None
+
+    def hold(self, which=None):
+        """Put card ``which`` (an index, or a UID as hex) on the reader; None takes it away."""
+        if isinstance(which, str):
+            which = [c.hex().upper() for c in self.cards].index(which.upper())
+        self.present = -1 if which is None else int(which)
+
+    def resistors(self):
+        vcc, gnd, sda, sck, mosi, miso, rst = self.nodes
+        out = [("load", vcc, gnd, 3.3 / READER["amps"])]               # its 26 mA at 3.3 V
+        out += [(what, net, gnd, READER["input_ohms"]) for what, net in (("sda", sda), ("sck", sck), ("mosi", mosi),
+                                                                        ("rst", rst))]
+        level = self.chip.miso_level
+        if level is None:
+            out.append(("miso", miso, gnd, READER["input_ohms"]))          # not chosen: MISO lets go
+        else:
+            out.append(("miso", vcc, miso, READER["miso_ohms"]) if level else ("miso", miso, gnd, READER["miso_ohms"]))
+        return out
+
+    def stamp(self, s, x, t):
+        for _, a, b, ohms in self.resistors():
+            s.conductance(a, b, 1.0 / ohms)
+
+    def dc_paths(self):
+        return [(a, b) for _, a, b, _ in self.resistors()]
+
+    def report(self, sol):
+        vcc, gnd = self.nodes[:2]
+        v = _voltage(sol, vcc, gnd)
+        return {"volts": v, "amps": v / self.resistors()[0][3], "watts": v * v / self.resistors()[0][3]}
+
+    def warnings(self, sol):
+        """(kind, message): VCC out of its range, or an input above VCC + 0.5 V."""
+        vcc, gnd, sda, sck, mosi, miso, rst = self.nodes
+        v = _voltage(sol, vcc, gnd)
+        found = []
+        if v > READER["max_volts"]:
+            found.append(("over_rating", "%s's VCC is at %.2f V, more than the 3.6 V an MFRC522 takes (its "
+                                         "datasheet): it is a 3.3 V part." % (self.name, v)))
+        for label, net in (("SDA", sda), ("SCK", sck), ("MOSI", mosi), ("RST", rst)):
+            vin = max(_voltage(sol, net, gnd), self.high_seen.get(label, 0.0))   # now, or while sending
+            if vin > v + READER["input_margin"] + 1e-9:
+                found.append(("over_rating", "%s's %s is at %.2f V, more than its VCC + 0.5 V (%.2f V), the most "
+                                             "its inputs take (MFRC522 datasheet): bring a 5 V signal down with a "
+                                             "divider or a level shifter." % (self.name, label, vin,
+                                                                               v + READER["input_margin"])))
+        return found
+
+
+# A hobby servo (an SG90 kind, FC-S-060): it turns to the angle each pulse on its signal asks for, at its own speed.
+SERVO = {
+    "min_pulse": 544e-6,          # the Arduino Servo library's default: 0 degrees
+    "max_pulse": 2400e-6,         # and 180 degrees
+    "degrees_per_second": 600.0,  # typical: an SG90, 0.1 s for 60 degrees at 4.8 V
+    "moving_amps": 0.2,           # typical: an SG90 turning with little load (assumed)
+    "holding_amps": 0.01,         # typical: an SG90 standing still (assumed)
+    "min_volts": 4.0,             # assumed: below this an SG90 (rated 4.8 V) does not turn
+    "signal_ohms": 1e8,           # assumed: its signal input, as the board's own pins are taken
+}
+
+
+@dataclass
+class Servo(Part):
+    """A hobby servo: a motor, gears and a circuit that turns its arm to the angle each pulse asks for. A pulse comes
+    every 20 ms; 544 µs asks for 0 degrees, 2400 µs for 180, as the Arduino Servo library makes them. The arm moves
+    there at its own speed as the circuit's time goes on, drawing more current while it moves."""
+    angle: float = 90.0
+    kind = "servo"
+    terminals = ("signal", "vcc", "gnd")
+    fidelity = "simplified"
+    assumptions = ("Its arm turns at 600 degrees a second towards the angle the last pulse asked for: a pulse of "
+                   "544 µs asks for one end, 2400 µs for the other end 180 degrees away, and a straight line between. "
+                   "It draws 200 mA from VCC while turning and 10 mA standing still, and does not turn with VCC under "
+                   "4 V; without pulses it stays where it is. Its signal input is 100 megohms.")
+    units = {"angle": ("°", "where its arm is")}
+    sources = {"angle": ("ideal", "funground's default: half way")}
+    model_values = (("degrees_per_second", 600, "", 600.0), ("min_pulse", 544, "µs", 544e-6),
+                    ("max_pulse", 2400, "µs", 2400e-6), ("half_turn", 180, "", 180.0),
+                    ("moving_amps", 200, "mA", 0.2), ("holding_amps", 10, "mA", 0.01), ("min_volts", 4, "V", 4.0),
+                    ("signal_ohms", 100, "megohm", 1e8))
+    unknowns = ("Servos differ in the pulses that make their ends: one may reach only part of the way, or strain "
+                "against its stop.",
+                "How much its arm is loaded is not known: a door bolt slows it and makes it draw more.",
+                "The surge as it starts to move, which can reset a board on a weak supply, is not modelled.")
+
+    def __post_init__(self):
+        self.moving = False
+        self.target = None
+
+    def params(self):
+        return {"angle": self.angle}
+
+    def resistors(self):
+        signal, vcc, gnd = self.nodes
+        amps = SERVO["moving_amps"] if self.moving else SERVO["holding_amps"]
+        return [("load", vcc, gnd, 5.0 / amps), ("signal", signal, gnd, SERVO["signal_ohms"])]
+
+    def stamp(self, s, x, t):
+        for _, a, b, ohms in self.resistors():
+            s.conductance(a, b, 1.0 / ohms)
+
+    def dc_paths(self):
+        return [(a, b) for _, a, b, _ in self.resistors()]
+
+    def report(self, sol):
+        signal, vcc, gnd = self.nodes
+        v = _voltage(sol, vcc, gnd)
+        i = v / self.resistors()[0][3]
+        return {"volts": v, "amps": i, "watts": v * i, "angle": self.angle}
+
+    def asked(self, circuit):
+        """The angle its signal's pulses ask for, or None when no pulses come (a pin that is not switching)."""
+        pins = [p for p in circuit.parts if getattr(p, "kind", "") == "pin" and p.nodes[0] == self.nodes[0]]
+        if not pins or pins[0].mode != "output" or pins[0].duty is None:
+            return None
+        pulse = pins[0].duty / pins[0].hertz
+        share = (pulse - SERVO["min_pulse"]) / (SERVO["max_pulse"] - SERVO["min_pulse"])
+        return min(180.0, max(0.0, 180.0 * share))
+
+    def watch(self, result, seconds):
+        """The circuit stayed as ``result`` for ``seconds``: turn towards the asked angle (the board calls this)."""
+        self.target = self.asked(result.circuit)
+        powered = result.ok and _voltage(result.solution, self.nodes[1], self.nodes[2]) >= SERVO["min_volts"]
+        if self.target is None or not powered or abs(self.target - self.angle) < 1e-9:
+            self.moving = False
+            return
+        self.moving = True
+        step = SERVO["degrees_per_second"] * seconds
+        gap = self.target - self.angle
+        self.angle = self.target if abs(gap) <= step else self.angle + math.copysign(step, gap)
+
 KINDS = {cls.kind: cls for cls in (Resistor, Switch, Potentiometer, LightSensor, VoltageSource, Diode, LED,
-                                   Capacitor)}
+                                   Capacitor, CardReader, Servo)}

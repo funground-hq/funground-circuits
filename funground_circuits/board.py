@@ -278,6 +278,98 @@ class Nano:
         p.mode, p.level, p.duty, p.hertz = "output", 0, value / 255.0, PWM_HERTZ[number]
         self._solve()
 
+    # --- SPI and servos (FC-S-060) ---------------------------------------------------------------------------------
+    SPI_PINS = {"sck": "D13", "mosi": "D11", "miso": "D12"}        # the ATmega328P's SPI pins, on a Nano and an Uno
+
+    def _near(self, net):
+        """``net`` and every net one resistor away from it (a series resistor, or the top of a divider)."""
+        near = {net}
+        for p in self.circuit.parts:
+            if isinstance(p, P.Resistor) and net in p.nodes:
+                near |= set(p.nodes)
+        return near
+
+    def _spi_reader(self, ss):
+        """The card reader chosen by pin ``ss``, and what stops it answering (None if nothing)."""
+        readers = [p for p in self.circuit.parts if isinstance(p, P.CardReader) and p.nodes[2] in self._near(ss)]
+        if not readers:
+            return None, "no card reader has its SDA (chip select) on %s" % ss
+        reader = readers[0]
+        vcc, gnd, sda, sck, mosi, miso, rst = reader.nodes
+        for what, net in (("SCK", sck), ("MOSI", mosi), ("MISO", miso)):
+            pin = self.SPI_PINS[what.lower()]
+            if net not in self._near(pin):
+                return reader, "%s's %s is not on %s, the board's %s pin" % (reader.name, what, pin, what)
+        sol = self.result.solution if self.result.ok else None
+        if sol is None:
+            return reader, "the circuit could not be solved"
+        v = sol.v(vcc) - sol.v(gnd)
+        if v < P.READER["min_volts"]:
+            return reader, "%s's VCC is %.2f V, under the 2.5 V an MFRC522 needs" % (reader.name, v)
+        if sol.v(rst) - sol.v(gnd) < 0.3 * v:
+            reader.chip.powered = False                   # RST LOW: the chip is powered down
+            return reader, "%s's RST is LOW: the chip is powered down" % reader.name
+        if not reader.chip.powered:
+            reader.chip.reset()                           # RST back HIGH: a hard reset
+        return reader, self._spi_levels(reader)
+
+    def _spi_levels(self, reader):
+        """Whether a HIGH from the board reaches the reader's inputs as HIGH, and its MISO the board's: solved once
+        with the lines HIGH, then kept until a part is added or taken away."""
+        cache = getattr(self, "_spi_checked", {})
+        key = (reader.name, self.circuit.revision)
+        if key in cache:
+            return cache[key]
+        vcc, gnd, sda, sck, mosi, miso, rst = reader.nodes
+        lines = [self.pin(n) for n in (self._spi_ss_pin(reader), "D13", "D11")]
+        saved = [(p.mode, p.level, p.duty) for p in lines]
+        for p in lines:
+            p.mode, p.level, p.duty = "output", 1, None
+        reader.chip.miso_level = 1
+        self._solve()
+        sol = self.result.solution
+        v = sol.v(vcc) - sol.v(gnd)
+        problem = None
+        reader.high_seen = {what: sol.v(net) - sol.v(gnd) for what, net in (("SDA", sda), ("SCK", sck), ("MOSI", mosi))}
+        for what, net in (("SDA", sda), ("SCK", sck), ("MOSI", mosi)):
+            if sol.v(net) - sol.v(gnd) < P.READER["high_share"] * v:
+                problem = ("a HIGH reaches %s's %s at %.2f V, under 0.7 of its VCC (%.2f V): it cannot read it"
+                           % (reader.name, what, sol.v(net) - sol.v(gnd), P.READER["high_share"] * v))
+                break
+        if problem is None and sol.v("D12") < PIN_MODEL["high_above"]:
+            problem = ("%s's MISO reaches D12 at %.2f V, under the %.1f V the board reads as HIGH"
+                       % (reader.name, sol.v("D12"), PIN_MODEL["high_above"]))
+        for p, (mode, level, duty) in zip(lines, saved):
+            p.mode, p.level, p.duty = mode, level, duty
+        reader.chip.miso_level = None
+        self._solve()
+        cache[key] = problem
+        self._spi_checked = cache
+        return problem
+
+    def _spi_ss_pin(self, reader):
+        sda = reader.nodes[2]
+        for p in self._pins():
+            if p.nodes[0] in self._near(sda) and p.mode == "output":
+                return p.nodes[0]
+        return next(n for n in self._near(sda) if n in DIGITAL)
+
+    def spi_transfer(self, ss, data):
+        """One SPI exchange with the device whose chip select is on pin ``ss``, as SPI.transfer with SS held LOW: the
+        bytes back, one for each byte sent. The board's time moves on 2 µs a byte (a 4 MHz clock). Nothing answers
+        (all 0) if no reader is chosen or it cannot be read; ``spi_problem`` says why."""
+        ss, data = self._check(ss), bytes(data)
+        from .rfid import TIMING
+        reader, problem = self._spi_reader(ss)
+        self.spi_problem = problem
+        out = bytes(len(data)) if problem else reader.chip.spi(data, self.circuit.time)
+        self.advance(len(data) * TIMING["spi_byte_seconds"])
+        return out
+
+    def servo(self, name):
+        """A servo on pin ``name``, as ``Servo s; s.attach(pin)``: it sends a pulse every 20 ms, 1500 µs to start."""
+        return ServoOut(self, name)
+
     def digital_read(self, name):
         """1 or 0 from the pin's voltage, with the chip's thresholds. In between, the last reading stays."""
         name = self.pin(name).nodes[0]                     # an unwired pin becomes an input, read as it floats to 0
@@ -307,6 +399,8 @@ class Nano:
     def advance(self, seconds):
         """Move the circuit's own time on (capacitors charge); the sketch's frame rate never sets the step."""
         if seconds > 0:
+            for watcher in getattr(self.circuit, "watchers", ()):   # a display sees how long this state lasts
+                watcher.watch(self.result, seconds)
             self.result = self.circuit.run(seconds, self.step)
 
     def now(self):
@@ -381,6 +475,41 @@ class Uno(Nano):
     def advance(self, seconds):
         self._follow_13()
         super().advance(seconds)
+
+
+
+class ServoOut:
+    """The Arduino Servo library on one pin: a pulse every 20 ms whose width asks for an angle (``write``), 544 µs
+    for 0 degrees to 2400 µs for 180. Made by ``board.servo(pin)``. On an Uno the library takes Timer1, so pins 9 and
+    10 can no longer do analogWrite."""
+
+    def __init__(self, board, pin):
+        self.board, self.pin = board, board._check(pin)
+        self.write_microseconds(1500)
+
+    def write(self, value):
+        """An angle, 0 to 180; a value of 544 or more is taken as microseconds, as the library does."""
+        if value >= P.SERVO["min_pulse"] * 1e6:
+            return self.write_microseconds(value)
+        angle = min(180.0, max(0.0, float(value)))
+        lo, hi = P.SERVO["min_pulse"] * 1e6, P.SERVO["max_pulse"] * 1e6
+        self.write_microseconds(lo + (hi - lo) * angle / 180.0)
+
+    def write_microseconds(self, us):
+        us = min(P.SERVO["max_pulse"] * 1e6, max(P.SERVO["min_pulse"] * 1e6, float(us)))
+        p = self.board.pin(self.pin)
+        p.mode, p.level, p.duty, p.hertz = "output", 0, us * 1e-6 / 0.020, 50.0
+        self.microseconds = us
+        self.board._solve()
+
+    def read(self):
+        """The angle last written, as the library gives it back (a whole number)."""
+        lo, hi = P.SERVO["min_pulse"] * 1e6, P.SERVO["max_pulse"] * 1e6
+        return int(round(180.0 * (self.microseconds - lo) / (hi - lo)))
+
+    def detach(self):
+        """No more pulses: the servo stays where it is."""
+        self.board.write(self.pin, 0)
 
 
 BOARDS = {"nano": Nano, "uno": Uno}

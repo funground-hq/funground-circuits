@@ -26,6 +26,8 @@ before the values are the nets its ends join, in order.
 | `c.potentiometer(a, wiper, b, ohms=10000, turn=0.5, name=None)` | end a, wiper, end b | `turn`: 0 puts the wiper at b, 1 at a |
 | `c.light_sensor(a, b, lux=300.0, name=None)` | a, b | `lux`: the light on it |
 | `c.capacitor(a, b, farads, start_volts=0.0, name=None)` | a, b | `farads`; `start_volts` its charge at the start |
+| `c.card_reader(sda, sck, mosi, miso, rst, vcc="3V3", gnd="GND", uids="DEADBEEF", name=None)` | VCC, GND, SDA, SCK, MOSI, MISO, RST | an RC522 module (`RFID1`...); `.hold(card)` puts a card on it (an index, a UID in hex, or None) |
+| `c.servo(signal, vcc="5V", gnd="GND", angle=90.0, name=None)` | signal, VCC, GND | a hobby servo (`SERVO1`...); `.angle` where its arm is |
 | `c.add(part, *nets)` *(developer)* | | any `Part` object |
 
 ```python
@@ -106,6 +108,8 @@ with `onboard_led`, the L light on D13.
 | `nano.analog_read(pin)` | 0 to 1023 from the pin's voltage (10 bits, 5 V reference) |
 | `nano.volts(net)` | the voltage at any net now |
 | `nano.advance(seconds)` | move the circuit's time on (capacitors charge) |
+| `nano.spi_transfer(ss, data)` | one SPI exchange with the device whose chip select is on `ss` (SCK D13, MOSI D11, MISO D12): the bytes back. 2 µs a byte of the board's time. All zeros, with the reason in `nano.spi_problem`, if no reader is chosen, it is unpowered or held in reset, or a HIGH does not reach it as HIGH |
+| `nano.servo(pin)` | as `Servo s; s.attach(pin)`: `write(angle)` (544 or more: microseconds), `write_microseconds(us)`, `read()`, `detach()`. A pulse every 20 ms, 1500 µs to start |
 | `nano.now()` | solve for this moment without moving time; returns the Result (also `nano.result`) |
 | `nano.result` | the last `Result` |
 | `nano.pin(pin)` *(developer)* | the `Pin` part for a pin |
@@ -129,6 +133,15 @@ chip as the Nano, so everything in the table above works the same, with these di
 `funground_circuits.board.UNO_HEADERS` lists the R3's four headers in order, as printed on the board (`~` marks PWM);
 `board.header_net(label)` gives a label's net. `funground_circuits.uno_picture.wiring_svg(uno, title=None)` returns an
 SVG of the board from above with a lead from every pin the circuit uses to its parts.
+
+## Card reader (`funground_circuits.rfid`)
+
+`MFRC522(board, ss=10, rst=9)` is the Arduino MFRC522 library in Python: every call is register reads and writes over
+`board.spi_transfer`. `pcd_init()`, `pcd_reset()`, `version()` (0x92), `pcd_read_register(reg)`,
+`pcd_write_register(reg, *values)`, `pcd_calculate_crc(data)`, `pcd_transceive_data(send, valid_bits, check_crc)`,
+`picc_is_new_card_present()`, `picc_read_card_serial()` (then `.uid`, `.sak`), `picc_halt_a()`. It polls the chip
+every 0.5 ms of the board's time. `Chip` is the MFRC522's side (registers, FIFO, CRC, timer); `Card` a MIFARE
+Classic's (REQA, WUPA, anticollision, SELECT, HLTA); `crc_a(data)` and `bcc(uid)` as ISO/IEC 14443-3.
 
 ## Bench
 

@@ -58,6 +58,8 @@ A knob on A0 of a Nano, as saved:
 | `battery` | `plus`, `minus` | `volts`, `ohms` (internal) |
 | `diode` | `anode`, `cathode` | `saturation` (A), `emission` |
 | `led` | `anode`, `cathode` | `color`, `forward_volts` (at 10 mA) |
+| `rc522` | `vcc`, `gnd`, `sda`, `sck`, `mosi`, `miso`, `rst` | `uids` (each card's UID in hex, space-separated), `present` (which card is on it; -1 none) |
+| `servo` | `signal`, `vcc`, `gnd` | `angle` (where its arm is, degrees) |
 | `capacitor` | `a`, `b` | `farads`, `start_volts` |
 
 ## Rules

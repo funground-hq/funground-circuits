@@ -69,6 +69,22 @@ does the same). (The spike's native solver instead adds a 1e-12 S leak and carri
 No reverse breakdown, no heating, no capacitance.
 Rated 200 mA, 300 mA absolute maximum.
 
+## Card reader (RC522) · `simplified`
+
+An MFRC522 on SPI (FC-S-060), at register level: its registers, FIFO, CRC unit and timer as the datasheet has them,
+and MIFARE Classic cards with 4-byte UIDs that answer REQA, WUPA, anticollision, SELECT and HLTA (ISO/IEC 14443-3).
+No authentication or block reads, one card at a time, no IRQ pin. SPI bytes take 2 µs (a 4 MHz clock); a card's
+answer comes after its bits at 106 kbit/s. Electrically: 26 mA from VCC (*typical*), VCC 2.5 to 3.6 V, an input reads
+HIGH at 0.7 of VCC and takes at most VCC + 0.5 V (*datasheet*), each input 100 MΩ and MISO behind 50 Ω (*assumed*).
+A 5 V HIGH on an input is an `over_rating` problem, whether it is there at rest or only while sending.
+
+## Servo · `simplified`
+
+An SG90-like servo: its arm turns at 600 °/s (*typical*) towards the angle the pulses ask for (544 µs for 0°, 2400 µs
+for 180°, the Arduino Servo library's own), drawing 200 mA while turning and 10 mA still (*typical*, *assumed*), and
+does not turn with VCC under 4 V (*assumed*). Without pulses it stays put. The board tells it how long each state lasts
+(`nano.advance`). Not modelled: the load on its arm, its start-up surge, a real servo's own end pulses.
+
 ## LED · `simplified`
 
 A diode with n = 2 and Is fitted so that it drops its colour's typical forward voltage at 10 mA:

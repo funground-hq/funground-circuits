@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **A card lock: an RC522 reader over SPI, and a servo** (FC-S-060, SPI): `c.card_reader(...)` is an MFRC522 at
+  register level (registers, FIFO, CRC, timer) with MIFARE Classic cards that answer REQA, anticollision, SELECT and
+  HLTA; `board.spi_transfer(ss, data)` reaches it, and `rfid.MFRC522` ports the Arduino library onto it. SPI checks
+  the wiring, VCC, RST and that a HIGH arrives as HIGH each way; a 5 V HIGH on the 3.3 V chip's inputs is flagged
+  against its VCC + 0.5 V limit. `c.servo(signal)` and `board.servo(pin)` (the Servo library) turn an arm at its own
+  speed in the circuit's time, drawing more while it turns. Traced records, bench cards (click the reader to hold the
+  next card), example 41 and lesson 38. Its firmware side is not there yet: fg_link has no command for SPI or servos
+  (DEV-28).
 - **An Uno** (FC-S-021, CIR-22): `circuits.Uno(circuit)`, the same chip as the Nano on the bigger board. A0 to A5
   only, the same PWM pins, 5 V and 3.3 V, and the L light driven through a buffer that follows pin 13, as on the R3.
   Its headers are listed in order as printed on the board, and `uno_picture.wiring_svg` draws them with a lead from

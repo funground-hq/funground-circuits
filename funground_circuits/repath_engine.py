@@ -192,6 +192,8 @@ def netlist(circuit, capacitors_held, pins_switch):
             a, w, b = p.nodes
             upper, lower = p._halves()
             out += [_resistor(_inner(p, "upper"), a, w, upper), _resistor(_inner(p, "lower"), w, b, lower)]
+        elif isinstance(p, (P.CardReader, P.Servo)):   # a card reader's and a servo's loads and inputs, as resistors
+            out += [_resistor(_inner(p, what), a, b, ohms) for what, a, b, ohms in p.resistors()]
         elif isinstance(p, P.Switch):
             out.append(_resistor(p.name, *p.nodes, p.on_ohms if p.closed else 1.0 / P.GMIN))
         elif isinstance(p, (P.Resistor, P.LightSensor)):

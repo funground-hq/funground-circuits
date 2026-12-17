@@ -27,6 +27,8 @@ def everything():
     c.potentiometer("V+", "w", "GND")
     c.switch("b", "GND")
     c.diode("w", "GND")
+    c.card_reader("s1", "s2", "s3", "s4", "s5", vcc="V+")
+    c.servo("b", vcc="V+")
     uno, nano = Uno(), Nano()
     for board in (uno, nano):
         pwm = board.pin("D9")

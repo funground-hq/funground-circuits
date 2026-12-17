@@ -89,3 +89,18 @@ def test_pwm_through_an_rc_filter_agrees_with_ngspice():
         c.run(when - c.time)
         k = min(range(len(times)), key=lambda i: abs(times[i] - when))
         assert c["C1"].volts == pytest.approx(spice["f"][k], abs=0.01 * 5 * 64 / 255)
+
+
+def test_a_card_reader_behind_dividers_and_a_turning_servo_agree_with_ngspice():
+    """FC-S-060: the reader's load and inputs, its MISO driving HIGH, and a servo drawing its turning current."""
+    c = circuits.Circuit()
+    uno = circuits.Uno(c)
+    for pin, net in ((10, "sda"), (13, "sck"), (11, "mosi"), (9, "rst")):
+        c.resistor("D%d" % pin, net, 1000)
+        c.resistor(net, "GND", 2000)
+        uno.write(pin, 1)
+    reader = c.card_reader("sda", "sck", "mosi", "D12", "rst")
+    reader.chip.miso_level = 1
+    servo = c.servo("D3", vcc="5V")
+    servo.moving = True
+    agree(c, 0.001)

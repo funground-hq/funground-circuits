@@ -180,6 +180,8 @@ class Bench:
                         p.closed = pressed
                     elif clicked:
                         p.closed = not p.closed
+                elif isinstance(p, P.CardReader) and clicked:   # no card, then each card it knows in turn
+                    p.present = p.present + 1 if p.present + 1 < len(p.cards) else -1
                 elif isinstance(p, (P.Potentiometer, P.LightSensor)) and clicked and slider:
                     self._dragging = (p, x, w)
         self._scope_mouse(mx, my, clicked)
@@ -277,6 +279,10 @@ class Bench:
             f.fill(*FAINT)
             f.text_size(10)
             f.text("hold to press" if p.momentary else "click to switch", x + 12, y + h - 8)
+        elif isinstance(p, P.CardReader):
+            f.fill(*FAINT)
+            f.text_size(10)
+            f.text("click to hold the next card", x + 12, y + h - 8)
 
     def _readings(self, p):
         if not self.result or not self.result.ok:
@@ -379,6 +385,19 @@ class Bench:
             f.line(cx + 12, cy - 10, cx + 20, cy - 18)
         elif isinstance(p, P.Diode):
             _diode(cx, cy)
+        elif isinstance(p, P.Servo):                    # its body, and the arm at its angle (0 to the left)
+            f.rect(cx - 16, cy - 10, 32, 20, 3)
+            a = math.radians(180 - p.angle)
+            f.stroke(*FLOW)
+            f.line(cx, cy, cx + 22 * math.cos(a), cy - 22 * math.sin(a))
+            f.stroke(*INK)
+        elif isinstance(p, P.CardReader):               # the antenna's coil, and a card on it if one is held
+            f.rect(cx - 18, cy - 14, 36, 28, 3)
+            f.rect(cx - 12, cy - 8, 24, 16, 2)
+            if p.card is not None:
+                f.no_stroke()
+                f.fill(90, 120, 200, 200)
+                f.rect(cx - 8, cy - 20, 30, 20, 3)
         elif isinstance(p, P.LightSensor):
             f.rect(cx - 16, cy - 7, 32, 14)
             f.line(cx - 22, cy - 24, cx - 10, cy - 12)
@@ -562,7 +581,8 @@ def _kind_label(p, board="Nano"):
         return "on the board"
     if isinstance(p, P.Switch) and p.momentary:
         return "push button"
-    return {"led": "LED", "light_sensor": "light sensor (LDR)"}.get(p.kind, p.kind.replace("_", " "))
+    names = {"led": "LED", "light_sensor": "light sensor (LDR)", "rc522": "RC522 card reader"}
+    return names.get(p.kind, p.kind.replace("_", " "))
 
 
 def _value_label(p):
@@ -578,4 +598,8 @@ def _value_label(p):
         return _si(p.volts, "V")
     if isinstance(p, P.Switch):
         return "closed" if p.closed else "open"
+    if isinstance(p, P.CardReader):
+        return ("card %s" % p.card.hex().upper()) if p.card is not None else "no card"
+    if isinstance(p, P.Servo):
+        return "arm at %.0f°" % p.angle
     return ""

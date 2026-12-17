@@ -48,6 +48,8 @@ class Circuit:
         self.parts.append(part)
         self._x = None
         self.revision += 1
+        if hasattr(part, "watch"):                     # a part that moves with time (a servo) is told of it
+            self.__dict__.setdefault("watchers", []).append(part)
         return part
 
     def _auto(self, prefix):
@@ -85,6 +87,16 @@ class Circuit:
     def capacitor(self, a, b, farads, start_volts=0.0, name=None):
         return self.add(P.Capacitor(name or self._auto("C"), farads=farads, start_volts=start_volts), a, b)
 
+    def card_reader(self, sda, sck, mosi, miso, rst, vcc="3V3", gnd="GND", uids="DEADBEEF", name=None):
+        """An RC522 card reader module (``RFID1``, ...) on SPI, powered at 3.3 V; ``uids`` the cards it knows (8 hex
+        digits each). Drive it with ``rfid.MFRC522(board, ss, rst)``; ``.hold(card)`` puts a card on it."""
+        return self.add(P.CardReader(name or self._auto("RFID"), uids=uids), vcc, gnd, sda, sck, mosi, miso, rst)
+
+    def servo(self, signal, vcc="5V", gnd="GND", angle=90.0, name=None):
+        """A hobby servo (``SERVO1``, ...): its arm turns to the angle its signal's pulses ask for, as the board's
+        time goes on. Drive it with ``board.servo(pin)``."""
+        return self.add(P.Servo(name or self._auto("SERVO"), angle=angle), signal, vcc, gnd)
+
     def records(self, board=False):
         """Every part's record (``Part.record``); the board's own parts too with ``board=True``."""
         return [p.record() for p in self.parts if board or not getattr(p, "board_part", False)]
@@ -100,7 +112,10 @@ class Circuit:
         raise KeyError(name)
 
     def remove(self, name):
-        self.parts.remove(self[name])
+        part = self[name]
+        self.parts.remove(part)
+        if part in getattr(self, "watchers", ()):
+            self.watchers.remove(part)
         self._x = None
         self.revision += 1
 
@@ -514,6 +529,9 @@ class Result:
                                      "so only %s flows. %s conducts only from anode (+) to cathode (-)."
                                      % (p.name, _si(-r["volts"], "V"), _si(abs(r["amps"]), "A"),
                                         "An LED" if p.kind == "led" else "A diode")))
+        for p in self.circuit.parts:                   # what a part says about itself (a 3.3 V part's inputs)
+            if hasattr(p, "warnings"):
+                found += [Problem(kind, p.name, message) for kind, message in p.warnings(self.solution)]
         return found
 
     def explain(self, name):
@@ -534,6 +552,15 @@ class Result:
         elif isinstance(p, P.Potentiometer):
             text = ("%s is turned %d%% of the way; its wiper sits at %s." % (name, round(100 * p.turn),
                                                                             _si(r["wiper_volts"], "V")))
+        elif isinstance(p, P.CardReader):
+            card = p.card
+            text = ("%s, an RC522 card reader, has %s on it and draws %s at %s."
+                    % (name, ("card %s" % card.hex().upper()) if card else "no card", _si(r["amps"], "A"),
+                       _si(r["volts"], "V")))
+        elif isinstance(p, P.Servo):
+            text = ("%s, a servo, has its arm at %.0f degrees%s; it draws %s." % (
+                name, p.angle, (", turning to %.0f" % p.target) if p.target is not None and abs(p.target - p.angle) > 0.5 else "",
+                _si(r["amps"], "A")))
         elif isinstance(p, P.Switch):
             text = "%s is %s: %s flows through it." % (name, "closed" if p.closed else "open", _si(r["amps"], "A"))
         else:

@@ -8,7 +8,7 @@ import sys
 
 import pytest
 
-from funground_circuits import Circuit, records
+from funground_circuits import Circuit, FourDigitDisplay, records
 from funground_circuits import _honest as copy
 from funground_circuits import parts as P
 from funground_circuits.board import Buffer, Nano, Pin, Supply, Uno
@@ -75,6 +75,7 @@ def everything():
     c.rotary_encoder("V+", "GND", "e1", "e2", "e3")
     c.ds18b20("V+", "q", "GND")
     c.touch_plate("b")
+    FourDigitDisplay(c)
     uno, nano = Uno(), Nano()
     for board in (uno, nano):
         pwm = board.pin("D9")

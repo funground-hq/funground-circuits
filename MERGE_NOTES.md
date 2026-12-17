@@ -174,6 +174,19 @@ the servo, since #26's servo has no ngspice model.
   `lcd_i2c` (#44) is "16x2 LCD, I2C backpack". Both explanations open: "NAME, a 16x2 LCD with an I2C backpack at
   address 0xAA, has V on VCC and its backlight on/off." #29's `I2cLcd` has no explanation yet. A follow-up story
   makes them one part.
+- **D-222 (funground #66): the solid library's decided names. An ordering rule.** After #66, `solid.cylinder(height,
+  diameter, ...)` and `sphere(diameter)` take diameters, and `.move`/`.turn` become `.translate`/`.rotate` (the old
+  names fail loudly). The case code called `cylinder(h, d / 2)`: after #66 **every hole would be half size, with no
+  error**. The rule:
+  1. funground #66 merges first.
+  2. **#64** (the case's fix, on `fc-s-020-case`) merges immediately after it, never before: it calls `translate` and
+     pins CI's funground-solid to #66's commit `537b7da`. Then FC-S-020's case PR.
+  3. #46 (CIR-27) and #47 (CIR-28) add their own `cylinder(..., x / 2)` calls (board holes, standoffs, pilots,
+     screws), many `.move`/`.turn` calls, and `Boards_and_Standoffs.md` names `.move`/`.turn`. Each needs the same fix
+     on top of #64 before it lands. Until then they work only with funground before #66.
+  4. When the stacks meet here, every case and board-body `cylinder` takes a diameter: #64's
+     `test_each_hole_measures_its_planned_diameter` measures holes with boxes only, so it fails on a half-size hole
+     where a probe made with `cylinder` would shrink with the hole and pass.
 
 ## Checking a landing
 

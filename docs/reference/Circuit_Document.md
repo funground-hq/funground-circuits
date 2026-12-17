@@ -58,6 +58,7 @@ A knob on A0 of a Nano, as saved:
 | `battery` | `plus`, `minus` | `volts`, `ohms` (internal) |
 | `diode` | `anode`, `cathode` | `saturation` (A), `emission` |
 | `led` | `anode`, `cathode` | `color`, `forward_volts` (at 10 mA) |
+| `segment` | `anode`, `cathode` | as `led`, and `display`, `digit` (1 to 4), `segment` (a to g, dp), `common` (`cathode` or `anode`). A display's 32 come back as parts; `FourDigitDisplay.find(circuit, name)` gives back the object that reads them |
 | `capacitor` | `a`, `b` | `farads`, `start_volts` |
 
 ## Rules

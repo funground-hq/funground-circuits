@@ -307,6 +307,8 @@ class Nano:
     def advance(self, seconds):
         """Move the circuit's own time on (capacitors charge); the sketch's frame rate never sets the step."""
         if seconds > 0:
+            for watcher in getattr(self.circuit, "watchers", ()):   # a display sees how long this state lasts
+                watcher.watch(self.result, seconds)
             self.result = self.circuit.run(seconds, self.step)
 
     def now(self):

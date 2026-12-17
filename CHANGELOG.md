@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **A four-digit seven-segment display, multiplexed** (FC-S-058, MUX): `circuits.FourDigitDisplay(c, pins=...)` adds
+  32 segments (`Segment`, an LED with its own traced record) on twelve nets, common cathode or common anode. It
+  follows the circuit's own time (`nano.advance` tells it how long each state lasted), and reads what the eye sees:
+  `text()`, each segment's `glow`, the `refresh_hertz()` and whether it `flickers()` (under 60 times a second). A
+  segment held backwards is normal here and not warned about; a digit pin sinking a whole digit is, by its own
+  rating. One bench card for the display, example 39 (minutes and seconds) and lesson 36. Its firmware side is not
+  there yet: fg_link has no command for driving a multiplexed display (DEV-28).
 - **An Uno** (FC-S-021, CIR-22): `circuits.Uno(circuit)`, the same chip as the Nano on the bigger board. A0 to A5
   only, the same PWM pins, 5 V and 3.3 V, and the L light driven through a buffer that follows pin 13, as on the R3.
   Its headers are listed in order as printed on the board, and `uno_picture.wiring_svg` draws them with a lead from

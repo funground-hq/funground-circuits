@@ -8,7 +8,7 @@ import sys
 
 import pytest
 
-from funground_circuits import Circuit, records
+from funground_circuits import Circuit, FourDigitDisplay, records
 from funground_circuits import _honest as copy
 from funground_circuits import parts as P
 from funground_circuits.board import Buffer, Nano, Pin, Supply, Uno
@@ -27,6 +27,7 @@ def everything():
     c.potentiometer("V+", "w", "GND")
     c.switch("b", "GND")
     c.diode("w", "GND")
+    FourDigitDisplay(c)
     uno, nano = Uno(), Nano()
     for board in (uno, nano):
         pwm = board.pin("D9")

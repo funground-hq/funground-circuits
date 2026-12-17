@@ -130,6 +130,32 @@ chip as the Nano, so everything in the table above works the same, with these di
 `board.header_net(label)` gives a label's net. `funground_circuits.uno_picture.wiring_svg(uno, title=None)` returns an
 SVG of the board from above with a lead from every pin the circuit uses to its parts.
 
+## Four-digit display
+
+`circuits.FourDigitDisplay(circuit, name="display", common="cathode", color="red", pins=None)` adds a four-digit
+seven-segment display: 32 `Segment` parts (each an LED) on twelve nets, `"<name> a"` to `"<name> dp"` (segment pins)
+and `"<name> 1"` to `"<name> 4"` (digit pins), or the nets given in `pins`, e.g. `{"1": "D10", "2": "D11"}`.
+
+| | |
+|---|---|
+| `display.text()` | what a person reads: one character a digit, `.` after a lit dot, `?` for a pattern no character has |
+| `display.lit(digit)` | the segments of digit 1 to 4 seen lit, e.g. `"bcfg"` |
+| `display.glow(digit, segment)` | a segment's average current over the last 200 ms as a share of its rated 20 mA |
+| `display.average_amps(digit, segment)` | the same, in amps |
+| `display.refresh_hertz()` | how many times a second the slowest lit digit comes on again; `None` if none switches |
+| `display.flickers()` | whether that is under 60 times a second |
+| `display.describe()` | a sentence: what it shows, how bright, and whether it flickers |
+| `display.problems(result)` | the result's problems about its segments |
+| `display.forget()` | start the glow again from now |
+| `display.segment(digit, segment)` | one `Segment` part |
+| `FourDigitDisplay.find(circuit, name="display")` | the display in a circuit loaded from a document |
+
+`funground_circuits.display.pattern(char)` gives the segments for a character (`pattern("4") == "bcfg"`);
+`display.PATTERNS` has them all and `display.DISPLAY` the numbers it assumes. The display follows the circuit's own
+time: `nano.advance(seconds)` tells it how long each state lasted, and between writes no time passes. Run a
+multiplexing program with `checks.run` (its `yield` is the delay) or call `nano.advance` between digits. On the bench
+it is one card, drawn as it glows, with its refresh rate under it.
+
 ## Bench
 
 `circuits.Bench(nano_or_circuit, scope=(), scope_seconds=5.0, x=0, y=0, columns=3, title=None, voltmeter=None,

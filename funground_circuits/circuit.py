@@ -509,7 +509,8 @@ class Result:
             if rt.max_power and watts > rt.max_power:
                 found.append(Problem("over_rating", p.name, "%s turns %s into heat, more than its %s rating (%s)."
                                      % (p.name, _si(watts, "W"), _si(rt.max_power, "W"), rt.source)))
-            if isinstance(p, P.Diode) and r["volts"] < -1.0 and not (set(p.nodes) & floating):
+            if (isinstance(p, P.Diode) and not isinstance(p, P.Segment) and r["volts"] < -1.0
+                    and not (set(p.nodes) & floating)):
                 found.append(Problem("reversed", p.name, "%s is reverse biased: its cathode is %s above its anode, "
                                      "so only %s flows. %s conducts only from anode (+) to cathode (-)."
                                      % (p.name, _si(-r["volts"], "V"), _si(abs(r["amps"]), "A"),

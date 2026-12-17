@@ -387,6 +387,43 @@ class LED(Diode):
 
 
 @dataclass
+class Segment(LED):
+    """One segment of a seven-segment display: an LED shaped as a bar (or the dot). ``display.FourDigitDisplay`` adds
+    32 of them, one for each of the eight segments (a to g and the dot, dp) of each of four digits. Every segment of a
+    digit shares one end (the digit's common pin); each segment letter is joined across the four digits (its segment
+    pin). So twelve pins reach 32 lights, and only one digit can show its own pattern at a time: multiplexing."""
+    display: str = "display"
+    digit: int = 1
+    segment: str = "a"
+    common: str = "cathode"
+    kind = "segment"
+    assumptions = ("Each segment is an LED like any other: Shockley's law with n = 2, fitted to drop its colour's "
+                   "forward voltage at 10 mA. Held backwards (its digit off, its segment pin on), as a multiplexed "
+                   "display does most of the time, it is not warned about. The display's glow is each segment's current "
+                   "averaged over the last 200 ms, the share of time it is lit included; a digit lit fewer than 60 "
+                   "times a second is said to flicker.")
+    rating: Rating = field(default_factory=lambda: Rating(max_current=0.020, absolute_current=0.030,
+                                                         source="a typical 0.56-inch display's segment, held on"))
+    units = {**LED.units, "display": ("", "the display it is part of"), "digit": ("", "its digit, from the left"),
+             "segment": ("", "its segment: a to g, or dp for the dot"),
+             "common": ("", "which end its digit's segments share: cathode or anode")}
+    sources = {"color": ("typical", "funground's default"),
+               "forward_volts": ("typical", "a typical LED of its colour")}
+    model_values = (("emission", 2, "", 2.0), ("fit_amps", 10, "mA", 0.010), ("glow_seconds", 200, "ms", 0.2),
+                    ("flicker_hertz", 60, "", 60.0))
+    unknowns = ("How much current it takes in short pulses is not known: only its steady rating is checked, though "
+                "multiplexed displays are often driven harder for a short time.",
+                "The most voltage it takes backwards is not known.",
+                "How bright it looks is not known in light units: only its average share of the rated current.",
+                "Writing a pin takes no time here, so the faint ghost of the next digit that a real display shows "
+                "when its segments change before its digits does not appear.")
+
+    def params(self):
+        return {**super().params(), "display": self.display, "digit": self.digit, "segment": self.segment,
+                "common": self.common}
+
+
+@dataclass
 class Capacitor(Part):
     """A capacitor. For a steady state it is an open gap; over time it charges (trapezoidal steps, see Time_Steps.md)."""
     farads: float = 1e-6
@@ -449,4 +486,4 @@ class Capacitor(Part):
 
 
 KINDS = {cls.kind: cls for cls in (Resistor, Switch, Potentiometer, LightSensor, VoltageSource, Diode, LED,
-                                   Capacitor)}
+                                   Segment, Capacitor)}

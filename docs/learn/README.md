@@ -73,6 +73,7 @@ Short of time, or want a goal? [The learner ladder](ladder/README.md) takes one 
 | 27 | [Both ways, and how fast: an L293D](27_both_ways_with_an_l293d.md) | An H-bridge: direction, brake and coast, PWM speed, and the chip's drop | 25 |
 | 28 | [Turning by steps](28_turning_by_steps.md) | A stepper through a ULN2003: coil patterns, half steps, counting, and missed steps | 25 |
 | 31 | [A 16×2 LCD](31_a_16x2_lcd.md) | Words on an LCD from six pins: RS, E, 4-bit mode, and why a first one shows nothing | 25 |
+| 19 | [A display that talks](19_a_display_that_talks.md) | A compiled sketch writes on a 16×2 I2C display; three ways to get a blank one | 20 |
 
 ## Words you will meet
 

@@ -54,6 +54,7 @@ before the values are the nets its ends join, in order.
 | `c.servo(plus, gnd, signal, load="moving", name=None)` | plus (red), gnd (brown), signal (orange) | an SG90-like servo as a load: `load` is idle, moving or stalled; Repath only |
 | `c.tmp36(vs, out, gnd, celsius=25.0, name=None)` | vs, out, gnd | a TMP36 temperature sensor (`TEMP1`, ...); Repath only |
 | `c.ultrasonic(vcc, trig, echo, gnd, distance_cm=100.0, name=None)` | vcc, trig, echo, gnd | an HC-SR04 distance sensor (`US1`, ...); `None` means nothing in range; Repath only |
+| `c.i2c_lcd(vcc, gnd, sda, scl, address=0x27, pullups=True, name=None)` | vcc, gnd, sda, scl | a 16×2 display on an I2C backpack (`LCD1`, ...), with its own 4.7 kΩ pull-ups unless `pullups=False`; a compiled sketch fills it (`firmware.run`); Repath only |
 | `c.add(part, *nets)` *(developer)* | | any `Part` object |
 
 ```python
@@ -260,6 +261,32 @@ these).
 | `case.answer(part, fault, why)` | an `Answer`: `.right` (part and fault), `.backed` (the why quotes a reading), `.quoted`, `.feedback`, `str()` |
 | `case.explain()` | after a right answer: the solver's problems and its explanation of each part |
 | `faults.Log(learner="")` | every answer: `.answers`, `.solved()`, `str()`, `.save(path)`, `Log.load(path)` |
+## Running a compiled sketch *(provisional)*
+
+`from funground_circuits import firmware`. Its name and shape may change when a fuller runner is designed
+([I2C.md](../developer/I2C.md)).
+
+| Call | What it does |
+|---|---|
+| `firmware.run(circuit, hex_text, seconds, watch=("L",))` | Runs a compiled Uno sketch (Intel HEX text, as `tools/arduino/build_sketch.sh` or the Arduino IDE makes it) on Repath's ATmega328P with the circuit attached, for `seconds` of simulated time. The circuit must have an Uno. Returns a `Run`. |
+| `run.lcd(name=None)` | A display's screen at the end (`i2c.LcdScreen`): `lines` (two strings of 16), `backlight`, `initialised`, `cursor` (row, column) or None, `blink`, `overdriven`. `print()` it to see a box. |
+| `run.v(net)` | A watched net's voltage at the end. `run.times` and `run.volts[net]` hold every sample. |
+| `run.problems` | The circuit's checks (the I2C ones among them, below) and `i2c_no_answer` if the sketch sent to an address nothing answered. |
+| `run.notices`, `run.fault`, `run.serial` | What the chip reported: Repath's notices, a fault (or None), and what the sketch printed on its serial port. |
+
+Pins: D2 to D13 work both ways (no `INPUT_PULLUP` yet), A0 to A3 are analogue inputs, A4 and A5 are the I2C bus.
+
+**I2C checks** (`funground_circuits.i2c`), in every `Result.problems` of a circuit with an `i2c_lcd`, numbers from
+NXP's I2C specification (UM10204):
+
+| Kind | When |
+|---|---|
+| `i2c_not_on_bus` | SDA or SCL is not on A4 and A5 (swapped, or elsewhere) |
+| `i2c_weak_pullups` | a bus line has no pull-up resistor, only the chip's own 35 kΩ: a rise time of 0.8473 × R × 100 pF ≈ 3 µs, over the 1 µs allowed at 100 kHz. A warning: short buses often work |
+| `i2c_strong_pullups` | the pull-ups on a line together are less than (supply − 0.4 V) ÷ 3 mA, 1.53 kΩ at 5 V |
+
+`i2c.rise_seconds(ohms, farads=None)` and `i2c.min_pullup_ohms(supply_volts=5.0)` give those numbers.
+`i2c.screen(state)` turns Repath's `lcd_state` into an `LcdScreen`.
 
 ## Parts *(developer)*
 

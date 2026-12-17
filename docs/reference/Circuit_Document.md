@@ -88,6 +88,7 @@ A knob on A0 of a Nano, as saved:
 | `servo` | `plus`, `gnd`, `signal` | `load` (`idle`, `moving` or `stalled`) |
 | `tmp36` | `vs`, `out`, `gnd` | `celsius` |
 | `hcsr04` | `vcc`, `trig`, `echo`, `gnd` | `distance_cm` (null: nothing in range) |
+| `i2c_lcd` | `vcc`, `gnd`, `sda`, `scl` | `address` (8 to 119, usually 39 = 0x27), `pullups` |
 
 ## Rules
 

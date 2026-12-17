@@ -128,14 +128,15 @@ def test_one_simulated_second_is_quick():
     assert time.perf_counter() - start < 5.0  # measured 0.2 s; a generous ceiling for slow CI machines
 
 
-def test_the_committed_hex_is_what_the_build_script_makes(tmp_path):
+@pytest.mark.parametrize("sketch", ["blink_read", "hello_lcd"])      # hello_lcd also links Wire (FC-S-038)
+def test_the_committed_hex_is_what_the_build_script_makes(tmp_path, sketch):
     """Only where avr-gcc and git are installed and GitHub is reachable (the script fetches the pinned core once)."""
     if not all(shutil.which(tool) for tool in ("avr-gcc", "avr-g++", "avr-objcopy", "git")):
         pytest.skip("avr-gcc or git is not installed (tools/arduino/build_sketch.sh says how)")
-    out = tmp_path / "blink_read.hex"
-    build = subprocess.run([str(ROOT / "tools" / "arduino" / "build_sketch.sh"), str(SKETCH / "blink_read.ino"),
+    out = tmp_path / f"{sketch}.hex"
+    build = subprocess.run([str(ROOT / "tools" / "arduino" / "build_sketch.sh"), str(SKETCH / f"{sketch}.ino"),
                             str(out)], capture_output=True, text=True)
     if build.returncode != 0 and "fetch" in build.stderr:
         pytest.skip(f"could not fetch ArduinoCore-avr: {build.stderr.strip()[:200]}")
     assert build.returncode == 0, build.stderr
-    assert out.read_text() == (SKETCH / "blink_read.hex").read_text()
+    assert out.read_text() == (SKETCH / f"{sketch}.hex").read_text()

@@ -283,11 +283,12 @@ class Bench:
         f.text(_kind_label(p, self.nano.TITLE if self.nano else "board"), x + 12, y + 35)
         if isinstance(p, P.OledDisplay):
             return self._oled(p, x, y, w, h)
-
         if isinstance(p, P.LcdBackpack):
             return self._backpack_card(p, x, y, w, h)
         if isinstance(p, P.CharacterLcd):
             return self._lcd_card(p, x, y, w, h)
+        if isinstance(p, P.I2cLcd):                    # its screen across the card, and one line of readings
+            return self._i2c_lcd_card(p, x, y, w, h)
         self._symbol(p, x + 40, y + 74)
         if self.arrows:
             self._arrow(p, x + 40, y + 98)
@@ -396,6 +397,41 @@ class Bench:
         f.fill(*INK)
         f.text_size(12)
         f.text("V  %s   I  %s" % (_si(r["volts"], "V"), _si(r["amps"], "A")) if r else "not solved", x + 12, y + 110)
+    def _i2c_lcd_card(self, p, x, y, w, h):
+        """A 16x2 display drawn from its dots, as the last sketch run left them; before any run, or if the sketch
+        never reached it, its first line is a row of blocks, as a real one shows at power-on."""
+        state = p.shown
+        lit = state is None or state.get("backlight", False)
+        blocks = state is None or state.get("overdriven", False)
+        pitch = 1.8                                    # a dot and its gap; a character is 5 dots and a 1-dot gap
+        left, top = x + 12, y + 46
+        f.fill(*((120, 190, 60) if lit else (55, 75, 50)))
+        f.rect(left - 4, top - 4, 16 * 6 * pitch + 6, 2 * 9 * pitch + 6, 3)
+        on = (25, 45, 25) if lit else (20, 30, 20)
+        for cell in range(32):
+            row, col = divmod(cell, 16)
+            cx, cy = left + col * 6 * pitch, top + row * 9 * pitch
+            if blocks and row == 0:
+                f.fill(*on)
+                f.rect(cx, cy, 5 * pitch, 8 * pitch)
+                continue
+            if state is None:
+                continue
+            f.fill(*on)
+            for r, bits in enumerate(state["cells"][cell]):
+                for d in range(5):
+                    if bits >> (4 - d) & 1:
+                        f.rect(cx + d * pitch, cy + r * pitch, pitch * 0.9, pitch * 0.9)
+        f.fill(*INK)
+        f.text_size(12)
+        line = "0x%02X" % p.address
+        if self.result and self.result.ok:
+            r = P.report(p, self.result.solution)
+            line += " · %s · %s" % (_si(r["volts"], "V"), _si(r["amps"], "A"))
+        f.text(line, x + 12, y + h - 26)
+        f.fill(*FAINT)
+        f.text_size(10)
+        f.text("run a sketch to fill it" if state is None else "as the last sketch left it", x + 12, y + h - 8)
 
     def _readings(self, p):
         if not self.result or not self.result.ok:
@@ -861,7 +897,7 @@ def _kind_label(p, board="Nano"):
             "lcd_i2c": "16x2 LCD, I2C backpack", "dht11": "temperature + humidity (DHT11)",
             "slot_sensor": "slotted optical sensor", "line_sensor": "line sensor",
             "74hc595": "shift register (74HC595)", "l293d": "motor driver (L293D)", "uln2003": "driver (ULN2003)",
-            "28byj48": "stepper (28BYJ-48)", "lcd1602": "16x2 LCD"}.get(p.kind, p.kind.replace("_", " "))
+            "28byj48": "stepper (28BYJ-48)", "lcd1602": "16x2 LCD", "i2c_lcd": "16x2 display (I2C)"}.get(p.kind, p.kind.replace("_", " "))
 
 
 def _value_label(p):
@@ -898,6 +934,8 @@ def _value_label(p):
         return "LM393 · " + ("loud" if p.loud else "quiet")
     if isinstance(p, P.SoilProbe):
         return _si(p.ohms, "Ω")
+    if isinstance(p, P.I2cLcd):
+        return "LCD 0x%02X" % p.address
     if isinstance(p, P.Capacitor):
         return _si(p.farads, "F")
     if isinstance(p, P.VoltageSource):

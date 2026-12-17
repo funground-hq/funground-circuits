@@ -69,6 +69,9 @@ def everything():
 
 
     c.lcd("w", "b", ["a", "a", "a", "a"], vdd="V+", backlight=None)
+
+
+    c.i2c_lcd("V+", "GND", "sd", "sc")
     uno, nano = Uno(), Nano()
     for board in (uno, nano):
         pwm = board.pin("D9")

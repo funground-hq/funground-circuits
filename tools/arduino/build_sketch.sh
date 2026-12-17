@@ -39,6 +39,13 @@ for f in "$CORE"/cores/arduino/*.cpp; do
     avr-g++ -c $CXX -fno-fat-lto-objects $FLAGS $INC "$f" -o "$W/$(basename "$f").o"
 done
 avr-gcc -c -x assembler-with-cpp $FLAGS $INC "$CORE/cores/arduino/wiring_pulse.S" -o "$W/wiring_pulse.S.o"
+# A sketch that includes Wire.h gets the core's own Wire library (I2C, FC-S-038), as the IDE adds it.
+if grep -q '#include <Wire.h>' "$INO"; then
+    WIRE="$CORE/libraries/Wire/src"
+    INC="$INC -I$WIRE -I$WIRE/utility"
+    avr-gcc -c -std=gnu11 -fno-fat-lto-objects $FLAGS $INC "$WIRE/utility/twi.c" -o "$W/twi.c.o"
+    avr-g++ -c $CXX -fno-fat-lto-objects $FLAGS $INC "$WIRE/Wire.cpp" -o "$W/Wire.cpp.o"
+fi
 avr-gcc-ar rcs "$W/core.a" "$W"/*.o
 
 # What the IDE does to a sketch: include Arduino.h first. (The IDE also writes prototypes for the sketch's functions;

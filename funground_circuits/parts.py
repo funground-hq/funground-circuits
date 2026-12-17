@@ -2778,9 +2778,79 @@ class CharacterLcd(Part):
         return self.controller.screen()
 
 
+# An I2C character display: a 16x2 HD44780 LCD on a PCF8574 backpack (FC-S-038; design note docs/developer/I2C.md).
+I2C_LCD = {"pullup_ohms": 4700.0,      # ohms: the backpack's pull-ups on SDA and SCL, each to vcc, as most fit
+           "backlight_amps": 0.020,    # amps: the LED backlight through the backpack's resistor (typical, not measured)
+           "logic_amps": 0.001,        # amps: the HD44780 and the PCF8574 (typical)
+           "bus_farads": 100e-12,      # farads: the bus's capacitance with short leads (assumed)
+           "min_supply": 4.5,          # volts: below this the display does not start (a 5 V module)
+           "addresses": (0x20, 0x27, 0x38, 0x3F)}   # the backpack's address range: PCF8574 0x20-0x27, PCF8574A 0x38-0x3F
+
+
+@dataclass
+class I2cLcd(_RepathOnly):
+    """A 16x2 character display with an I2C backpack (a PCF8574 driving an HD44780 LCD), the kind sold for Arduino
+    projects. A compiled sketch talks to it at ``address`` over SDA and SCL (an Uno's A4 and A5); the screen it shows
+    is read from the run (``firmware.run``). ``pullups``: whether the backpack has its own pull-up resistors."""
+    address: int = 0x27
+    pullups: bool = True
+    kind = "i2c_lcd"
+    terminals = ("vcc", "gnd", "sda", "scl")
+    fidelity = "simplified"
+    assumptions = ("Three layers, each with its own fidelity. The bus: whole transactions, each one ideal (an "
+                   "address, its acknowledgement, the bytes), not the voltages on SDA and SCL. The display: the "
+                   "HD44780's commands and its font as the datasheet gives them, with no contrast knob. The analogue "
+                   "side: 4.7 kilohm pull-ups from SDA and from SCL to vcc when it has them, 100 pF on the bus "
+                   "(assumed), and 21 mA from vcc (20 mA backlight, 1 mA logic, typical for such a module, not "
+                   "measured). It needs 4.5 V or more.")
+    rating: Rating = field(default_factory=Rating)
+    units = {"address": ("", "I2C address"), "pullups": ("", "has its own pull-up resistors")}
+    sources = {"address": ("typical", "the usual PCF8574 backpack's address, 0x27"),
+               "pullups": ("typical", "most backpacks have them")}
+    model_values = (("pullup_ohms", 4.7, "kΩ", I2C_LCD["pullup_ohms"]),
+                    ("backlight_amps", 20, "mA", I2C_LCD["backlight_amps"]),
+                    ("logic_amps", 1, "mA", I2C_LCD["logic_amps"]),
+                    ("draw_amps", 21, "mA", I2C_LCD["backlight_amps"] + I2C_LCD["logic_amps"]),
+                    ("bus_farads", 100, "pF", I2C_LCD["bus_farads"]),
+                    ("min_supply", 4.5, "V", I2C_LCD["min_supply"]),
+                    ("columns", 16, "", 16), ("rows", 2, "", 2))
+    unknowns = ("This module's own backlight current is not known: it differs between makers and with the resistor "
+                "on the backpack. Measuring a real one is on the maintainer's hardware list.",
+                "The draw does not follow the backlight being switched off: it is always the backlight-on figure.",
+                "Timing on the bus is not checked: a sketch that talks too fast for a real display still works here.")
+
+    def __post_init__(self):
+        if not isinstance(self.address, int) or not 0x08 <= self.address <= 0x77:
+            raise ValueError("an I2C address is a number from 0x08 to 0x77, not %r" % (self.address,))
+        self.shown = None          # what the last sketch run left on its screen: lcd_state as a dict (firmware.run)
+
+    def params(self):
+        return {"address": self.address, "pullups": self.pullups}
+
+    @property
+    def amps_drawn(self):
+        return I2C_LCD["backlight_amps"] + I2C_LCD["logic_amps"]
+
+    def dc_paths(self):
+        vcc, gnd, sda, scl = self.nodes
+        paths = [(vcc, gnd)]
+        if self.pullups:
+            paths += [(sda, vcc), (scl, vcc)]
+        return paths
+
+    def report(self, sol):
+        """``volts``: vcc to gnd; ``amps``: drawn into vcc (its own draw, not what the pull-ups carry);
+        ``sda_volts``, ``scl_volts``: the bus lines to gnd (5 V while the bus is idle)."""
+        vcc, gnd, sda, scl = self.nodes
+        v = _voltage(sol, vcc, gnd)
+        i = self._measured(sol)
+        return {"volts": v, "amps": i, "sda_volts": _voltage(sol, sda, gnd), "scl_volts": _voltage(sol, scl, gnd),
+                "watts": v * i}
+
+
 KINDS = {cls.kind: cls for cls in (Resistor, Switch, Potentiometer, LightSensor, VoltageSource, Diode, LED,
                                    Capacitor, NPN, NMOS, Regulator, Piezo, Servo, TMP36, Ultrasonic, SoilProbe,
                                    MotionSensor, SoundSensor, Rectifier, Inductor, Motor, Relay, NPN2N2222,
                                    Darlington, RealTimeClock, MotionSensor6050, OledDisplay, LcdBackpack,
                                    HumiditySensor, SlotSensor, LineSensor, ShiftRegister, MotorDriver,
-                                   DarlingtonArray, Stepper, CharacterLcd)}
+                                   DarlingtonArray, Stepper, CharacterLcd, I2cLcd)}

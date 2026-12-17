@@ -215,6 +215,17 @@ does the same). (The spike's native solver instead adds a 1e-12 S leak and carri
 No reverse breakdown, no heating, no capacitance.
 Rated 200 mA, 300 mA absolute maximum.
 
+## Segment (of a four-digit display) · `simplified`
+
+An LED like any other (FC-S-058), fitted to its colour's forward voltage at 10 mA, rated 20 mA held on and likely
+damaged beyond 30 mA (a typical 0.56-inch display; *typical*). `FourDigitDisplay` adds 32 of them. Held backwards, as
+a multiplexed display holds most of its segments most of the time, it is not warned about; the most voltage it takes
+backwards is not known. What the eye sees is the display's own reckoning, not a part's: each segment's current
+averaged over the last 200 ms (*assumed*), lit above 20 µA on average (*assumed*), and a digit lit fewer than 60
+times a second flickers (*typical*: people differ). Writing a pin takes no time here, so the faint ghost a real
+display shows when its segments change before its digits does not appear. Checked against ngspice with one digit
+showing "8." through 470 Ω.
+
 ## LED · `simplified`
 
 A diode with n = 2 and Is fitted so that it drops its colour's typical forward voltage at 10 mA:

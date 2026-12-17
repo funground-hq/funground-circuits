@@ -869,7 +869,8 @@ class Result:
                                      "hot, and its voltage would fall." % (p.name, _si(p.ohms, "Ω"), _si(amps, "A"))))
             if rt.max_volts and not getattr(p, "board_part", False):
                 found += _over_voltage(p, r, self.circuit)
-            if (isinstance(p, P.Diode) and r["volts"] < -1.0 and not (set(p.nodes) & floating)
+            if (isinstance(p, P.Diode) and not isinstance(p, P.Segment) and r["volts"] < -1.0
+                    and not (set(p.nodes) & floating)
                     and not _across_a_load(p, self.circuit)):
                 found.append(Problem("reversed", p.name, "%s is reverse biased: its cathode is %s above its anode, "
                                      "so only %s flows. %s conducts only from anode (+) to cathode (-)."

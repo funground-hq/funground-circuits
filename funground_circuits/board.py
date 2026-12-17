@@ -603,6 +603,8 @@ class Nano:
         wheels = any(isinstance(p, P.SlotSensor) for p in self.circuit.parts)
         if wheels and self._counters:
             self._solve()                          # a flag moved by hand since the last solve is counted first
+        for watcher in getattr(self.circuit, "watchers", ()):   # a display sees how long this state lasts
+            watcher.watch(self.result, seconds)
         self.result = self.circuit.run(seconds, self.step)
         if wheels:
             self._turn_wheels(seconds)

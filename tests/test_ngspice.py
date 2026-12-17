@@ -155,3 +155,17 @@ def test_a_touched_plate_charging_through_a_megohm_agrees_with_ngspice():
         k = min(range(len(times)), key=lambda i: abs(times[i] - t))
         assert abs(native - spice["plate"][k]) <= 0.01 * spice["plate"][k]
         assert abs(native - 5 * (1 - math.exp(-t / tau))) <= 0.01 * 5
+
+
+def test_a_digit_held_on_through_its_segment_resistors_agrees_with_ngspice():
+    """FC-S-058: digit 1 of a four-digit display showing 8., its eight segments sinking into one pin."""
+    c = circuits.Circuit()
+    uno = circuits.Uno(c)
+    for k, s in enumerate(("a", "b", "c", "d", "e", "f", "g", "dp")):
+        c.resistor("D%d" % (k + 2), "display " + s, 470)
+        uno.write(k + 2, 1)
+    circuits.FourDigitDisplay(c, pins={str(d): "D%d" % (d + 9) for d in range(1, 5)})
+    for d in (11, 12, 13):
+        uno.write(d, 1)                                  # the other digits off (their segments held at 0 V or backwards)
+    uno.write(10, 0)
+    agree(c, 0.002)

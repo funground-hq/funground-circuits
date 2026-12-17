@@ -18,6 +18,7 @@ BENCH += [EXAMPLES / "15_smoothing_pwm.py"]                     # lesson 14: an 
 BENCH += [EXAMPLES / "36_rotary_encoder.py"]                    # a rotary encoder (FC-S-054)
 BENCH += [EXAMPLES / "37_two_thermometers.py"]                  # two DS18B20s on one wire (FC-S-055)
 BENCH += [EXAMPLES / "38_touch_lamp.py"]                        # a foil touch plate (FC-S-056)
+BENCH += [EXAMPLES / "39_four_digit_display.py"]               # a multiplexed display (FC-S-058)
 
 
 def test_first_circuit_prints_explanations(capsys):

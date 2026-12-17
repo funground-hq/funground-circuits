@@ -34,6 +34,7 @@ from . import hd44780
 from . import parts as P
 from .board import Nano, Pin, Supply
 from .circuit import _si
+from .display import DISPLAY, LETTERS, FourDigitDisplay
 from .instruments import BOARD, Voltmeter, flow, ground_first
 from .scope import Scope
 
@@ -89,11 +90,16 @@ class Bench:
     # --- which parts get a card ----------------------------------------------------------------------------------
     def cards(self):
         """Your parts first, then the pins they use, then the board's own light; the voltmeter, if any, last."""
-        parts = [p for p in self.circuit.parts if not (isinstance(p, Supply) or p.name == "L resistor")]
+        parts = [p for p in self.circuit.parts if not (isinstance(p, (Supply, P.Segment)) or p.name == "L resistor")]
         mine = [p for p in parts if not getattr(p, "board_part", False)]
+        mine += self.displays()                         # a display is one card, not its 32 segments
         pins = sorted((p for p in parts if _is_pin(p)), key=lambda p: (p.nodes[0][0], int(p.nodes[0][1:])))
         board = [p for p in parts if getattr(p, "board_part", False) and not _is_pin(p)]
         return mine + pins + board + ([self.voltmeter] if self.voltmeter else [])
+
+    def displays(self):
+        """The circuit's four-digit displays (``display.FourDigitDisplay``)."""
+        return [w for w in getattr(self.circuit, "watchers", ()) if isinstance(w, FourDigitDisplay)]
 
     def meter_nets(self):
         """The nets a voltmeter lead can move to: ground first, then every net a card's part touches."""
@@ -295,6 +301,8 @@ class Bench:
     def _card(self, p, x, y, w, h):
         if isinstance(p, Voltmeter):
             return self._meter_card(p, x, y, w, h)
+        if isinstance(p, FourDigitDisplay):
+            return self._display_card(p, x, y, w, h)
         problems = self._problems_for(p)
         f.stroke_width(2 if problems or p is self.hover else 1)
         if problems:
@@ -547,6 +555,62 @@ class Bench:
         f.fill(*FLOW)
         tip = cx + 18 * sign
         f.triangle(tip, cy, tip - 8 * sign, cy - 5, tip - 8 * sign, cy + 5)
+
+    def _display_card(self, d, x, y, w, h):
+        """A four-digit display: each segment drawn as bright as its glow (its average current, the share of time it
+        is lit included), and under it the refresh rate, or that it flickers."""
+        problems = d.problems(self.result)
+        hz = d.refresh_hertz()
+        flickers = hz is not None and hz < DISPLAY["flicker_hertz"]
+        f.stroke_width(2 if problems or flickers or d is self.hover else 1)
+        if problems:
+            f.stroke(*PROBLEM_COLORS.get(problems[0].kind, FAINT))
+        elif flickers:
+            f.stroke(*PROBLEM_COLORS["floating"])
+        else:
+            f.stroke(*((90, 120, 200) if d is self.hover else (205, 200, 190)))
+        f.fill(255, 255, 255)
+        f.rect(x, y, w, h, 10)
+        f.no_stroke()
+        f.fill(*INK)
+        f.text_size(14)
+        f.text(d.name, x + 12, y + 20)
+        f.fill(*FAINT)
+        f.text_size(11)
+        f.text("4 digits · common %s" % d.common, x + 12, y + 35)
+        f.fill(30, 30, 34)
+        f.rect(x + 10, y + 42, w - 20, 58, 4)
+        rgb = LED_COLORS.get(d.color, LED_COLORS["red"])
+        for k in range(4):
+            self._digit(d, k + 1, x + 20 + k * 43, y + 48, rgb)
+        f.text_size(11)
+        if hz is None:
+            line, color = ("held on, not multiplexed" if d.text().strip() else "dark"), FAINT
+        elif flickers:
+            line, color = "flickers: %.0f Hz (under %d)" % (hz, DISPLAY["flicker_hertz"]), PROBLEM_COLORS["floating"]
+        else:
+            line, color = "each digit %.0f times a second" % hz, FAINT
+        f.fill(*color)
+        f.text(line, x + 12, y + h - 8)
+
+    def _digit(self, d, digit, x0, y0, rgb, w=22, h=44, t=4):
+        """One digit's eight segments, a box of w x h from (x0, y0); a lit one in its colour, as bright as it glows."""
+        half = h / 2
+        boxes = {"a": (x0 + t, y0, w - 2 * t, t), "b": (x0 + w - t, y0 + t, t, half - 1.5 * t),
+                 "c": (x0 + w - t, y0 + half + 0.5 * t, t, half - 1.5 * t), "d": (x0 + t, y0 + h - t, w - 2 * t, t),
+                 "e": (x0, y0 + half + 0.5 * t, t, half - 1.5 * t), "f": (x0, y0 + t, t, half - 1.5 * t),
+                 "g": (x0 + t, y0 + half - t / 2, w - 2 * t, t)}
+        lit = d.lit(digit)
+        for s in LETTERS:
+            if s in lit:
+                k = min(1.0, 0.3 + 0.7 * math.sqrt(min(1.0, d.glow(digit, s) / 0.25)))
+                f.fill(*(round(55 + (c - 55) * k) for c in rgb))
+            else:
+                f.fill(55, 52, 52)
+            if s == "dp":
+                f.circle(x0 + w + 5, y0 + h - 2, 5)
+            else:
+                f.rect(*boxes[s])
 
     def _meter_card(self, meter, x, y, w, h):
         hovered = meter is self.hover

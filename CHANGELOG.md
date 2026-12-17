@@ -72,6 +72,13 @@
   a 28BYJ-48 whose rotor follows its coils a half step at a time on the logic hook: 4096 half steps a shaft turn,
   2 ms between steps, and steps it misses counted when it is rushed. Bench cards show the ULN2003's LEDs and the
   rotor. Lesson 28, "Turning by steps"; `examples/31_stepper.py`.
+- **A 16×2 character LCD** (FC-S-052): `c.lcd(rs, e, data, ...)` driven from a board's pins in 4-bit or 8-bit
+  mode, with its controller ported from vendored Repath's HD44780 model (`hd44780.py`, its tests too) and its
+  character ROM generated from Repath's table (`tools/repath/make_a00.py`). `LiquidCrystal(board, rs, e, d4..d7)`
+  is Arduino's library on a simulated board, waiting as it does. The explanation names the three classic faults:
+  contrast, never started (a row of boxes), and characters lost while it was busy. The bench draws the glass.
+  The logic hook gains `see(circuit)` (as in #39): a part reads the circuit's time before it senses.
+  Example 34, lesson 31.
 - **Eight LEDs from three pins** (FC-S-047, CIR-5): `c.shift_register(...)`, a 74HC595 with its logic (shift, latch,
   output enable, clear, Q7S for chaining), and `board.shift_out(data, clock, value, bit_order)` as Arduino's
   `shiftOut`. Logic chips act on each solve, all together, so two chained chips shift as one. Each output is a switch

@@ -200,3 +200,14 @@ def test_the_stepper_example_turns_by_half_steps_and_misses_when_rushed(capsys):
     assert "8 half steps, 2 ms apart:      8 half steps, shaft at 0.703°, missed 0" in out
     assert "512 half steps, shaft at 45.0° (an eighth of a turn)" in out and "256 half steps, shaft at 22.5°" in out
     assert "64 more with no delay:      moved 1, missed 24" in out
+
+
+def test_the_lcd_example_shows_text_and_the_three_classic_faults(capsys):
+    """FC-S-052: LiquidCrystal on six pins; the contrast knob, a missing begin(), and sending too fast."""
+    runpy.run_path(str(EXAMPLES / "34_lcd.py"))
+    out = capsys.readouterr().out
+    assert "1. Working: begin() took 62 ms of the board's time; all of it took 69 ms." in out
+    assert "  |Temp: 21.5?C    |\n  |I ? Arduino     |" in out
+    assert "nothing shows at all: VO is too near VDD" in out
+    assert "Its controller has not been started" in out
+    assert "4. No waits after begin(): 8 of 9 instructions and characters were lost." in out

@@ -72,6 +72,7 @@ Short of time, or want a goal? [The learner ladder](ladder/README.md) takes one 
 | 26 | [Eight LEDs from three pins](26_eight_leds_from_three_pins.md) | A 74HC595: shifting, latching, chaining, and the chip's total current | 25 |
 | 27 | [Both ways, and how fast: an L293D](27_both_ways_with_an_l293d.md) | An H-bridge: direction, brake and coast, PWM speed, and the chip's drop | 25 |
 | 28 | [Turning by steps](28_turning_by_steps.md) | A stepper through a ULN2003: coil patterns, half steps, counting, and missed steps | 25 |
+| 31 | [A 16×2 LCD](31_a_16x2_lcd.md) | Words on an LCD from six pins: RS, E, 4-bit mode, and why a first one shows nothing | 25 |
 
 ## Words you will meet
 

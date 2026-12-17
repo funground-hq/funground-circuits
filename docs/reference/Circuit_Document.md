@@ -62,6 +62,7 @@ A knob on A0 of a Nano, as saved:
 | `uln2003` | `gnd`, `com`, `in1` … `in7`, `out1` … `out7` | `input_ohms`, `on_ohms` |
 | `28byj48` | `common`, `a`, `b`, `c`, `d` | `coil_ohms` |
 | `74hc595` | `vcc`, `gnd`, `ser`, `srclk`, `rclk`, `oe`, `srclr`, `q0` … `q7`, `q7s` | `output_ohms` |
+| `lcd1602` | `vss`, `vdd`, `vo`, `rs`, `rw`, `e`, `d0`–`d7` | none (its controller's state is not saved) |
 | `light_sensor` | `a`, `b` | `lux`, `ohms_at_10_lux`, `gamma`, `dark_ohms` |
 | `battery` | `plus`, `minus` | `volts`, `ohms` (internal), `mah` (capacity; only when given) |
 | `mpu6050` | `vcc`, `gnd`, `sda`, `scl` | `pitch`, `roll`, `turn_x`, `turn_y`, `turn_z`, `celsius`, `ad0` |

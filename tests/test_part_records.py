@@ -66,6 +66,9 @@ def everything():
 
     c.uln2003("GND", "V+", ["w"], ["a"])
     c.stepper("V+", "a", "b", "w", "GND")
+
+
+    c.lcd("w", "b", ["a", "a", "a", "a"], vdd="V+", backlight=None)
     uno, nano = Uno(), Nano()
     for board in (uno, nano):
         pwm = board.pin("D9")

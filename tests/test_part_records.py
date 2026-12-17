@@ -54,6 +54,9 @@ def everything():
 
 
     c.dht11("V+", "b", "GND")
+
+
+    c.slot_sensor("V+", "GND", "b")
     uno, nano = Uno(), Nano()
     for board in (uno, nano):
         pwm = board.pin("D9")

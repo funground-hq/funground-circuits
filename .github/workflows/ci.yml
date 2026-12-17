@@ -90,7 +90,8 @@ jobs:
           FUNGROUND_EXAMPLES: ${{ github.workspace }}/funground-checkout/examples/lessons/board
 
   # The night light's case (FC-S-020) with funground-solid. funground-solid is not released yet: it is built from
-  # funground #37's branch at a pinned commit until it is on PyPI, then this becomes pip install ".[case]".
+  # funground #37's branch at a pinned commit until it is on PyPI, then this becomes pip install ".[case]". Pinned to
+  # funground #66 (D-222's names): this branch calls cylinder(height, diameter), translate and rotate.
   case:
     if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
     needs: windows
@@ -101,7 +102,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: funground-hq/funground
-          ref: ec7eec7e24fd2a1b7d2835347629f8de8ba8d53b    # fs-scene-resources, funground #37
+          ref: 537b7da333742511107e60c92a3be822542cb0c2    # D-222's names (diameters, translate, rotate): funground #66
           path: funground-checkout
       - uses: actions/setup-python@v5
         with:

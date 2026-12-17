@@ -88,8 +88,9 @@ bite = π/4 × (thread² − pilot²) × (screw length − board)
 | `case.mistakes(parts, name)` or `case.mistakes(parts, bites=...)` | the overlaps that aren't a screw's expected bite, each with a reason |
 | `case.screw_bite(name)` | the bite each screw should make, in mm³ |
 
-Every solid moves with funground-solid's own `.move(x, y, z)` and `.turn(...)`. To place a board, move all its
-parts by the same amount.
+Every solid moves with funground-solid's own `.translate(x, y, z)` and `.rotate(...)` (D-222's names, funground #66;
+round solids take a diameter: `solid.cylinder(height, diameter)`). To place a board, translate all its parts by the
+same amount.
 
 The example `examples/ladder/uno_and_lcd_on_standoffs.py` prints every number with its source, checks both boards
 and saves their standoffs as 3MF files to print.

@@ -63,7 +63,7 @@ flowchart TB
 | `bench.py` | funground's drawing calls and the mouse | how anything is solved |
 | `backends.py`, `ngspice.py` | the document and an external engine | drawing, the board's protocol |
 | `bodies.py` | a part's nominal outside size, where the number comes from, whether a case must open over it; whole boards (`BOARDS`: an Uno, a 16×2 LCD) with their mounting holes, each number labelled official drawing, datasheet or typical | solving, 3D |
-| `case.py` | a case planned from the parts list as plain numbers (`plan`), and turned into solids (`make_solids`); boards on printed standoffs (`board_parts`, `standoff`, `screw`, `on_standoffs`) and their overlaps (`clashes`, `mistakes`) | solving, drawing |
+| `case.py` | a case planned from the parts list as plain numbers (`plan`), and turned into solids (`make_solids`); boards on printed standoffs (`board_parts`, `standoff`, `screw`, `on_standoffs`) and their overlaps (`clashes`, `mistakes`); a case for an Uno with an LCD in its lid (`board_case_plan`, plain numbers; `make_board_case`) | solving, drawing |
 
 **The import rule:** only `bench.py` imports funground, and only `case._solid()` imports funground-solid, inside
 the function, for every solid maker in `case.py` (the optional `case` extra; `tests/test_case.py` checks both); and `funground_circuits.Bench` is loaded lazily

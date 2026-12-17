@@ -23,7 +23,7 @@ Optional layers switch on by themselves when their tool is there:
 | The reference circuits, board, document | nothing | always |
 | Against ngspice | the `ngspice` program on the PATH (`apt install ngspice`) | `tests/test_ngspice.py` |
 | The bench examples | funground (`pip install -e ".[bench]"`) | `tests/test_examples.py` |
-| The night light's case as solids | funground-solid (`pip install -e ".[case]"`; until its release, from funground's `fs-scene-resources` branch, as CI does) | the solid half of `tests/test_case.py` and `tests/test_board_bodies.py` (their plain-number halves always run) |
+| The night light's case as solids | funground-solid (`pip install -e ".[case]"`; until its release, from funground's `fs-scene-resources` branch, as CI does) | the solid half of `tests/test_case.py` , `tests/test_board_bodies.py` and `tests/test_board_case.py` (their plain-number halves always run) |
 | funground's board lessons, unchanged | funground, and `FUNGROUND_EXAMPLES` set to a funground checkout's `examples/lessons/board` | `tests/test_lesson_sketches.py` |
 
 ## What each file holds

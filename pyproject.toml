@@ -26,6 +26,9 @@ dependencies = ["funground-circuits-repath>=0.1,<0.2"]
 
 [project.optional-dependencies]
 bench = ["funground>=0.2,<0.4"]
+# The night light's case (FC-S-020): funground-solid, made in funground (funground #37). Until it is on PyPI, install
+# it from funground's fs-scene-resources branch (docs/developer/Testing.md); only case.make_solids() imports it.
+case = ["funground-solid"]
 dev = ["pytest>=8"]
 
 [project.urls]

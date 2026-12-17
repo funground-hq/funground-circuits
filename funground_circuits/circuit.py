@@ -673,6 +673,13 @@ def _remembers(p):
     return hasattr(p, "accept") or isinstance(p, P.COILS)
 
 
+def _wired_across(source, circuit):
+    """A battery (not the board's own supply) with its two ends joined by wire or a closed switch: FC-S-031 names
+    that short itself; FC-S-004j's check, by the volts left, is for the rest (the board's 5V, a near short)."""
+    return (not getattr(source, "board_part", False)
+            and circuit._joined(source.nodes[0], source.nodes[1], without=source))
+
+
 def _over_voltage(p, r, circuit):
     """A part pushed past the voltage it breaks down at: now, or in a spike since the circuit last changed (a coil
     switched off). The spike is the simplified model's own number; the words say why a real part never reaches it."""
@@ -860,7 +867,7 @@ class Result:
                 found.append(Problem("open", p.name, "The %s end of %s (net %s) is not joined to anything, so no "
                                      "current can flow through %s (an open circuit)." % (t, p.name, n, p.name)))
         for p in self.circuit.parts:                   # a real source shorted: solved, and said first (FC-S-004j)
-            if isinstance(p, P.VoltageSource) and p.ohms > 0 and p.volts > 0:
+            if isinstance(p, P.VoltageSource) and p.ohms > 0 and p.volts > 0 and not _wired_across(p, self.circuit):
                 r = P.report(p, self.solution)
                 if r["amps"] > 0 and r["volts"] < SHORTED_BELOW * p.volts:
                     found.insert(0, Problem(
@@ -896,8 +903,7 @@ class Result:
             if rt.max_power and watts > rt.max_power:
                 found.append(Problem("over_rating", p.name, "%s turns %s into heat, more than its %s rating (%s)."
                                      % (p.name, _si(watts, "W"), _si(rt.max_power, "W"), rt.source)))
-            if (isinstance(p, P.VoltageSource) and p.ohms > 0 and not getattr(p, "board_part", False)
-                    and self.circuit._joined(p.nodes[0], p.nodes[1], without=p)):
+            if isinstance(p, P.VoltageSource) and p.ohms > 0 and _wired_across(p, self.circuit):
                 found.append(Problem("short", p.name, "%s is shorted: its two ends are joined by wire or a closed "
                                      "switch, so only its own %s limits the current, %s. A real battery would get "
                                      "hot, and its voltage would fall." % (p.name, _si(p.ohms, "Ω"), _si(amps, "A"))))

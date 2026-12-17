@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **A servo with a load, and a lean** (CIR-29, for physics' one-servo stand-in): the servo's arm now turns in the
+  board's time, as a small DC motor through gears (an SG90's 1.8 kgf·cm and 600 °/s), carrying `mass_g` at `arm_mm`
+  (gravity and inertia), so it slows, stalls at 650 mA or is pushed back; its current follows its work (10 mA still,
+  250 mA free, up to 650 mA). `c.mpu6050(..., noise=True, gyro_bias=..., seed=...)` adds the datasheet's noise
+  (400 µg and 0.005 °/s per √Hz, over its low-pass filter's bandwidth) and a gyroscope bias.
+  `funground_circuits.lean` is the sketch's side: a complementary filter with bias calibration.
+  `examples/43_lean_servo.py` reads the lean and writes the servo 30 times a second: the shape of the sketch SIM-33
+  turns into C. The bench draws the servo's arm where it is.
 - **Tilt on I2C** (FC-S-044, CIR-5): `c.mpu6050(...)`, an MPU-6050 module at 0x68 (0x69 with AD0), register by
   register: asleep at power-up, WHO_AM_I, full-scale settings, and gravity, temperature and turning as signed 16-bit
   readings from `pitch`, `roll` and `turn`. Noise, bias and drift are not modelled, and its record says so. Two

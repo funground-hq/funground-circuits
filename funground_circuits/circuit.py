@@ -50,6 +50,8 @@ class Circuit:
         self.parts.append(part)
         self._x = None
         self.revision += 1
+        if hasattr(part, "watch"):                     # a part that moves with time (a servo) is told of it
+            self.__dict__.setdefault("watchers", []).append(part)
         return part
 
     def _auto(self, prefix):
@@ -81,11 +83,13 @@ class Circuit:
     def light_sensor(self, a, b, lux=300.0, name=None):
         return self.add(P.LightSensor(name or self._auto("LDR"), lux=lux), a, b)
 
-    def mpu6050(self, vcc, gnd, sda, scl, pitch=0.0, roll=0.0, ad0=False, name=None):
+    def mpu6050(self, vcc, gnd, sda, scl, pitch=0.0, roll=0.0, ad0=False, noise=False, gyro_bias=0.0, seed=0,
+                name=None):
         """An MPU-6050 motion sensor module (GY-521) at I2C address 0x68 (0x69 with ``ad0``): tilt it with ``pitch``
-        and ``roll`` (degrees), turn it with ``part.turn`` (degrees a second about x, y, z). It starts asleep."""
-        return self.add(P.MotionSensor6050(name or self._auto("IMU"), pitch=pitch, roll=roll, ad0=ad0),
-                        vcc, gnd, sda, scl)
+        and ``roll`` (degrees), turn it with ``part.turn`` (degrees a second about x, y, z). It starts asleep.
+        ``noise`` adds its datasheet noise to every reading (from ``seed``); ``gyro_bias`` (°/s) offsets its turning."""
+        return self.add(P.MotionSensor6050(name or self._auto("IMU"), pitch=pitch, roll=roll, ad0=ad0, noise=noise,
+                                           gyro_bias=gyro_bias, seed=seed), vcc, gnd, sda, scl)
 
     def clock_module(self, vcc, gnd, sda, scl, time="2026-01-01 00:00:00", name=None):
         """A DS3231 real-time clock module at I2C address 0x68, holding ``time`` ("YYYY-MM-DD hh:mm:ss") now. Its
@@ -114,10 +118,12 @@ class Circuit:
         """A passive piezo buzzer (a 27 mm disc): play it with ``board.tone(pin, hertz)``."""
         return self.add(P.Piezo(name or self._auto("PZ"), farads=farads), a, b)
 
-    def servo(self, plus, gnd, signal, load="moving", name=None):
-        """A hobby servo (SG90-like) as a load: ``load`` is "idle", "moving" or "stalled". Turn it with
-        ``board.servo_write(pin, degrees)``."""
-        return self.add(P.Servo(name or self._auto("SERVO"), load=load), plus, gnd, signal)
+    def servo(self, plus, gnd, signal, load="moving", angle=90.0, mass_g=0.0, arm_mm=0.0, upright=90.0, name=None):
+        """A hobby servo (SG90-like): ``load`` is "idle", "moving" or "stalled" (its arm held). Turn it with
+        ``board.servo_write(pin, degrees)``: its arm, at ``angle``, turns as the board's time goes on, carrying
+        ``mass_g`` grams at ``arm_mm`` from its shaft (straight above it at ``upright`` degrees)."""
+        return self.add(P.Servo(name or self._auto("SERVO"), load=load, angle=angle, mass_g=mass_g, arm_mm=arm_mm,
+                                upright=upright), plus, gnd, signal)
 
     def tmp36(self, vs, out, gnd, celsius=25.0, name=None):
         """A TMP36 temperature sensor: ``out`` is 0.5 V plus 10 mV per degree Celsius."""
@@ -138,7 +144,10 @@ class Circuit:
         raise KeyError(name)
 
     def remove(self, name):
-        self.parts.remove(self[name])
+        part = self[name]
+        self.parts.remove(part)
+        if part in getattr(self, "watchers", ()):
+            self.watchers.remove(part)
         self._x = None
         self.revision += 1
 
@@ -441,7 +450,8 @@ class Circuit:
 
     def _signature(self):
         """Everything a learner or a sketch can change: when it differs from the last run's, a step starts afresh."""
-        return (self.revision, tuple((p.name, p.nodes, repr(sorted(p.params().items()))) for p in self.parts))
+        return (self.revision, tuple((p.name, p.nodes, repr(sorted(p.params().items())),
+                                      getattr(p, "amps_drawn", None)) for p in self.parts))
 
     def _start_or_continue(self, caps):
         """The stepping state, kept between runs while nothing changes; started afresh when anything has changed."""
@@ -513,8 +523,15 @@ def _explain_servo(p, r, circuit):
     angle = P.servo_angle(q)
     told = ("%s's pulses tell it to turn to %d degrees" % (q.name, round(angle)) if angle is not None else
             "nothing sends it servo pulses, so it holds where it is")
-    return ("%s is %s: %s. It draws %s from its %s supply." % (p.name, p.load, told, _si(r["amps"], "A"),
-                                                              _si(r["volts"], "V")))
+    arm = "Its arm is at %d degrees" % round(p.angle)
+    if p.held:
+        arm += ", held so it cannot turn"
+    elif p.mass_g and p.arm_mm:
+        arm += (", carrying %g g at %g mm (gravity pulls with %s, %d%% of the most it can push)"
+                % (p.mass_g, p.arm_mm, _si(abs(p.gravity_torque()), "N·m"),
+                   round(100 * abs(p.gravity_torque()) / P.SERVO["stall_newton_metres"])))
+    return ("%s is %s: %s. %s. It draws %s from its %s supply." % (p.name, p.load, told, arm, _si(r["amps"], "A"),
+                                                                  _si(r["volts"], "V")))
 
 
 def _explain_switch(p, r):

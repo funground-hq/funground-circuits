@@ -401,11 +401,10 @@ class Bench:
             f.line(cx + 6, cy, cx + 14, cy)
             for k in (1, 2):
                 f.arc(cx + 10, cy, 10 * k + 6, 10 * k + 6, -40, 40)    # degrees, as funground takes them
-        elif isinstance(p, P.Servo):                   # a box with its arm, turned to the angle it is told
-            angle = P.servo_angle(self._signal_pin(p))
+        elif isinstance(p, P.Servo):                   # a box with its arm, where it has turned to (CIR-29)
             f.rect(cx - 18, cy - 10, 36, 22, 3)
             f.circle(cx + 6, cy - 2, 8)
-            turn = math.radians(180 - (90 if angle is None else angle))
+            turn = math.radians(180 - p.angle)
             f.line(cx + 6, cy - 2, cx + 6 + 16 * math.cos(turn), cy - 2 - 16 * math.sin(turn))
         elif isinstance(p, P.TMP36):                   # the TO-92 package: a flat front, three legs
             f.arc(cx, cy - 2, 24, 24, 180, 360)
@@ -633,7 +632,7 @@ def _value_label(p):
     if isinstance(p, P.Piezo):
         return "piezo %s" % _si(p.farads, "F")
     if isinstance(p, P.Servo):
-        return "SG90 · %s" % p.load
+        return "SG90 · %s · arm %.0f°" % (p.load, p.angle)
     if isinstance(p, P.TMP36):
         return "TMP36 · %g °C" % p.celsius
     if isinstance(p, P.Capacitor):

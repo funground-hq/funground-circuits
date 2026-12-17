@@ -157,12 +157,40 @@ pin's edges ([Repath_Engine.md § Limits](../developer/Repath_Engine.md#limits))
 
 ## Servo · `typical` · Repath only
 
-`c.servo(plus, gnd, signal, load="moving")`, turned with `board.servo_write(pin, degrees)`: a pulse every 20 ms,
-544 µs for 0° and 2400 µs for 180°, as Arduino's `Servo` library sends them. As a load: it draws 10 mA `idle`,
-250 mA `moving` and 650 mA `stalled` from its supply (an SG90 as commonly measured, not a datasheet, so `typical`),
-falling away as the supply falls towards nothing; its signal input is 10 kΩ to gnd (assumed). A stalled servo on the
-board's 5V passes the USB supply's 500 mA and is reported. `explain()` gives the angle its pulses ask for. Not
-modelled: the motor, its speed and torque, and the bursts a moving servo really draws.
+`c.servo(plus, gnd, signal, load="moving", angle=90, mass_g=0, arm_mm=0, upright=90)`, turned with
+`board.servo_write(pin, degrees)`: a pulse every 20 ms, 544 µs for 0° and 2400 µs for 180°, as Arduino's `Servo`
+library sends them. Its signal input is 10 kΩ to gnd (assumed).
+
+**Its arm** (CIR-29) turns towards the angle its pulses ask for as the board's time goes on (`board.advance`, which
+calls the servo's `watch`). It is driven as a small DC motor through gears: the torque it can give falls in a
+straight line from its stall torque, 1.8 kgf·cm (0.18 N·m), standing still, to nothing at 600 °/s (an SG90's
+datasheet at 4.8 V, used at any supply from 4 V up). It pushes fully until within 2° of the angle asked, then less
+the closer it is (assumed). Under 4 V, or with no pulses, it holds where it is. It stops at 0° and 180°.
+
+**A load on its arm**: `mass_g` grams at `arm_mm` from the shaft, a point mass on a light arm, straight above the
+shaft at the angle `upright` (an upside-down pendulum: a body standing on the servo). Gravity pulls with
+`m·g·r·sin(angle − upright)` and the mass must be got moving, with inertia `m·r²`. The arm moves in steps of at most
+1 ms: `J·dω/dt = τ_stall·(push − ω/ω_free) + τ_gravity`, the motor's damping taken at the new speed so the step is
+stable for any load (and with no load at all the arm turns at once at the speed its push gives: 600 °/s exactly, as
+FC-S-060's motion did). Too much load and it slows, stalls, or is pushed back.
+
+| Load on an SG90's arm, lifting from level for 50 ms | Gravity at level, as a share of its stall torque | Where it gets, its speed, its current |
+|---|---|---|
+| nothing | 0 % | 30°, 600 °/s, 250 mA |
+| 49 g at 50 mm (physics' body) | 14 % | 22°, 522 °/s, 354 mA |
+| 100 g at 50 mm | 28 % | 16°, 420 °/s, 443 mA |
+| 400 g at 50 mm | 111 % | 0°, `stalled`, 650 mA |
+
+**Its current follows its work**: 10 mA holding still, 250 mA turning freely, rising in a straight line to 650 mA at
+its stall torque (an SG90 as commonly measured, not a datasheet, so `typical`), at most 650 mA, falling away as its
+supply falls towards nothing. Holding a load still, it draws for the torque it gives. The board sees the current
+averaged over each `advance`. `load` says what it is doing (`idle`, `moving`, `stalled`). Made with
+`load="stalled"`, its arm is `held`: it does not turn and draws 650 mA. A stalled servo on the board's 5V passes the
+USB supply's 500 mA and is reported. `explain()` gives the angle asked, where its arm is, and its load's pull.
+
+Not modelled: the motor's and gears' own inertia and play; how its torque and speed change with its supply; its own
+control loop (how hard a real one pushes near the angle, and whether it overshoots); the bursts a moving servo really
+draws; the 20 ms between pulses (a new angle is taken at once).
 
 ## TMP36 temperature sensor · `typical` · Repath only
 
@@ -206,8 +234,29 @@ temperature, turning x, y, z, each signed 16-bit, high byte first. Acceleration 
 y) and `roll` (about x): (−sin pitch, sin roll cos pitch, cos roll cos pitch) g, at 16384, 8192, 4096 or 2048
 counts a g by ACCEL_CONFIG (0x1C) bits 4 and 3. Turning is `turn_x`, `turn_y`, `turn_z` exactly, at 131, 65.5, 32.8
 or 16.4 counts a degree a second by GYRO_CONFIG (0x1B). Both clip at the 16-bit limits. The temperature is
-(°C − 36.53) × 340 counts, the datasheet's formula. Not modelled: noise, bias and drift; force from moving it; the
-filters, sample rate, interrupts, FIFO and motion processor (their registers keep what is written).
+(°C − 36.53) × 340 counts, the datasheet's formula.
+
+**Its noise** (CIR-29): `c.mpu6050(..., noise=True, gyro_bias=0, seed=0)`. With `noise`, every reading has the
+datasheet's noise added: a density of 400 µg/√Hz for the accelerometer and 0.005 °/s/√Hz for the gyroscope, over the
+bandwidth its low-pass filter lets through (CONFIG, 0x1A, DLPF_CFG bits 2 to 0):
+
+| DLPF_CFG | Accelerometer bandwidth | Its noise (rms) | Gyroscope bandwidth | Its noise (rms) |
+|---|---|---|---|---|
+| 0 (power-up) | 260 Hz | 6.4 mg | 256 Hz | 0.08 °/s |
+| 3 | 44 Hz | 2.7 mg | 42 Hz | 0.032 °/s |
+| 5 | 10 Hz | 1.3 mg | 10 Hz | 0.016 °/s |
+| 6 | 5 Hz | 0.89 mg | 5 Hz | 0.011 °/s |
+
+The noise is white and Gaussian, drawn from `seed` (so a run repeats), fresh each time the circuit's time has moved
+on, and the same for every read at one moment. `noise_rms()` gives it now. `gyro_bias` (°/s) adds a fixed offset to
+each turning, as a real chip's does (by its datasheet, up to ±20 °/s before calibration). Not modelled: the
+accelerometer's offset; drift as it warms; force from moving it; the filters' delay, the sample rate, interrupts,
+FIFO and motion processor (their registers keep what is written).
+
+**Lean from both sensors**: `funground_circuits.lean` is a sketch's side, not a part: `counts(bytes)` turns the
+fourteen bytes into seven numbers, `pitch_from_accel(ax, ay, az)` gives the pitch gravity says, and `LeanFilter` is
+a complementary filter (`alpha` 0.98: at 30 readings a second, a 1.6 s pull towards the accelerometer) that
+`calibrate`s the gyroscope's bias from still readings. `examples/43_lean_servo.py` uses it.
 
 **Two devices at one address** (an MPU-6050 and a DS3231 are both 0x68) both answer: a write goes to both, and a
 read is their bytes ANDed, as on an open-drain bus. The board says so in `i2c_problem`.

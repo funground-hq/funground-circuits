@@ -53,7 +53,7 @@ A servo turns its arm to the angle its **signal** asks for. The signal is a puls
 
 ```
 == The room at 25 °C ==
-SERVO1 is moving: pin D9's pulses tell it to turn to 111 degrees. It draws 250 mA from its 4.99 V supply.
+SERVO1 is moving: pin D9's pulses tell it to turn to 111 degrees. Its arm is at 90 degrees. It draws 250 mA from its 4.99 V supply.
 ```
 
 The pin only sends the pulses. The servo's motor takes its current from **5V**: 10 mA while it holds still, about
@@ -64,6 +64,13 @@ The pin only sends the pulses. The servo's motor takes its current from **5V**: 
 ```
 
 That is why bigger servo projects give the servos their own supply, with its GND joined to the board's.
+
+The arm is still at 90 degrees: this sketch never lets the board's time pass. `uno.advance(seconds)` does, and the
+arm turns, at 600 degrees a second with nothing on it. Put something on it and it works harder:
+`c.servo("5V", "GND", "D9", mass_g=49, arm_mm=50)` carries 49 g at 50 mm from the shaft, and gravity pulls with 14 %
+of the most an SG90 can push. It turns more slowly and draws more; with 400 g it cannot lift at all, and stalls.
+`examples/43_lean_servo.py` uses one to keep a body upright, from an MPU-6050's lean
+([Parts and models](../reference/Parts_and_Models.md#servo--typical--repath-only)).
 
 ## Sound: the piezo buzzer
 

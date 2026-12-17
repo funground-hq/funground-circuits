@@ -45,17 +45,20 @@ TRACE_COLORS = ["#E4572E", "#2E86AB", "#76B041", "#F2A541", "#8E44AD", "#17BEBB"
 LED_COLORS = {"red": (235, 50, 40), "orange": (255, 140, 20), "yellow": (250, 215, 30), "green": (60, 200, 70),
               "blue": (50, 110, 255), "white": (245, 245, 255)}
 PROBLEM_COLORS = {"over_rating": (210, 40, 40), "short": (210, 40, 40), "no_ground": (210, 40, 40),
-                  "open": (225, 150, 20), "floating": (225, 150, 20), "reversed": (225, 150, 20)}
+                  "open": (225, 150, 20), "floating": (225, 150, 20), "reversed": (225, 150, 20),
+                  "dropout": (225, 150, 20)}
 
 
 class Bench:
     """Draws ``source`` (a Nano or a Circuit) as cards and a scope, and lets the mouse work its controls."""
 
     def __init__(self, source, scope=(), scope_seconds=5.0, x=0, y=0, columns=3, title=None, voltmeter=None,
-                 clock=None):
+                 clock=None, scope_time_base=None):
         self.nano = source if isinstance(source, Nano) else None
         self.circuit = source.circuit if self.nano else source
-        self.scope = Scope(scope, scope_seconds) if scope else None
+        # scope_time_base: seconds a division, ten across (overrides scope_seconds); with a clock, whole steps of it
+        self.scope = (Scope(scope, scope_seconds, time_base=scope_time_base, step=clock.h if clock else None)
+                      if scope else None)
         self.x, self.y, self.columns = x, y, columns
         self.title = title or self.circuit.name
         self.voltmeter = Voltmeter(*voltmeter) if voltmeter else None
@@ -68,6 +71,7 @@ class Bench:
         self.frame_seconds = None                       # None: real time (f.delta_time); a number: that much a frame
         self.hover = None
         self._dragging = None
+        self._holding = set()                           # sensors the mouse is holding active (a wave, a clap)
         self._was_pressed = False
         self._was_space = False
         self.result = self.nano.result if self.nano else self.circuit.solve()
@@ -180,12 +184,18 @@ class Bench:
                         p.closed = pressed
                     elif clicked:
                         p.closed = not p.closed
-                elif isinstance(p, (P.Potentiometer, P.LightSensor)) and clicked and slider:
+                elif isinstance(p, (P.MotionSensor, P.SoundSensor)) and pressed:   # held: motion, or a sound
+                    setattr(p, "motion" if isinstance(p, P.MotionSensor) else "loud", True)
+                    self._holding.add(p.name)
+                elif isinstance(p, (P.Potentiometer, P.LightSensor, P.SoilProbe)) and clicked and slider:
                     self._dragging = (p, x, w)
         self._scope_mouse(mx, my, clicked)
         for p in self.cards():                          # a button let go of outside its card opens again
             if isinstance(p, P.Switch) and p.momentary and p is not self.hover:
                 p.closed = False
+            elif getattr(p, "name", None) in self._holding and (not pressed or p is not self.hover):   # let go: only what it set
+                setattr(p, "motion" if isinstance(p, P.MotionSensor) else "loud", False)
+                self._holding.discard(p.name)
         if self._dragging:
             if not pressed:
                 self._dragging = None
@@ -194,6 +204,8 @@ class Bench:
                 t = min(1.0, max(0.0, (mx - x - 10) / (w - 20)))
                 if isinstance(p, P.Potentiometer):
                     p.turn = round(t, 3)
+                elif isinstance(p, P.SoilProbe):
+                    p.moisture = round(t, 3)
                 else:
                     p.lux = round(10 ** (t * 4), 1)          # 1 to 10,000 lux, on a log scale
 
@@ -261,6 +273,9 @@ class Bench:
         f.fill(*FAINT)
         f.text_size(11)
         f.text(_kind_label(p, self.nano.TITLE if self.nano else "board"), x + 12, y + 35)
+        if isinstance(p, P.OledDisplay):
+            return self._oled(p, x, y, w, h)
+
         if isinstance(p, P.LcdBackpack):
             return self._backpack_card(p, x, y, w, h)
         self._symbol(p, x + 40, y + 74)
@@ -275,10 +290,35 @@ class Bench:
             self._slider(x, y, w, h, p.turn, "turn %d%%" % round(100 * p.turn))
         elif isinstance(p, P.LightSensor):
             self._slider(x, y, w, h, math.log10(max(p.lux, 1)) / 4, "%g lux" % p.lux)
+        elif isinstance(p, P.SoilProbe):
+            self._slider(x, y, w, h, p.moisture, "moisture %d%%" % round(100 * p.moisture))
+        elif isinstance(p, (P.MotionSensor, P.SoundSensor)):
+            f.fill(*FAINT)
+            f.text_size(10)
+            f.text("hold to wave" if isinstance(p, P.MotionSensor) else "hold to clap", x + 12, y + h - 8)
         elif isinstance(p, P.Switch):
             f.fill(*FAINT)
             f.text_size(10)
             f.text("hold to press" if p.momentary else "click to switch", x + 12, y + h - 8)
+
+    def _oled(self, p, x, y, w, h):
+        """Its screen, a pixel a pixel, black with its lit pixels pale blue; under it, why it is dark if it is."""
+        sx, sy = x + (w - P.OLED_WIDTH) // 2, y + 44
+        f.fill(10, 12, 16)
+        f.rect(sx - 2, sy - 2, P.OLED_WIDTH + 4, P.OLED_HEIGHT + 4, 3)
+        f.fill(170, 215, 255)
+        for row, line in enumerate(p.pixels()):
+            start = None
+            for col, on in enumerate(line + [False]):   # draw each run of lit pixels in a row as one rectangle
+                if on and start is None:
+                    start = col
+                elif not on and start is not None:
+                    f.rect(sx + start, sy + row, col - start, 1)
+                    start = None
+        f.fill(*FAINT)
+        f.text_size(10)
+        f.text("dark: display off" if not p.on else "dark: charge pump off" if not p.pump else _value_label(p),
+               x + 12, y + h - 8)
 
     def _backpack_card(self, p, x, y, w, h):
         """The LCD's glass as it looks: white dots on its blue backlight (dark with the backlight off)."""
@@ -319,8 +359,17 @@ class Bench:
             else:
                 lines[0] = "%s · %s" % (p.mode.replace("_", " "), ("HIGH" if p.level else "LOW") if p.mode ==
                                         "output" else "reads %d" % self.nano._last_read.get(p.nodes[0], 0))
+        elif isinstance(p, P.Motor):
+            lines.append("%d rpm" % round(r["rpm"]))
+        elif isinstance(p, P.Relay):
+            lines.append("COM to " + ("NO" if r["energised"] else "NC"))
+        elif isinstance(p, P._Module):
+            lines.append("OUT " + _si(r["out"], "V"))
+
         elif isinstance(p, P.RealTimeClock):
             lines.append(p.now(self.circuit.time)[0].strftime("%Y-%m-%d %H:%M:%S"))
+        elif isinstance(p, P.MotionSensor6050):
+            lines.append("asleep" if p.asleep else "pitch %g° roll %g°" % (p.pitch, p.roll))
         else:
             lines.append("P  " + _si(r["watts"], "W"))
         if hasattr(self.result.solution, "pieces"):   # a pin is doing PWM: every meter shows the average, as a real one
@@ -420,6 +469,64 @@ class Bench:
             f.line(cx + 4, cy + 10, cx, cy + 6)
         elif isinstance(p, P.Resistor):
             _zigzag(cx, cy)
+        elif isinstance(p, P.Piezo):                   # a disc between two plates, with sound coming off it
+            f.rect(cx - 14, cy - 6, 20, 12)
+            f.line(cx - 24, cy, cx - 14, cy)
+            f.line(cx + 6, cy, cx + 14, cy)
+            for k in (1, 2):
+                f.arc(cx + 10, cy, 10 * k + 6, 10 * k + 6, -40, 40)    # degrees, as funground takes them
+        elif isinstance(p, P.Servo):                   # a box with its arm, turned to the angle it is told
+            angle = P.servo_angle(self._signal_pin(p))
+            f.rect(cx - 18, cy - 10, 36, 22, 3)
+            f.circle(cx + 6, cy - 2, 8)
+            turn = math.radians(180 - (90 if angle is None else angle))
+            f.line(cx + 6, cy - 2, cx + 6 + 16 * math.cos(turn), cy - 2 - 16 * math.sin(turn))
+        elif isinstance(p, P.Ultrasonic):              # its board, with the two round transducers on the front
+            f.rect(cx - 24, cy - 12, 48, 24, 3)
+            f.circle(cx - 11, cy, 16)
+            f.circle(cx + 11, cy, 16)
+        elif isinstance(p, P.TMP36):                   # the TO-92 package: a flat front, three legs
+            f.arc(cx, cy - 2, 24, 24, 180, 360)
+            f.line(cx - 12, cy - 2, cx + 12, cy - 2)
+            for x in (-7, 0, 7):
+                f.line(cx + x, cy - 2, cx + x, cy + 14)
+
+        elif isinstance(p, P.Motor):                   # a circle with M in it, its leads either side
+            f.circle(cx, cy, 30)
+            f.line(cx - 24, cy, cx - 15, cy)
+            f.line(cx + 15, cy, cx + 24, cy)
+            f.no_stroke()
+            f.fill(*INK)
+            f.text_size(13)
+            f.text("M", cx - 5, cy + 5)
+            f.no_fill()
+            f.stroke(*INK)
+        elif isinstance(p, P.Relay):                   # a coil's box, and the contact it throws beside it
+            f.rect(cx - 24, cy - 10, 18, 20)
+            f.line(cx - 24, cy + 10, cx - 6, cy - 10)
+            f.circle(cx + 4, cy + 8, 4)
+            f.circle(cx + 22, cy + 8, 4)
+            f.line(cx + 4, cy + 8, cx + 22, cy + (8 if p.energised else -6))
+            f.line(cx - 6, cy, cx + 12, cy)
+        elif isinstance(p, P._Module):                 # a small board with its three pins below
+            f.rect(cx - 22, cy - 14, 44, 24)
+            for k in (-12, 0, 12):
+                f.line(cx + k, cy + 10, cx + k, cy + 18)
+            f.no_stroke()
+            f.fill(*INK)
+            f.text_size(10)
+            f.text("PIR" if isinstance(p, P.MotionSensor) else "MIC", cx - 10, cy + 3)
+            f.no_fill()
+            f.stroke(*INK)
+        elif isinstance(p, P.SoilProbe):               # two prongs
+            f.rect(cx - 12, cy - 16, 24, 8)
+            f.line(cx - 6, cy - 8, cx - 6, cy + 16)
+            f.line(cx + 6, cy - 8, cx + 6, cy + 16)
+        elif isinstance(p, P.Inductor):                # a coil: four loops on a line
+            f.line(cx - 24, cy, cx - 16, cy)
+            f.line(cx + 16, cy, cx + 24, cy)
+            for k in range(4):
+                f.arc(cx - 12 + 8 * k, cy, 8, 10, 180, 360)
         elif isinstance(p, P.Capacitor):
             f.line(cx - 4, cy - 14, cx - 4, cy + 14)
             f.line(cx + 4, cy - 14, cx + 4, cy + 14)
@@ -435,6 +542,32 @@ class Bench:
             f.line(cx - 4, cy - 16, cx - 4, cy + 16)
             f.stroke_width(5)
             f.line(cx + 4, cy - 8, cx + 4, cy + 8)
+        elif isinstance(p, (P.NPN, P.Darlington, P.NMOS)):
+            f.circle(cx, cy, 36)                       # base or gate in from the left; collector up, emitter down
+            f.line(cx - 22, cy, cx - 6, cy)
+            f.line(cx + 10, cy - 22, cx + 10, cy - 10)
+            f.line(cx + 10, cy + 10, cx + 10, cy + 22)
+            if isinstance(p, (P.NPN, P.Darlington)):
+                f.stroke_width(3)
+                f.line(cx - 6, cy - 10, cx - 6, cy + 10)
+                f.stroke_width(2)
+                f.line(cx - 6, cy - 4, cx + 10, cy - 10)
+                f.line(cx - 6, cy + 4, cx + 10, cy + 10)
+                f.line(cx + 10, cy + 10, cx + 3, cy + 10)   # the emitter's arrow, pointing out
+                f.line(cx + 10, cy + 10, cx + 6, cy + 4)
+            else:
+                f.line(cx - 6, cy - 10, cx - 6, cy + 10)    # the gate, apart from the channel: it takes no current
+                f.line(cx - 1, cy - 12, cx - 1, cy + 12)
+                f.line(cx - 1, cy - 10, cx + 10, cy - 10)
+                f.line(cx - 1, cy + 10, cx + 10, cy + 10)
+        elif isinstance(p, P.Regulator):
+            f.rect(cx - 20, cy - 12, 40, 24, 3)
+            f.no_stroke()
+            f.fill(*INK)
+            f.text_size(10)
+            f.text_align("center", "center")
+            f.text("%g V" % p.volts, cx, cy)
+            f.text_align("left", "baseline")
         elif isinstance(p, Pin):
             f.rect(cx - 16, cy - 16, 32, 32, 4)
             f.no_stroke()
@@ -443,6 +576,9 @@ class Bench:
             f.text_align("center", "center")
             f.text(p.nodes[0], cx, cy)
             f.text_align("left", "baseline")
+
+    def _signal_pin(self, servo):
+        return next((q for q in self.circuit.parts if q.kind == "pin" and q.nodes[0] == servo.nodes[2]), None)
 
     def _scope(self, x, y, w, h):
         self._scope_box = (x, y, w, h)
@@ -457,6 +593,9 @@ class Bench:
         f.stroke(55, 62, 72)
         for k in range(1, 5):
             f.line(x + 8, y + h * k / 5, x + w - 8, y + h * k / 5)
+        for t in self.scope.divisions():                # the time base's grid: fixed times, scrolling left
+            gx = self._scope_x(t, x, w)
+            f.line(gx, y + 6, gx, y + h - 6)
         for k, n in enumerate(self.scope.nets):
             trace = self.scope.trace(n)
             if len(trace) < 2:
@@ -476,7 +615,7 @@ class Bench:
         f.fill(150, 155, 165)
         f.text_size(10)
         f.text_align("right", "baseline")
-        f.text("%g V top · last %g s" % (top, self.scope.seconds), x + w - 10, y + h - 6)
+        f.text("%g V top · %s" % (top, self.scope.label()), x + w - 10, y + h - 6)
         f.text_align("left", "baseline")
         self._scope_cursors(x, y, w, h)
 
@@ -592,7 +731,12 @@ def _kind_label(p, board="Nano"):
         return "on the board"
     if isinstance(p, P.Switch) and p.momentary:
         return "push button"
-    return {"led": "LED", "light_sensor": "light sensor (LDR)", "ds3231": "clock (DS3231, I2C)",
+    return {"led": "LED", "light_sensor": "light sensor (LDR)", "npn": "NPN transistor", "nmos": "N-channel MOSFET",
+            "piezo": "piezo buzzer", "tmp36": "temperature sensor", "hcsr04": "distance sensor",
+            "2n2222": "NPN transistor", "tip120": "Darlington transistor", "1n4007": "rectifier diode",
+            "inductor": "inductor (coil)", "dc_motor": "DC motor", "relay": "relay", "pir": "PIR motion sensor",
+            "sound_sensor": "sound sensor", "soil_probe": "soil moisture probe", "ds3231": "clock (DS3231, I2C)",
+            "mpu6050": "motion sensor (MPU-6050, I2C)", "ssd1306": "OLED display (SSD1306, I2C)",
             "lcd_i2c": "16x2 LCD, I2C backpack"}.get(p.kind, p.kind.replace("_", " "))
 
 
@@ -603,7 +747,32 @@ def _value_label(p):
         return _si(p.ohms, "Ω")
     if isinstance(p, P.RealTimeClock):
         return "DS3231 · 0x68"
+    if isinstance(p, P.MotionSensor6050):
+        return "MPU-6050 · 0x%02X" % p.address
+    if isinstance(p, P.OledDisplay):
+        return "SSD1306 · 0x%02X" % p.address
     if isinstance(p, (P.Resistor, P.Potentiometer)):
+        return _si(p.ohms, "Ω")
+    if isinstance(p, P.Piezo):
+        return "piezo %s" % _si(p.farads, "F")
+    if isinstance(p, P.Servo):
+        return "SG90 · %s" % p.load
+    if isinstance(p, P.TMP36):
+        return "TMP36 · %g °C" % p.celsius
+    if isinstance(p, P.Ultrasonic):
+        return "HC-SR04 · %s" % ("nothing" if p.distance_cm is None else "%g cm" % p.distance_cm)
+
+    if isinstance(p, P.Inductor):
+        return _si(p.henries, "H")
+    if isinstance(p, P.Motor):
+        return "130 motor" + (" · stalled" if p.stalled else "")
+    if isinstance(p, P.Relay):
+        return "5 V relay"
+    if isinstance(p, P.MotionSensor):
+        return "HC-SR501 · " + ("motion" if p.motion else "still")
+    if isinstance(p, P.SoundSensor):
+        return "LM393 · " + ("loud" if p.loud else "quiet")
+    if isinstance(p, P.SoilProbe):
         return _si(p.ohms, "Ω")
     if isinstance(p, P.Capacitor):
         return _si(p.farads, "F")
@@ -611,4 +780,14 @@ def _value_label(p):
         return _si(p.volts, "V")
     if isinstance(p, P.Switch):
         return "closed" if p.closed else "open"
+    if isinstance(p, P.NPN):
+        return "NPN 2N2222" if isinstance(p, P.NPN2N2222) else "NPN 2N3904"
+    if isinstance(p, P.Darlington):
+        return "TIP120 Darlington"
+    if isinstance(p, P.Rectifier):
+        return "1N4007"
+    if isinstance(p, P.NMOS):
+        return "MOSFET 2N7000"
+    if isinstance(p, P.Regulator):
+        return "%s regulator" % _si(p.volts, "V")
     return ""

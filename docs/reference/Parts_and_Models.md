@@ -118,11 +118,186 @@ sized by its error estimate to about 0.1 % each (SPICE's usual tolerance; see
 pin's edges, so a small average current can be a few % off ([Repath_Engine.md § Limits](../developer/Repath_Engine.md#limits)). No leakage, no
 series resistance, no polarity (electrolytic capacitors are polarised in life; here either way round works).
 
+## Inductor (coil) · `simplified` · Repath only
+
+`c.inductor(a, b, henries)`: V = L × dI/dt. Steady (`solve()`), a plain wire. Over time (`run()`, `advance()`),
+Repath's `inductor`, its current carried from one run to the next as a capacitor's charge is (`part.amps`, a to b).
+Ideal: no winding resistance (add a resistor: a relay coil is about 10 mH and tens of ohms), no core saturation, no
+losses, no capacitance between turns.
+
+**Switched off.** A coil's current cannot stop at once. In a circuit with a coil, a pin that changes level does so
+over 250 ns at the start of the next run (about a small transistor's switch-off time), so the switch-off happens
+inside the run. With a flyback diode across the coil, its current flows on through the diode and dies away; the
+switch sees the supply plus one diode drop. With nothing, the model's voltage climbs as far as the coil's energy
+pushes it (kilovolts, since the model has no capacitance and no breakdown). While a coil is in the circuit, each part
+with a voltage rating keeps the highest voltage it saw since the circuit last changed (`part.peak_volts`), and an
+`over_voltage` problem gives both numbers: what the simplified model computes, and the voltage a real part breaks
+down at, which it never gets past.
+
+## DC motor · `simplified` · Repath only
+
+`c.motor(plus, minus)`: a small "130" hobby motor as the electrical twin of its mechanics, all inside Repath. Its
+winding is a resistance R (2.5 Ω) and an inductance L (1 mH) in series with a back-EMF k·ω (k = 0.005 V·s/rad, ω its
+speed in rad/s). Its speed is the voltage of an inner net (`M1~w`): its torque k·i is a current pushed into that net,
+its spinning weight (inertia J = 1e-6 kg·m²) a capacitor on it, its friction (B = 6.25e-7 N·m·s) a resistor of 1/B,
+and `load_torque` a current drawn out of it. So the motor turns free at V·k / (k² + R·B), about 10800 rpm and 0.14 A
+at 6 V; stalled it takes V / R, 2.4 A; its speed rises with a time constant J·R / (k² + R·B), about 0.1 s. These
+numbers are typical for a 130 motor, not one maker's (its record lists them as `typical`). `stalled=True` holds the
+inner net at 0 V. Steady (`solve()`) gives the speed it ends at; over time, its current and speed are carried from
+run to run (`part.amps`, `part.speed`). Not modelled: brushes and their sparks, cogging, a changing load, heating,
+and saturation. Switched off, it is a coil like any other (above).
+
+## Relay · `simplified` · Repath only
+
+`c.relay(coil_a, coil_b, com, no, nc)`: an SRD-05VDC-SL-C, the relay on the blue modules. Its coil is an inductor
+(0.2 H, assumed: the datasheet gives none) and a resistor (70 Ω, datasheet: 71.4 mA at 5 V). Its contacts are two of
+Repath's **latched** switches reading the coil's current times its resistance (the net `K1~x` to coil_b): COM to NO
+closes at 3.75 V (the datasheet's pull-in, 75 % of 5 V at most) and opens again only at 0.5 V (its drop-out, 10 % at
+least); COM to NC is the same curve mirrored. Between the two it keeps its place, so a relay holds while its coil's
+current decays through a flyback diode, and throws about 4 ms after its coil is switched on (L / R is 2.9 ms). A
+closed contact is 0.1 Ω (at most 100 mΩ). After each run the engine replays Repath's latch over every step the run
+took, so `part.energised` is where the contacts were left, and the next run starts from there. Not modelled: the
+lever's travel and the contacts bouncing; the contacts' 10 A rating is not checked. An unused NO or NC is not an open
+circuit. `c.relay_module(...)` adds the module's own transistor, base resistor and diode.
+
+## Sensor modules
+
+**PIR motion sensor** · `simplified` · `c.motion_sensor(vcc, out, gnd)`: an HC-SR501. OUT is 3.3 V (datasheet) while
+`motion` is set and 0 V otherwise, behind 1 kΩ (assumed), at once. Its own draw is 100 kΩ, 50 µA at 5 V (datasheet:
+under 50 µA). Not modelled: its hold time after the motion (a knob, a few seconds and up), its 2.5 s blind time, the
+minute it needs to settle at power-up, and how far it sees.
+
+**Sound sensor** · `simplified` · `c.sound_sensor(vcc, out, gnd)`: an LM393 comparator module. OUT is open collector
+with the module's 10 kΩ pull-up to VCC; while it signals, the comparator pulls OUT down behind 60 Ω (LM393 datasheet:
+250 mV at 4 mA). `low_when_loud` (default True, the common three-pin module) says which way it signals; some modules
+go the other way. Its own draw is 1.25 kΩ, 4 mA at 5 V (assumed). Not modelled: the microphone, the level, the knob.
+
+**Soil moisture probe** · `typical` · `c.soil_probe(a, b, moisture)`: a resistance from 1 MΩ dry to 5 kΩ standing in
+water, even on a log scale (typical of readings people report with a 10 kΩ divider at 5 V; assumed). Not modelled:
+polarisation and the prongs corroding.
+
+All three work on both engines.
+
+**Voltage ratings** (`Rating.max_volts`, from each datasheet): 2N3904 and 2N2222 40 V, TIP120 and 2N7000 60 V,
+1N4148 100 V, 1N4007 1000 V. A part past its rating steadily (a diode backwards on too high a supply) is an
+`over_voltage` problem too.
+
 ## Battery (voltage source) · `ideal`
 
 V(plus) − V(minus) = volts, with `ohms` of internal resistance (0 by default: ideal). An ideal source shorted by wire
 or a closed switch is reported as a `short` and not solved: an ideal source would push an unlimited current. Give it
-some `ohms` (a 9 V battery is roughly 1 to 2 Ω) to see what a real short does.
+some `ohms` (a 9 V battery is roughly 1 to 2 Ω) to see what a real short does: it is solved, and reported as a
+`short` that names the current only its internal resistance limits.
+
+**Capacity** (`mah`, milliamp-hours): given, or typical for its voltage (`parts.TYPICAL_BATTERIES`: 1.5, 3, 4.5 and
+6 V are one to four AA alkaline cells, 2500 mAh; 9 V is a PP3 alkaline battery, 550 mAh; at a low steady draw, from
+makers' datasheets, rounded down). Any other voltage has no capacity until it is given. `Result.battery_life()`:
+hours = mAh × 0.8 (the usable share, an estimate) ÷ mA drawn, assuming a steady draw (a switching pin's average) and no
+loss on the shelf. The simulation itself never runs a battery down. No rating is known for a battery.
+
+## 1N4007 rectifier diode · `simplified`
+
+`c.diode(anode, cathode, model="1N4007")`. The same model as the diode above, with the 1N4007's published SPICE
+numbers: Is = 7.03 nA, n = 1.808, so about 0.9 V at 1 A (its datasheet: at most 1.1 V). Rated 1 A, 30 A for one
+8.3 ms surge, 1000 V backwards (`datasheet`). Put across a motor's or a relay's coil, stripe to the + side, it is a
+**flyback diode**: a plain diode whose two ends are the same as another part's is not reported as `reversed`, and
+`explain()` says why it is there. Not modelled: breaking down backwards, and its reverse recovery (it switches off at
+once, where a real one takes microseconds).
+
+## NPN transistor · `typical` · Repath only
+
+`c.npn(collector, base, emitter)`. A small current into the base lets a current up to about β (beta) times larger
+flow from collector to emitter. The model is Ebers-Moll with the Early effect, Repath's `bjt`, with the 2N3904's
+published SPICE numbers: Is = 6.734 fA, BF (β) = 416.4, BR = 0.7371, VAF = 74.03 V. Its report adds `base_amps`
+and `base_volts` (base to emitter); `volts` is collector to emitter, `amps` into the collector, and `watts` counts
+both junctions. Rated 200 mA and 625 mW (2N3904 datasheet, so labelled `datasheet`). Not modelled: junction
+capacitance (how fast it switches), series resistances, heating, and the spread of β between transistors of one type
+(several times over, in life).
+
+`explain()` says which of three states it is in: **off** (no base current), **fully on** (*saturated*: less than
+0.3 V from collector to emitter, so the load sets the current) or **part-way on** (the current is β times the base
+current and the transistor drops the rest of the voltage, as heat).
+
+### 2N2222 · `typical` · Repath only
+
+`c.npn(collector, base, emitter, model="2N2222")`: the same model with the 2N2222's published SPICE numbers (Is =
+14.34 fA, BF = 255.9, BR = 6.092, VAF = 74.03 V), rated 600 mA and 625 mW (P2N2222A datasheet). Also not modelled:
+its gain falling at large currents (SPICE's IKF, which Repath's `bjt` does not have), so near its rating it switches
+on more easily than a real one.
+
+### TIP120 Darlington · `simplified` · Repath only
+
+`c.npn(collector, base, emitter, model="TIP120")`: two of Repath's `bjt`s, the first's emitter on the second's base,
+each with BF = 50 and no Early effect (together about 2500; the datasheet's least is 1000), the first with Is = 1 pA
+and the second ten times that (assumed, a generic small power transistor). Inside, as its datasheet draws them: 8 kΩ
+from base to the inner node, 120 Ω from there to emitter, and a diode from emitter to collector. Fully on it keeps
+about 0.7 V across it (the datasheet allows 2 V at 3 A), so `explain()` calls it fully on once its collector is below
+its base, and says how much heat it makes. Rated 5 A, 8 A peak, and **2 W in free air** (65 W only on a heatsink):
+the 2 W is the limit warned about, since nothing here models a heatsink. Not modelled: heating, capacitance, and its
+own gain. Checked against ngspice with the same numbers (`tests/test_power_parts.py`).
+
+## N-channel MOSFET · `simplified` · Repath only
+
+`c.nmos(drain, gate, source, threshold=2.1)`. A voltage on the gate, above its **threshold**, lets current flow from
+drain to source; the gate takes no current. The square-law model (Repath's `mosfet`, level 1), fitted to a 2N7000:
+Vth = 2.1 V, Kp = 0.2 A/V² (W = L = 1), so about 1.7 Ω from drain to source with 5 V on the gate. Its report adds
+`gate_volts`. Rated 200 mA and 400 mW (2N7000 datasheet). Not modelled: the body diode (a real MOSFET conducts
+backwards from source to drain), heating, and the spread of the threshold (0.8 to 3 V on the datasheet). A gate joined
+to nothing is reported: a real one picks up charge and turns on or off by itself.
+
+## Regulator · `simplified` · Repath only
+
+`c.regulator(inp, gnd, out, volts=5.0)`. A 7805-like linear regulator: it holds `out` at `volts` above `gnd` while
+`inp` is at least its **dropout** (2 V, the 7805 datasheet's typical figure at 1 A) higher, and turns the difference
+into heat. Made of Repath's parts: a reference source, an error amplifier (an `op_amp`, gain 100 000, powered from
+`inp`), a 100 Ω base resistor and a pass NPN (β = 100), with a 5 mA quiescent draw (a `supply_current`) from `inp`
+to `gnd`. Its report: `volts` and `amps` at `out`, `in_volts` and `in_amps` at `inp`, `watts` the heat. Below its
+dropout the output follows the input down and a `dropout` problem says so. Rated 1 A and 1.5 W (a TO-220 without a
+heatsink, so labelled `typical`). Not modelled: the current limit and the thermal shutdown a real 7805 has, reverse
+protection, and how it answers a fast change of load.
+
+## Piezo buzzer · `simplified`
+
+`c.piezo(a, b, farads=20e-9)`, played with `board.tone(pin, hertz)` and stopped with `board.no_tone(pin)`. A passive
+piezo disc taken as its capacitance alone: 20 nF, from a 27 mm disc's datasheet (Murata 7BB-27-4). A tone is a square
+wave, HIGH half of each period, as Arduino's `tone` (any digital pin, 31 Hz and up). Each edge charges or empties the
+disc in a fraction of a microsecond, through the pin's 25 Ω: a spike of 200 mA straight from the pin (past its 40 mA
+absolute maximum, so it is reported), 40 mA through 100 Ω, 20 mA through 220 Ω. `explain()` names the pin, its
+frequency and the nearest note (A4 = 440 Hz). Not modelled: loudness and the disc's resonance. Both engines solve it.
+Its average current over a tone reads a little off zero (tens of µA), because Repath's steps do not stop at the
+pin's edges ([Repath_Engine.md § Limits](../developer/Repath_Engine.md#limits)).
+
+## Servo · `typical` · Repath only
+
+`c.servo(plus, gnd, signal, load="moving")`, turned with `board.servo_write(pin, degrees)`: a pulse every 20 ms,
+544 µs for 0° and 2400 µs for 180°, as Arduino's `Servo` library sends them. As a load: it draws 10 mA `idle`,
+250 mA `moving` and 650 mA `stalled` from its supply (an SG90 as commonly measured, not a datasheet, so `typical`),
+falling away as the supply falls towards nothing; its signal input is 10 kΩ to gnd (assumed). A stalled servo on the
+board's 5V passes the USB supply's 500 mA and is reported. `explain()` gives the angle its pulses ask for. Not
+modelled: the motor, its speed and torque, and the bursts a moving servo really draws.
+
+## TMP36 temperature sensor · `typical` · Repath only
+
+`c.tmp36(vs, out, gnd, celsius=25.0)`. Its output is 0.5 V + 10 mV per °C (the datasheet's line, −40 to 125 °C), so
+25 °C gives 0.75 V and `analog_read` 153. The output is held by an amplifier (Repath's `op_amp`) powered from `vs`, so
+what a load takes from `out` is drawn from `vs`, and the output cannot rise above `vs`; it draws 50 µA itself. A
+supply outside 2.7 to 5.5 V is reported (`unpowered` below, `over_rating` above). Not modelled: its accuracy (±1 to
+2 °C), self-heating, and how slowly it follows the air.
+
+## HC-SR04 ultrasonic distance sensor · `simplified` · Repath only
+
+`c.ultrasonic(vcc, trig, echo, gnd, distance_cm=100.0)`, timed with `board.pulse_in(echo)`. A HIGH pulse of 10 µs or
+more on `trig` (`write(trig, 1)`, `advance(10e-6)`, `write(trig, 0)`) makes it answer: its echo goes HIGH for the time
+sound takes to reach the nearest thing and come back, at 343 m/s (air at 20 °C), so 58 µs a centimetre. With nothing
+in its 2 to 400 cm range (`distance_cm=None`, or outside it) the echo lasts 38 ms. It draws 15 mA; its trig input is
+10 kΩ to gnd (assumed); its echo is driven from its own supply by Repath's `op_amp`, so it must read HIGH on the pin.
+It needs 4.5 V or more. `pulse_in` returns the echo in microseconds, as Arduino's `pulseIn`, and moves the circuit's
+time on by it; with no trigger, a trigger under 10 µs or no supply, it waits `timeout` (1 s) and returns 0. Not
+modelled: the beam's spread, soft or angled things that send little back, and the speed of sound changing with the
+temperature.
+
+These six are solved by Repath only (the piezo is a capacitor, which both engines solve; the NPN, MOSFET, regulator, servo, TMP36 and HC-SR04 are not): with `FUNGROUND_CIRCUITS_ENGINE=native` a circuit that has one raises
+`ValueError` naming the part, rather than solving it wrong.
 
 ## Clock module (DS3231) · `simplified`
 
@@ -144,6 +319,38 @@ the device's SDA and SCL on A4 and A5, both lines resting HIGH in the solved cir
 as `Wire.begin()` leaves them), and the device powered (2.3 V for a DS3231). Otherwise it NACKs, and
 `board.i2c_problem` says which. Repath's own I2C bus is inside its simulated chip and takes only its built-in LCD, so
 these devices live in Python, for programs on the Python board and fg_link's `I2C W` and `I2C R`.
+
+## Motion sensor module (MPU-6050) · `simplified`
+
+`c.mpu6050(vcc, gnd, sda, scl, pitch, roll, ad0)`: an MPU-6050 on a GY-521 module, an I2C device at 0x68 (0x69 with
+AD0 HIGH). On the circuit: its draw (1.25 kΩ, about 4 mA at 5 V; datasheet: 3.9 mA with both sensors on) and 2.2 kΩ
+pull-ups on SDA and SCL (assumed). It needs 3 V on VCC for its module's regulator. On the bus, its register map:
+WHO_AM_I (0x75) is 0x68 whatever AD0 says; PWR_MGMT_1 (0x6B) starts at 0x40, asleep, and every measurement reads 0
+until bit 6 is cleared; bit 7 resets every register. From 0x3B, fourteen read-only bytes: acceleration x, y, z, the
+temperature, turning x, y, z, each signed 16-bit, high byte first. Acceleration is gravity alone, from `pitch` (about
+y) and `roll` (about x): (−sin pitch, sin roll cos pitch, cos roll cos pitch) g, at 16384, 8192, 4096 or 2048
+counts a g by ACCEL_CONFIG (0x1C) bits 4 and 3. Turning is `turn_x`, `turn_y`, `turn_z` exactly, at 131, 65.5, 32.8
+or 16.4 counts a degree a second by GYRO_CONFIG (0x1B). Both clip at the 16-bit limits. The temperature is
+(°C − 36.53) × 340 counts, the datasheet's formula. Not modelled: noise, bias and drift; force from moving it; the
+filters, sample rate, interrupts, FIFO and motion processor (their registers keep what is written).
+
+**Two devices at one address** (an MPU-6050 and a DS3231 are both 0x68) both answer: a write goes to both, and a
+read is their bytes ANDed, as on an open-drain bus. The board says so in `i2c_problem`.
+
+## OLED display module (SSD1306) · `simplified`
+
+`c.oled(vcc, gnd, sda, scl, sa0)`: a 0.96 inch, 128 by 64 pixel OLED with an SSD1306, an I2C device at 0x3C (0x3D
+with `sa0`). On the circuit: its draw (500 Ω, 10 mA at 5 V, whatever is lit; assumed) and 4.7 kΩ pull-ups on SDA and
+SCL (assumed). It needs 3 V on VCC for its module's regulator. On the bus, the SSD1306's command set: each write
+starts with a control byte (0x00 commands, 0x40 data; with bit 7 set, one byte then another control byte). A command
+waiting for its bytes keeps waiting into the next write. It starts dark: display off (0xAE) and charge pump off; it
+shows its memory only after 0x8D 0x14 and 0xAF. Its memory is 8 pages of 128 bytes, bit 0 at the top of each page,
+filled at power-up with a fixed pattern of noise. Modelled: page, horizontal and vertical addressing (0x20), the
+column and page windows (0x21, 0x22), page mode's 0xB0–0xB7 and 0x00–0x17, invert (0xA6, 0xA7), all on (0xA4, 0xA5),
+and the two mirrorings: the screen shows column 0 at the left and page 0 at the top with 0xA1 and 0xC8, as on most
+modules, and is turned half a turn without. A read gives its status byte (bit 6 while the display is off). Kept, but
+changing nothing on the screen: contrast, start line, offset, multiplex, clock, precharge, scrolling. Not modelled:
+brightness, timing, a draw that rises with lit pixels, burn-in.
 
 ## Nano pin · `simplified`
 

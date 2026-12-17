@@ -25,6 +25,7 @@ before the values are the nets its ends join, in order.
 | `c.button(a, b, name=None)` | a, b | a switch that is closed only while held on the bench |
 | `c.potentiometer(a, wiper, b, ohms=10000, turn=0.5, name=None)` | end a, wiper, end b | `turn`: 0 puts the wiper at b, 1 at a |
 | `c.light_sensor(a, b, lux=300.0, name=None)` | a, b | `lux`: the light on it |
+| `c.motor_driver(vcc1, vcc2, gnd, en12, a1, a2, y1, y2, en34="GND", a3="GND", a4="GND", y3=None, y4=None, name=None)` | VCC1, VCC2, GND, EN12, EN34, 1A–4A, 1Y–4Y | an L293D (`U1`, ...): VCC1 its logic's 5 V, VCC2 the motors' supply; the second pair's inputs tied to GND and outputs unwired unless given. `part.outputs()` is Y1 to Y4 as `"H"`, `"L"` or `"-"` (let go); a PWM pin on an input is followed as it switches |
 | `c.shift_register(vcc, gnd, ser, srclk, rclk, q, oe="GND", srclr=None, q7s=None, name=None)` | VCC, GND, SER, SRCLK, RCLK, OE, SRCLR, Q0–Q7, Q7S | a 74HC595 (`U1`, ...); `q` is the nets of Q0 to Q7 (None or missing: left unwired); SRCLR is tied to VCC unless given. `part.outputs` is Q7 to Q0 as text (`-` while OE lets them go), `part.shift` and `part.storage` its two registers |
 | `c.capacitor(a, b, farads, start_volts=0.0, name=None)` | a, b | `farads`; `start_volts` its charge at the start |
 | `c.add(part, *nets)` *(developer)* | | any `Part` object |

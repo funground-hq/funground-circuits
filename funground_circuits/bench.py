@@ -294,6 +294,8 @@ class Bench:
                                         "output" else "reads %d" % self.nano._last_read.get(p.nodes[0], 0))
         elif isinstance(p, P.ShiftRegister):
             lines.append("out " + p.outputs)
+        elif isinstance(p, P.MotorDriver):
+            lines.append("Y1-4 " + " ".join(p.outputs()))
         else:
             lines.append("P  " + _si(r["watts"], "W"))
         if hasattr(self.result.solution, "pieces"):   # a pin is doing PWM: every meter shows the average, as a real one
@@ -388,6 +390,14 @@ class Bench:
             for k, bit in enumerate(p.outputs):
                 f.fill(*((235, 50, 40) if bit == "1" else (215, 210, 200)))
                 f.circle(cx - 24.5 + 7 * k, cy, 6)
+            f.stroke(*INK)
+            f.no_fill()
+        elif isinstance(p, P.MotorDriver):               # the chip, and its four outputs: H red, L blue, let go grey
+            f.rect(cx - 26, cy - 12, 52, 24, 3)
+            f.no_stroke()
+            for k, state in enumerate(p.outputs()):
+                f.fill(*{"H": (235, 50, 40), "L": (60, 110, 220)}.get(state, (215, 210, 200)))
+                f.circle(cx - 15 + 10 * k, cy, 7)
             f.stroke(*INK)
             f.no_fill()
         elif isinstance(p, P.LightSensor):
@@ -573,7 +583,8 @@ def _kind_label(p, board="Nano"):
         return "on the board"
     if isinstance(p, P.Switch) and p.momentary:
         return "push button"
-    return {"led": "LED", "light_sensor": "light sensor (LDR)", "74hc595": "shift register (74HC595)"}.get(p.kind, p.kind.replace("_", " "))
+    return {"led": "LED", "light_sensor": "light sensor (LDR)", "74hc595": "shift register (74HC595)",
+            "l293d": "motor driver (L293D)"}.get(p.kind, p.kind.replace("_", " "))
 
 
 def _value_label(p):
@@ -591,4 +602,6 @@ def _value_label(p):
         return "closed" if p.closed else "open"
     if isinstance(p, P.ShiftRegister):
         return "shift " + format(p.shift, "08b")
+    if isinstance(p, P.MotorDriver):
+        return "L293D"
     return ""

@@ -574,5 +574,152 @@ class ShiftRegister(Part):
         return format(self.storage, "08b")
 
 
+L293D = {"high_ohms": 1.4 / 0.6, "low_ohms": 1.2 / 0.6, "logic_ohms": 5.0 / 0.016, "min_volts": 4.5,
+         "high_above": 2.3, "low_below": 1.5}         # FC-S-048
+L293D_INPUTS = ("en12", "en34", "a1", "a2", "a3", "a4")
+
+
+@dataclass
+class MotorDriver(Part):
+    """An L293D: four half-bridges, so two motors each driven both ways, from a few of the board's pins. FC-S-048.
+
+    Each output Y1 to Y4 follows its input A1 to A4 while its pair's enable (EN12 for 1 and 2, EN34 for 3 and 4) is
+    HIGH: HIGH joins it to VCC2, the motor's own supply; LOW joins it to GND. With the enable LOW, both outputs of the
+    pair let go (nothing drives them), and a motor between them coasts. A motor between Y1 and Y2 turns one way with A1
+    HIGH and A2 LOW, the other way with A1 LOW and A2 HIGH, and stops (brakes) with both the same. ``analogWrite`` on
+    an enable sets the speed. VCC1 (pin 16) is its logic's own 5 V."""
+    high_ohms: float = L293D["high_ohms"]
+    low_ohms: float = L293D["low_ohms"]
+    logic_ohms: float = L293D["logic_ohms"]
+    kind = "l293d"
+    terminals = ("vcc1", "vcc2", "gnd", "en12", "en34", "a1", "a2", "a3", "a4", "y1", "y2", "y3", "y4")
+    outputs_may_be_unused = ("y1", "y2", "y3", "y4")
+    fidelity = "simplified"
+    assumptions = ("Simplified: its logic, at each solve, and each output a switch. An input is HIGH above 2.3 V and "
+                   "LOW below 1.5 V, and between the two keeps what it was; an input on a PWM pin follows that pin as "
+                   "it switches, so analogWrite on an enable gives the motor the share of the time it is on. An "
+                   "output's HIGH side is a resistance from VCC2 chosen to drop 1.4 V at 0.6 A, its LOW side one to "
+                   "GND that drops 1.2 V at 0.6 A, the datasheet's typical drops: a real one drops nearly that much at "
+                   "small currents too, so with a light load this one loses too little. It does nothing with less "
+                   "than 4.5 V on VCC1 or on VCC2. Its logic draws 16 mA from VCC1 at 5 V.")
+    rating: Rating = field(default_factory=lambda: Rating(
+        max_current=0.6, absolute_current=1.2,
+        source="L293D datasheet: 600 mA from each output, 1.2 A peak", label="datasheet"))
+    units = {"high_ohms": ("Ω", "an output's resistance to VCC2 when HIGH"),
+             "low_ohms": ("Ω", "an output's resistance to GND when LOW"),
+             "logic_ohms": ("Ω", "its logic's draw from VCC1, as a resistance")}
+    sources = {"high_ohms": ("typical", "its datasheet: VCC2 less 1.4 V at 0.6 A, typical"),
+               "low_ohms": ("typical", "its datasheet: 1.2 V at 0.6 A, typical"),
+               "logic_ohms": ("typical", "its datasheet: 16 mA from VCC1, typical (taken as 5 V over 16 mA)")}
+    model_values = (("high_above", 2.3, "V", 2.3), ("low_below", 1.5, "V", 1.5), ("high_drop", 1.4, "V", 1.4),
+                    ("low_drop", 1.2, "V", 1.2), ("at_amps", 0.6, "A", 0.6), ("min_volts", 4.5, "V", 4.5),
+                    ("logic_amps", 16, "mA", 0.016), ("logic_volts", 5, "V", 5.0))
+    unknowns = ("Its clamp diodes, which take a motor's kick when it is switched off, are not modelled.",
+                "How its drop changes with current and temperature, and how hot it gets, are not modelled.")
+
+    def __post_init__(self):
+        self._levels = None                            # its inputs at the last solve, HIGH or LOW (and powered)
+        self._next = None
+        self.pwm = {}                                  # input -> the PWM pin driving it (Circuit._logic finds them)
+        self._piece = {}                               # while reporting: each switching pin's state in that answer
+
+    def params(self):
+        return {"high_ohms": self.high_ohms, "low_ohms": self.low_ohms, "logic_ohms": self.logic_ohms}
+
+    def see(self, circuit):
+        """Find the PWM pins on its inputs, so that while one switches the input follows it (Circuit._logic)."""
+        nets = dict(zip(self.terminals, self.nodes))
+        found = {}
+        for p in circuit.parts:
+            if getattr(p, "duty", None) is not None and getattr(p, "mode", "") == "output" and len(p.nodes) == 1:
+                for what in L293D_INPUTS:
+                    if nets[what] == p.nodes[0]:
+                        found[what] = p
+        changed = set(found) != set(self.pwm)
+        self.pwm = found
+        return changed
+
+    def level(self, what):
+        """An input's level now: a switching pin's state in the piece being solved, else what it last read as."""
+        pin = self.pwm.get(what)
+        if pin is not None and pin.duty is not None and pin.mode == "output":
+            if pin.name in self._piece:                # reporting one piece of a switching answer: its state
+                return bool(self._piece[pin.name])
+            return bool(pin.forced) if pin.forced is not None else pin.duty > 0   # outside a piece: what it does when on
+        return bool(self._levels and self._levels[what])
+
+    def outputs(self):
+        """Each output Y1 to Y4 now: "H" (to VCC2), "L" (to GND) or "-" (let go)."""
+        if self._levels is None or not self._levels["powered"]:
+            return ["-"] * 4
+        return [("H" if self.level("a%d" % (k + 1)) else "L") if self.level("en12" if k < 2 else "en34") else "-"
+                for k in range(4)]
+
+    def resistors(self):
+        """Its parts on the circuit, as (suffix, a, b, ohms): each output's switch to VCC2 and to GND, its logic's
+        draw, and a tiny leak from each input."""
+        vcc1, vcc2, gnd = self.nodes[:3]
+        out = [("logic", vcc1, gnd, self.logic_ohms)]
+        for k, state in enumerate(self.outputs()):
+            y = self.nodes[9 + k]
+            out.append(("y%dh" % (k + 1), vcc2, y, self.high_ohms if state == "H" else 1.0 / GMIN))
+            out.append(("y%dl" % (k + 1), y, gnd, self.low_ohms if state == "L" else 1.0 / GMIN))
+        for k, what in enumerate(L293D_INPUTS):
+            out.append((what, self.nodes[3 + k], gnd, 1.0 / GMIN))
+        return out
+
+    def stamp(self, s, x, t):
+        for _, a, b, ohms in self.resistors():
+            s.conductance(a, b, 1.0 / ohms)
+
+    def dc_paths(self):
+        """Its logic's draw, and every output to VCC2 and GND whether it drives or not: an output let go is the
+        chip's choice, not a loose wire, so it is not reported as floating."""
+        vcc1, vcc2, gnd = self.nodes[:3]
+        return [(vcc1, gnd)] + [pair for y in self.nodes[9:13] for pair in ((vcc2, y), (y, gnd))]
+
+    def report(self, sol):
+        """``volts``: VCC2 to GND; ``amps``: the most any one output carries, which its rating is for;
+        ``output_amps``: each output's, out of it (negative into it)."""
+        vcc1, vcc2, gnd = self.nodes[:3]
+        each = []
+        self._piece = getattr(sol, "switched", None) or {}
+        try:
+            states = self.outputs()
+        finally:
+            self._piece = {}
+        for k, state in enumerate(states):
+            y = self.nodes[9 + k]
+            each.append(_voltage(sol, vcc2, y) / self.high_ohms if state == "H" else
+                        -_voltage(sol, y, gnd) / self.low_ohms if state == "L" else 0.0)
+        v = _voltage(sol, vcc2, gnd)
+        amps = max(abs(a) for a in each)
+        out = {"volts": v, "amps": amps, "watts": sum(_voltage(sol, vcc2, self.nodes[9 + k]) * a if a > 0 else
+                                                       _voltage(sol, self.nodes[9 + k], gnd) * -a
+                                                       for k, a in enumerate(each))}
+        out.update({"y%d_amps" % (k + 1): a for k, a in enumerate(each)})
+        return out
+
+    # --- its logic -------------------------------------------------------------------------------------------------
+    def sense(self, sol):
+        vcc1, vcc2, gnd = self.nodes[:3]
+        last = self._levels or {}
+        levels = {"powered": _voltage(sol, vcc1, gnd) >= L293D["min_volts"] and
+                  _voltage(sol, vcc2, gnd) >= L293D["min_volts"]}
+        for k, what in enumerate(L293D_INPUTS):
+            v = _voltage(sol, self.nodes[3 + k], gnd)
+            levels[what] = (True if v >= L293D["high_above"] else False if v <= L293D["low_below"]
+                            else last.get(what, False))
+        before = self.outputs()
+        self._next = levels
+        saved, self._levels = self._levels, levels
+        after = self.outputs()
+        self._levels = saved
+        return before != after
+
+    def commit(self):
+        self._levels = self._next
+
+
 KINDS = {cls.kind: cls for cls in (Resistor, Switch, Potentiometer, LightSensor, VoltageSource, Diode, LED,
-                                   Capacitor, ShiftRegister)}
+                                   Capacitor, ShiftRegister, MotorDriver)}

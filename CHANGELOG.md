@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Both ways, and how fast** (FC-S-048, CIR-5): `c.motor_driver(...)`, an L293D: two H-bridges with enables, its
+  datasheet's drops at 0.6 A and 600 mA rating, and PWM on an enable followed piece by piece, so `analog_write` sets
+  the share. Repath's steady answers now record each PWM pin's state, as the native solver's do. Lesson 27, "Both
+  ways, and how fast: an L293D"; `examples/30_motor_driver.py`.
 - **Eight LEDs from three pins** (FC-S-047, CIR-5): `c.shift_register(...)`, a 74HC595 with its logic (shift, latch,
   output enable, clear, Q7S for chaining), and `board.shift_out(data, clock, value, bit_order)` as Arduino's
   `shiftOut`. Logic chips act on each solve, all together, so two chained chips shift as one. Each output is a switch

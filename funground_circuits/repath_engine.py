@@ -196,7 +196,7 @@ def netlist(circuit, capacitors_held, pins_switch):
             out.append(_resistor(p.name, *p.nodes, p.on_ohms if p.closed else 1.0 / P.GMIN))
         elif isinstance(p, (P.Resistor, P.LightSensor)):
             out.append(_resistor(p.name, *p.nodes, p.ohms))
-        elif isinstance(p, P.ShiftRegister):          # each output a switch to VCC or GND; each input a tiny leak
+        elif isinstance(p, (P.ShiftRegister, P.MotorDriver)):          # each output a switch to VCC or GND; each input a tiny leak
             out += [_resistor(_inner(p, what), a, b, ohms) for what, a, b, ohms in p.resistors()]
         else:
             raise ValueError("the repath engine cannot represent %s %r yet" % (p.kind, p.name))
@@ -370,6 +370,8 @@ class RepathEngine:
         live = {"sim": sim, "count": len(names), "carriers": carriers,
                 "index": _rows(names, "v"), "branch": _rows(names, "i"),
                 "element_rows": [(i, n) for i, n in enumerate(elements) if n in wanted],
+                "switched": {} if pins_switch else {p.name: p.forced for p in circuit.parts
+                                                    if getattr(p, "duty", None) is not None},
                 "start": circuit.time, "max_step": max_step, "signature": circuit._signature(),
                 "caps": [p for p in circuit.parts if isinstance(p, P.Capacitor)]}
         live["last"] = self._samples(live)[-1]
@@ -388,7 +390,9 @@ class RepathEngine:
         for k in ([len(times) - 1] if last_only else range(len(times))):
             values = [col[k] for col in columns]
             measured = _measured(live["carriers"], values, live["index"], live["branch"], {n: a[k] for n, a in amps})
-            out.append(RepathSolution(live["index"], live["branch"], values, live["start"] + times[k], measured))
+            sol = RepathSolution(live["index"], live["branch"], values, live["start"] + times[k], measured)
+            sol.switched = live.get("switched", {})    # each PWM pin's state in a steady piece, as the native solver
+            out.append(sol)
         return out
 
     def _advance(self, live, until, last_only=False):

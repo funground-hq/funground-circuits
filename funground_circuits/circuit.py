@@ -92,6 +92,14 @@ class Circuit:
         return self.add(P.ShiftRegister(name), vcc, gnd, ser, srclk, rclk, oe, srclr or vcc, *outs,
                         q7s or "%s.Q7S" % name)
 
+    def motor_driver(self, vcc1, vcc2, gnd, en12, a1, a2, y1, y2, en34="GND", a3="GND", a4="GND", y3=None, y4=None,
+                     name=None):
+        """An L293D (``U1``, ...): VCC1 its logic's 5 V, VCC2 the motors' supply; Y1 and Y2 follow A1 and A2 while EN12
+        is HIGH. The second pair's inputs are tied to GND unless given, and its outputs left unwired."""
+        name = name or self._auto("U")
+        return self.add(P.MotorDriver(name), vcc1, vcc2, gnd, en12, en34, a1, a2, a3, a4, y1, y2,
+                        y3 or "%s.Y3" % name, y4 or "%s.Y4" % name)
+
     def potentiometer(self, a, wiper, b, ohms=10000, turn=0.5, name=None):
         return self.add(P.Potentiometer(name or self._auto("POT"), ohms=ohms, turn=turn), a, wiper, b)
 
@@ -230,6 +238,8 @@ class Circuit:
             return result
         self._in_logic = True
         try:
+            if any([p.see(self) for p in chips if hasattr(p, "see")]):   # PWM pins on its inputs: solve with them
+                result = again()
             for _ in range(LOGIC_ROUNDS):
                 changed = [p.name for p in chips if p.sense(result.solution)]
                 for p in chips:
@@ -576,6 +586,31 @@ class Result:
             else:
                 text += (" and shows %s on Q7 to Q0 (the last it latched). It puts out %s at VCC and takes %s at "
                          "GND." % (p.outputs, _si(r["source_amps"], "A"), _si(r["sink_amps"], "A")))
+        elif isinstance(p, P.MotorDriver):
+            outs = p.outputs()
+            words = {"H": "HIGH (to VCC2)", "L": "LOW (to GND)", "-": "let go"}
+            text = "%s, an L293D, has %s on VCC2." % (name, _si(r["volts"], "V"))
+            if not (p._levels and p._levels["powered"]):
+                text += " It drives nothing: it needs %g V on both VCC1 and VCC2." % P.L293D["min_volts"]
+            else:
+                for pair in (0, 2):
+                    a, b = outs[pair], outs[pair + 1]
+                    y = "Y%d and Y%d" % (pair + 1, pair + 2)
+                    en = "EN12" if pair == 0 else "EN34"
+                    pwm = p.pwm.get(en.lower())
+                    if a == b == "-" and not pwm:
+                        how = "are let go (%s is LOW): a motor between them coasts" % en
+                    elif pwm:
+                        how = ("are switched on %d%% of the time by PWM on %s: a motor between them gets that share"
+                               % (round(100 * pwm.duty), en))
+                    elif a == b:
+                        how = "are both %s: a motor between them is braked" % words[a]
+                    else:
+                        how = ("are %s and %s: current flows from Y%d to Y%d"
+                               % (words[a], words[b], pair + 1 if a == "H" else pair + 2,
+                                  pair + 2 if a == "H" else pair + 1))
+                    text += " %s %s, carrying %s." % (y, how, _si(max(abs(r["y%d_amps" % (pair + 1)]),
+                                                                       abs(r["y%d_amps" % (pair + 2)])), "A"))
         elif isinstance(p, P.LightSensor):
             text = ("%s sees %g lux, so its resistance is %s; %s flows through it with %s across it."
                     % (name, p.lux, _si(p.ohms, "Ω"), _si(r["amps"], "A"), _si(r["volts"], "V")))

@@ -65,6 +65,7 @@ Short of time, or want a goal? [The learner ladder](ladder/README.md) takes one 
 | 22 | [A clock on I2C](22_a_clock_on_i2c.md) | Talking to a part over a bus: addresses, registers and BCD | 25 |
 | 23 | [Tilt with an MPU-6050](23_tilt_with_an_mpu6050.md) | Gravity on three axes, signed 16-bit readings, and angles from atan2 | 25 |
 | 24 | [Words on an OLED](24_words_on_an_oled.md) | A screen as memory: commands, pages, and letters made of bits | 30 |
+| 32 | [An LCD on two wires](32_an_lcd_on_two_wires.md) | An I2C backpack: one byte sets the LCD's pins; scanning for an address | 20 |
 
 ## Words you will meet
 

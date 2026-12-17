@@ -137,3 +137,14 @@ def test_the_oled_example_writes_words_and_a_bar(capsys):
     assert "#...#.#####.#.....#......###." + "." * 99 in out                          # the top row of HELLO
     assert "#" * 63 + "." * 65 in out                                                # a bar half way: A0 reads 511
     assert "is on and shows 535 of its 8192 pixels lit" in out
+
+
+def test_the_i2c_lcd_clock_example_scans_finds_and_shows_the_time(capsys):
+    """FC-S-053: a DS3231 and an LCD backpack on one bus; the scanner, a wrong address, then the clock."""
+    runpy.run_path(str(EXAMPLES / "35_lcd_i2c_clock.py"))
+    out = capsys.readouterr().out
+    assert "1. I2C scanner: found 0x27, 0x68" in out
+    assert "acknowledged False: nothing answers at address 0x3F (a NACK)" in out
+    assert "3. init() and the first line took 1065 ms of the board's time" in out
+    assert "  |Clock on I2C    |\n  |09:30:04        |" in out
+    assert "It draws 21.5 mA with its backlight on." in out

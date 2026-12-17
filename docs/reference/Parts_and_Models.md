@@ -59,6 +59,20 @@ R = 10 kΩ × (lux / 10)^−0.7, kept between 100 Ω and 1 MΩ: a GL5528-like ce
 
 It answers light at once; a real one takes tens of milliseconds to follow a change.
 
+## 16×2 LCD on an I2C backpack (PCF8574) · `simplified`
+
+A register-level I2C device at 0x27 (0x3F for the PCF8574A). Each byte written sets the PCF8574's eight pins at
+once, wired as on nearly every backpack: P0 RS, P1 R/W, P2 E, P3 backlight, P4–P7 D4–D7. Its pins wake HIGH, so the
+backlight starts on. The LCD's controller is the HD44780 ported from Repath (`hd44780.py`): the datasheet's
+instructions and times, and anything sent while busy lost. Bytes are timed 90 µs apart (nine clocks at 100 kHz),
+counting the address byte, so one long transfer behaves as on a real bus. A read gives its pins, with D4–D7 from the
+LCD while a read holds E HIGH.
+
+On the circuit, assumed from typical modules: 4.7 kΩ pull-ups on SDA and SCL; 3.3 kΩ of draw (1.5 mA at 5 V), and
+250 Ω more while the backlight is on (20 mA). The contrast trimmer's share of VCC shows the dots clearly at 4 V,
+faintly from 3.5 V. It does nothing below 2.7 V. Not modelled: other pin orders, bit-level signals on SDA and SCL,
+and resetting its controller when power returns.
+
 ## Diode · `simplified`
 
 Shockley's law, I = Is (e^(V / n·Vt) − 1), with Is = 2.52 nA and n = 1.752 (1N4148-like), Vt = kT/q at 27 °C =

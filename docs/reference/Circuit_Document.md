@@ -54,6 +54,7 @@ A knob on A0 of a Nano, as saved:
 | `resistor` | `a`, `b` | `ohms` |
 | `switch` | `a`, `b` | `closed` (bool), `momentary` (bool) |
 | `potentiometer` | `a`, `wiper`, `b` | `ohms`, `turn` (0 to 1; 0 is at `b`) |
+| `lcd_i2c` | `vcc`, `gnd`, `sda`, `scl` | `address`, `contrast` |
 | `light_sensor` | `a`, `b` | `lux`, `ohms_at_10_lux`, `gamma`, `dark_ohms` |
 | `battery` | `plus`, `minus` | `volts`, `ohms` (internal), `mah` (capacity; only when given) |
 | `mpu6050` | `vcc`, `gnd`, `sda`, `scl` | `pitch`, `roll`, `turn_x`, `turn_y`, `turn_z`, `celsius`, `ad0` |

@@ -299,7 +299,9 @@ def netlist(circuit, capacitors_held, pins_switch):
         elif isinstance(p, P.Relay):
             out += _relay(p, capacitors_held)
             carriers[p.name] = ("element", _inner(p, "l"))
-        elif isinstance(p, P._I2cModule):             # an I2C module, electrically: its draw and its two pull-ups
+        elif isinstance(p, P.LcdBackpack):            # its draw, its backlight while on, and its two pull-ups
+            out += [_resistor(_inner(p, what), a, b, ohms) for what, a, b, ohms in p.resistors()]
+        elif isinstance(p, (P._I2cModule, P.RealTimeClock)):             # an I2C module, electrically: its draw and its two pull-ups
             vcc, g, sda, scl = (_net(n) for n in p.nodes)
             out += [_resistor(_inner(p, "supply"), vcc, g, p.supply_ohms),
                     _resistor(_inner(p, "sda"), vcc, sda, p.pullup_ohms),

@@ -2083,8 +2083,114 @@ class SlotSensor(Part):
         return {"volts": v, "amps": i, "watts": v * i}
 
 
+LINE = {"sense_ohms": 1000.0, "dark_ohms": 1e6, "ao_pullup_ohms": 10000.0, "do_pullup_ohms": 10000.0, "on_ohms": 60.0,
+        "supply_ohms": 250.0, "white": 0.8, "black": 0.05, "trip": 0.5, "min_volts": 3.0}            # FC-S-051
+
+
+@dataclass
+class LineSensor(Part):
+    """A line sensor module (a TCRT5000 board with an LM393 comparator): an infrared light and a light sensor side by
+    side, looking down a few millimetres at the floor. White reflects the light back, black does not. FC-S-051.
+
+    AO is the sensor's own voltage: a 10 kilohm pull-up against the sensor, whose resistance is ``sense_ohms`` /
+    ``reflectance`` (less the more light comes back), so AO is low over white and high over black. DO is the
+    comparator's: LOW while AO is under ``trip`` of VCC (its knob), else HIGH through its pull-up. ``reflectance``
+    is how much of the light the floor sends back: about 0.8 for white paper, 0.05 for black tape; ``over`` sets
+    either by name."""
+    reflectance: float = LINE["white"]
+    trip: float = LINE["trip"]
+    sense_ohms: float = LINE["sense_ohms"]
+    ao_pullup_ohms: float = LINE["ao_pullup_ohms"]
+    do_pullup_ohms: float = LINE["do_pullup_ohms"]
+    on_ohms: float = LINE["on_ohms"]
+    supply_ohms: float = LINE["supply_ohms"]
+    min_volts = LINE["min_volts"]
+    kind = "line_sensor"
+    terminals = ("vcc", "gnd", "do", "ao")
+    outputs_may_be_unused = ("do", "ao")               # many sketches use only one of the two
+    fidelity = "simplified"
+    assumptions = ("Simplified: the sensor is a resistance of 1 kilohm divided by how much light the floor reflects "
+                   "(at most 1 megohm), under a 10 kilohm pull-up, so AO is a share of VCC. DO is LOW, through 60 "
+                   "ohms, while that share is under the knob's (a half, at the middle), and HIGH through a 10 kilohm "
+                   "pull-up otherwise; it decides from the share alone, so whatever else is wired to AO does not move "
+                   "it. Its infrared light and indicator draw 250 ohms from VCC (20 mA at 5 V). It answers at once. "
+                   "It does nothing useful below 3 V.")
+    units = {"reflectance": ("", "how much of its light the floor sends back"),
+             "trip": ("", "its knob: DO is LOW while AO is under this share of VCC"),
+             "sense_ohms": ("Ω", "the sensor's resistance with all the light back"),
+             "ao_pullup_ohms": ("Ω", "AO's pull-up"), "do_pullup_ohms": ("Ω", "DO's pull-up"),
+             "on_ohms": ("Ω", "DO to GND while it sees the floor"),
+             "supply_ohms": ("Ω", "its light and indicator's draw, as a resistance")}
+    sources = {"reflectance": ("typical", "white paper; black electrical tape reflects far less"),
+               "trip": ("ideal", "funground's default: the knob in the middle"),
+               "sense_ohms": ("typical", "chosen so white paper reads low and black tape high on AO (assumed)"),
+               "ao_pullup_ohms": ("typical", "a TCRT5000 module's pull-up (assumed)"),
+               "do_pullup_ohms": ("typical", "a TCRT5000 module's pull-up (assumed)"),
+               "on_ohms": ("typical", "an LM393's output when low (assumed)"),
+               "supply_ohms": ("typical", "about 20 mA at 5 V for its light and indicator (assumed)")}
+    model_values = (("sense_ohms", 1, "kΩ", 1000.0), ("dark_ohms", 1, "MΩ", 1e6), ("pullup_ohms", 10, "kΩ", 10000.0),
+                    ("on_ohms", 60, "Ω", 60.0), ("trip", 0.5, "", 0.5), ("supply_ohms", 250, "Ω", 250.0),
+                    ("draw", 20, "mA", 0.02), ("supply", 5, "V", 5.0), ("min_volts", 3, "V", 3.0),
+                    ("white", 0.8, "", 0.8), ("black", 0.05, "", 0.05))
+    unknowns = ("How high above the floor it is, and the floor's colour and shine, change how much light comes back: "
+                "a real module needs its knob set on the real floor.",
+                "Sunlight and room light also reach its sensor; they are not modelled.")
+
+    def params(self):
+        return {"reflectance": self.reflectance, "trip": self.trip}
+
+    @property
+    def over(self):
+        """"white" or "black": which the comparator decides it sees."""
+        return "white" if self.sees_white else "black"
+
+    @over.setter
+    def over(self, surface):
+        if surface not in ("white", "black"):
+            raise ValueError("over is 'white' or 'black', not %r (or set reflectance, 0 to 1)" % (surface,))
+        self.reflectance = LINE[surface]
+
+    @property
+    def sensor_ohms(self):
+        if self.reflectance <= 0:
+            return LINE["dark_ohms"]
+        return min(LINE["dark_ohms"], self.sense_ohms / self.reflectance)
+
+    @property
+    def share(self):
+        """AO as a share of VCC (with nothing else on AO)."""
+        return self.sensor_ohms / (self.sensor_ohms + self.ao_pullup_ohms)
+
+    @property
+    def sees_white(self):
+        return self.share < self.trip
+
+    # --- what it is on the circuit ---------------------------------------------------------------------------------
+    def resistors(self):
+        vcc, gnd, do, ao = self.nodes
+        parts = [("supply", vcc, gnd, self.supply_ohms), ("ao_pullup", vcc, ao, self.ao_pullup_ohms),
+                 ("sensor", ao, gnd, self.sensor_ohms), ("do_pullup", vcc, do, self.do_pullup_ohms)]
+        if self.sees_white:
+            parts.append(("low", do, gnd, self.on_ohms))
+        return parts
+
+    def stamp(self, s, x, t):
+        for _, a, b, ohms in self.resistors():
+            s.conductance(a, b, 1.0 / ohms)
+
+    def dc_paths(self):
+        return [(a, b) for _, a, b, _ in self.resistors()]
+
+    def report(self, sol):
+        vcc, gnd, do, ao = self.nodes
+        v = _voltage(sol, vcc, gnd)
+        i = (v / self.supply_ohms + _voltage(sol, vcc, ao) / self.ao_pullup_ohms
+             + _voltage(sol, vcc, do) / self.do_pullup_ohms)
+        return {"volts": v, "amps": i, "watts": v * i}
+
+
 KINDS = {cls.kind: cls for cls in (Resistor, Switch, Potentiometer, LightSensor, VoltageSource, Diode, LED,
                                    Capacitor, NPN, NMOS, Regulator, Piezo, Servo, TMP36, Ultrasonic, SoilProbe,
                                    MotionSensor, SoundSensor, Rectifier, Inductor, Motor, Relay, NPN2N2222,
                                    Darlington, RealTimeClock, MotionSensor6050, OledDisplay, LcdBackpack,
-                                   HumiditySensor, SlotSensor)}
+                                   HumiditySensor, SlotSensor, LineSensor)}

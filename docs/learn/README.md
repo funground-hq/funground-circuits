@@ -68,6 +68,7 @@ Short of time, or want a goal? [The learner ladder](ladder/README.md) takes one 
 | 32 | [An LCD on two wires](32_an_lcd_on_two_wires.md) | An I2C backpack: one byte sets the LCD's pins; scanning for an address | 20 |
 | 25 | [A weather station with a DHT11](25_a_weather_station.md) | A sensor that sends bytes on one wire: start signal, checksum, settling | 20 |
 | 29 | [Counting fast pulses](29_counting_fast_pulses.md) | A slotted sensor, interrupts on pins 2 and 3, and what polling misses | 20 |
+| 30 | [Following a line](30_following_a_line.md) | A line sensor's AO and DO, setting its knob, and two sensors steering a robot | 20 |
 
 ## Words you will meet
 

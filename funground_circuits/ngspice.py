@@ -59,6 +59,10 @@ def netlist(circuit, analysis):
                           "R%d %s x%d %.12g" % (k, nm(p.nodes[0]), k, p.ohms)]
             else:
                 lines.append("V%d %s %s DC %.12g" % (k, nm(p.nodes[0]), nm(p.nodes[1]), p.volts))
+        elif isinstance(p, P._I2cModule):
+            vcc, g, sda, scl = (nm(n) for n in p.nodes)
+            lines += ["R%ds %s %s %.12g" % (k, vcc, g, p.supply_ohms), "R%dd %s %s %.12g" % (k, vcc, sda, p.pullup_ohms),
+                      "R%dc %s %s %.12g" % (k, vcc, scl, p.pullup_ohms)]
         elif isinstance(p, (P.LightSensor, P.SoilProbe)):
             lines.append("R%d %s %s %.12g" % (k, nm(p.nodes[0]), nm(p.nodes[1]), p.ohms))
         elif isinstance(p, P._Module):                 # its own draw, its output stage, any pull-up

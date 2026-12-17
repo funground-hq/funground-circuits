@@ -56,6 +56,7 @@ before the values are the nets its ends join, in order.
 | `c.ultrasonic(vcc, trig, echo, gnd, distance_cm=100.0, name=None)` | vcc, trig, echo, gnd | an HC-SR04 distance sensor (`US1`, ...); `None` means nothing in range; Repath only |
 | `c.i2c_lcd(vcc, gnd, sda, scl, address=0x27, pullups=True, name=None)` | vcc, gnd, sda, scl | a 16×2 display on an I2C backpack (`LCD1`, ...), with its own 4.7 kΩ pull-ups unless `pullups=False`; a compiled sketch fills it (`firmware.run`); Repath only |
 | `c.rotary_encoder(vcc, gnd, clk, dt, sw, name=None)` | VCC, GND, CLK (A), DT (B), SW (push) | a rotary encoder module (`K1`...): `.turn(clicks, seconds=None)` turns it in the circuit's time, `.pressed` pushes the knob, `.clicks` and `.steps` say where it is |
+| `c.ds18b20(vdd, dq, gnd, celsius=22.0, module=False, name=None)` | VDD, DQ, GND | a DS18B20 temperature sensor (`T1`...). Many can share one DQ, with one 4.7 kΩ pull-up to VDD (`module=True`: a breakout board that has one) |
 | `c.add(part, *nets)` *(developer)* | | any `Part` object |
 
 ```python
@@ -156,6 +157,10 @@ with `onboard_led`, the L light on D13.
 | `nano.track_encoder(clk, dt)` | count a rotary encoder's every change from now, as the Encoder library does on interrupts: +1 a change clockwise, 4 a click. Only pins 2 and 3 |
 | `nano.encoder_read(clk)` / `nano.encoder_write(clk, count=0)` | the count, as `knob.read()`; set it, as `knob.write(0)` |
 | `nano.encoder_missed(clk)` | changes that came too fast to tell which way (0 on interrupts, as here) |
+| `nano.onewire_search(pin)` | the addresses of the DS18B20s that answer on a pin, in the 1-Wire search's order (`"28 A0 80 ..."`) |
+| `nano.ds18b20_request(pin, wait=True)` | every DS18B20 on the pin measures, as `sensors.requestTemperatures()`; with `wait` the time moves on until they are done (up to 750 ms). Returns the seconds a conversion takes |
+| `nano.ds18b20_read(pin, which=0)` | one sensor's last conversion in °C (`which`: its place in the search, or its address), 85 °C before the first; 12 ms of circuit time. `-127.0` (`parts.DEVICE_DISCONNECTED_C`) if it does not answer, with the reason in `nano.onewire_problem` |
+| `nano.ds18b20_resolution(pin, bits, which=None)` | 9 to 12 bits, for one sensor or all |
 | `nano.now()` | solve for this moment without moving time; returns the Result (also `nano.result`) |
 | `nano.result` | the last `Result` |
 | `nano.pin(pin)` *(developer)* | the `Pin` part for a pin |

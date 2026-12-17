@@ -259,9 +259,16 @@ class Circuit:
         """A 16x2 display with an I2C backpack at ``address``; on an Uno, ``sda`` is A4 and ``scl`` A5. A compiled
         sketch drives it (``firmware.run``)."""
         return self.add(P.I2cLcd(name or self._auto("LCD"), address=address, pullups=pullups), vcc, gnd, sda, scl)
+
     def rotary_encoder(self, vcc, gnd, clk, dt, sw, name=None):
         """A rotary encoder module: VCC, GND, and its CLK (A), DT (B) and SW (push) pins. ``.turn(clicks)`` turns it."""
         return self.add(P.RotaryEncoder(name or self._auto("K")), vcc, gnd, clk, dt, sw)
+
+    def ds18b20(self, vdd, dq, gnd, celsius=22.0, module=False, name=None):
+        """A DS18B20 temperature sensor (``T1``, ...). Many can share one DQ wire; it needs a 4.7 kilohm pull-up from DQ
+        to VDD (``module=True``: on a breakout board that has one). Read it with ``board.ds18b20_request(pin)`` and
+        ``board.ds18b20_read(pin, which)``."""
+        return self.add(P.TemperatureProbe(name or self._auto("T"), celsius=celsius, module=module), vdd, dq, gnd)
 
     def records(self, board=False):
         """Every part's record (``Part.record``); the board's own parts too with ``board=True``."""
@@ -1060,6 +1067,13 @@ class Result:
             text = ("%s is %d click%s from where it started (%d changes); A is %s, B is %s, and it is %s."
                     % (name, p.clicks, "" if abs(p.clicks) == 1 else "s", p.steps, "closed" if a else "open",
                        "closed" if b else "open", "pressed" if p.pressed else "not pressed"))
+        elif isinstance(p, P.TemperatureProbe):
+            text = ("%s, a DS18B20 (address %s) with DQ on %s, feels %g °C; at %d bits a conversion would give %g °C "
+                    "(steps of %g °C), and it last converted %g °C. It is powered with %s and draws %s%s."
+                    % (name, p.address_text, p.nodes[1], p.celsius, p.bits, p.measure(), p.step, p.converted,
+                       _si(r["volts"], "V"), _si(r["amps"], "A"), ", its pull-up included" if p.module else ""))
+            if r["volts"] < p.min_volts:
+                text += " That is too little to work: it needs %g V." % p.min_volts
         elif isinstance(p, P.Switch):
             text = "%s is %s: %s flows through it." % (name, "closed" if p.closed else "open", _si(r["amps"], "A"))
         elif isinstance(p, P.SoilProbe):

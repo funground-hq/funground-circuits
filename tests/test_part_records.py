@@ -73,6 +73,7 @@ def everything():
 
     c.i2c_lcd("V+", "GND", "sd", "sc")
     c.rotary_encoder("V+", "GND", "e1", "e2", "e3")
+    c.ds18b20("V+", "q", "GND")
     uno, nano = Uno(), Nano()
     for board in (uno, nano):
         pwm = board.pin("D9")

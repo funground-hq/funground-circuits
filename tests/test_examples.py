@@ -15,6 +15,7 @@ BENCH = sorted(p for p in EXAMPLES.glob("0*.py") if p.name not in ("01_first_cir
                                                                   "08_board_lesson_simulated.py"))
 BENCH += [EXAMPLES / "ladder" / "night_light_fade.py"]          # the learner ladder's one drawn sketch (FC-S-020)
 BENCH += [EXAMPLES / "15_smoothing_pwm.py"]                     # lesson 14: an RC filter, a scope time base (FC-S-028)
+BENCH += [EXAMPLES / "36_rotary_encoder.py"]                    # a rotary encoder (FC-S-054)
 
 
 def test_first_circuit_prints_explanations(capsys):

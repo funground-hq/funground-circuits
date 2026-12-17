@@ -2848,9 +2848,138 @@ class I2cLcd(_RepathOnly):
                 "watts": v * i}
 
 
+# A rotary encoder module (FC-S-054, QUAD): a KY-040 board with an EC11-type mechanical encoder on it.
+ENCODER = {
+    "pullup_ohms": 10000.0,       # typical: the KY-040's 10 kilohm pull-ups on CLK and DT
+    "on_ohms": 1.0,               # typical: a closed contact, about an ohm (assumed)
+    "steps_per_click": 4,         # typical: an EC11 with as many pulses as clicks makes a whole cycle a click
+    "clicks_per_turn": 20,        # typical: 20 clicks a turn
+    "seconds_per_click": 0.05,    # funground's default: a brisk turn by hand, a click in 50 ms
+}
+_GRAY = ((False, False), (True, False), (True, True), (False, True))   # (A closed, B closed) at each step of a cycle
+
+
+@dataclass
+class RotaryEncoder(Part):
+    """A rotary encoder module (a KY-040 kind): a knob that clicks round with no end, and two contacts, A and B, that
+    close to GND in turn as it goes. The module's pull-ups hold CLK (A) and DT (B) HIGH while their contacts are open.
+    Pressing the knob closes SW to GND. FC-S-054 (QUAD).
+
+    Turning it clockwise, A closes before B; anticlockwise, B before A. That order is how a program tells the way it
+    turns. Each click is a whole cycle of four changes, and the knob rests between clicks with both contacts open.
+
+    ``steps`` is where the knob is, in changes from where it started (4 a click; negative: anticlockwise).
+    ``turn(clicks)`` turns it, taking the circuit's own time: the board steps through every change as its time
+    moves on (``board.advance``)."""
+    steps: int = 0
+    pressed: bool = False
+    target: int | None = None                           # where a turn in progress is going, in steps
+    seconds_per_click: float = ENCODER["seconds_per_click"]
+    pullup_ohms: float = ENCODER["pullup_ohms"]
+    on_ohms: float = ENCODER["on_ohms"]
+    kind = "rotary_encoder"
+    terminals = ("vcc", "gnd", "clk", "dt", "sw")
+    fidelity = "simplified"
+    assumptions = ("Simplified: the encoder on a common encoder module, its contacts closing to GND through 1 ohm in a Gray-code "
+                   "cycle of 4 changes a click, 20 clicks a turn; at rest between clicks both are open. CLK and DT have "
+                   "the module's 10 kilohm pull-ups to VCC; SW has none, as on most such modules (its place is left "
+                   "empty): give its pin INPUT_PULLUP. A turn takes the circuit's own time, 50 ms a click unless told; "
+                   "between two of the board's solves it does not change. Its contacts never bounce.")
+    units = {"steps": ("", "where the knob is: changes from the start, 4 a click"),
+             "pressed": ("", "the knob pushed in"),
+             "target": ("", "where a turn in progress is going, in changes"),
+             "seconds_per_click": ("s", "how long a click takes while turning"),
+             "pullup_ohms": ("Ω", "CLK's and DT's pull-ups"), "on_ohms": ("Ω", "a closed contact")}
+    sources = {"steps": ("ideal", "funground's default: where it starts"),
+               "pressed": ("ideal", "funground's default: not pressed"),
+               "seconds_per_click": ("ideal", "funground's default: a brisk turn by hand"),
+               "pullup_ohms": ("typical", "the KY-040 module's 10 kilohm resistors (assumed)"),
+               "on_ohms": ("typical", "an EC11-type encoder's closed contact (assumed)")}
+    model_values = (("on_ohms", 1, "Ω", 1.0), ("steps_per_click", 4, "", 4), ("clicks_per_turn", 20, "", 20),
+                    ("pullup_ohms", 10, "kΩ", 10000.0), ("seconds_per_click", 50, "ms", 0.05))
+    unknowns = ("Its contacts bounce for a moment at each change on a real encoder; here they never do, so a program "
+                "that counts every edge sees no false counts it would see on the bench.",
+                "Encoders differ in how many clicks a turn and changes a click they have: check the one you have.",
+                "How much current its contacts can take is not known.")
+
+    def params(self):
+        out = {"steps": self.steps, "pressed": self.pressed}
+        if self.target is not None:
+            out["target"] = self.target
+        return out
+
+    @property
+    def clicks(self):
+        """Whole clicks from the start (negative: anticlockwise), as a knob's position is usually read."""
+        return int(self.steps / ENCODER["steps_per_click"])
+
+    @property
+    def contacts(self):
+        """(A closed, B closed) as the knob is now."""
+        return _GRAY[self.steps % 4]
+
+    def turn(self, clicks, seconds=None):
+        """Turn the knob ``clicks`` clicks (negative: anticlockwise) over ``seconds`` of the circuit's own time
+        (``seconds_per_click`` a click unless given). Added to any turn still in progress."""
+        clicks = int(clicks)
+        if seconds is not None and not seconds > 0:
+            raise ValueError("a turn takes some time: seconds must be more than 0, not %r" % (seconds,))
+        if seconds is not None and clicks:
+            self._pace = seconds / abs(clicks)          # this turn's pace; the knob's own is left as it is
+        start = self.steps if self.target is None else self.target
+        self.target = start + clicks * ENCODER["steps_per_click"]
+        if self.target == self.steps:
+            self.target, self._pace = None, None
+
+    @property
+    def step_seconds(self):
+        """How long each change of the turn in progress takes."""
+        return (getattr(self, "_pace", None) or self.seconds_per_click) / ENCODER["steps_per_click"]
+
+    def next_step(self):
+        """+1 or -1: the next change of a turn in progress, or 0 when the knob is still."""
+        if self.target is None or self.target == self.steps:
+            return 0
+        return 1 if self.target > self.steps else -1
+
+    def step(self):
+        """Make the next change of a turn in progress (the board calls this as its time reaches it)."""
+        d = self.next_step()
+        self.steps += d
+        if self.target == self.steps:
+            self.target, self._pace = None, None
+        return d
+
+    # --- what it is on the circuit ---------------------------------------------------------------------------------
+    def resistors(self):
+        vcc, gnd, clk, dt, sw = self.nodes
+        a, b = self.contacts
+        out = [("clk pullup", vcc, clk, self.pullup_ohms), ("dt pullup", vcc, dt, self.pullup_ohms)]
+        if a:
+            out.append(("a", clk, gnd, self.on_ohms))
+        if b:
+            out.append(("b", dt, gnd, self.on_ohms))
+        if self.pressed:
+            out.append(("sw", sw, gnd, self.on_ohms))
+        return out
+
+    def stamp(self, s, x, t):
+        for _, a, b, ohms in self.resistors():
+            s.conductance(a, b, 1.0 / ohms)
+
+    def dc_paths(self):
+        return [(a, b) for _, a, b, _ in self.resistors()]
+
+    def report(self, sol):
+        vcc, gnd = self.nodes[:2]
+        v = _voltage(sol, vcc, gnd)
+        i = sum(_voltage(sol, a, b) / ohms for what, a, b, ohms in self.resistors() if what.endswith("pullup"))
+        return {"volts": v, "amps": i, "watts": v * i}
+
+
 KINDS = {cls.kind: cls for cls in (Resistor, Switch, Potentiometer, LightSensor, VoltageSource, Diode, LED,
                                    Capacitor, NPN, NMOS, Regulator, Piezo, Servo, TMP36, Ultrasonic, SoilProbe,
                                    MotionSensor, SoundSensor, Rectifier, Inductor, Motor, Relay, NPN2N2222,
                                    Darlington, RealTimeClock, MotionSensor6050, OledDisplay, LcdBackpack,
                                    HumiditySensor, SlotSensor, LineSensor, ShiftRegister, MotorDriver,
-                                   DarlingtonArray, Stepper, CharacterLcd, I2cLcd)}
+                                   DarlingtonArray, Stepper, CharacterLcd, I2cLcd, RotaryEncoder)}

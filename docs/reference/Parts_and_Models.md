@@ -40,6 +40,15 @@ I = V / R. Rated 0.25 W (a common through-hole resistor): above that, an `over_r
 Closed: 0.01 Ω. Open: a 1e-12 S leak (1 TΩ). It never bounces (a real one chatters for a few milliseconds; the
 line_link firmware waits 20 ms for that). A button (`momentary=True`) is closed only while held on the bench.
 
+## Rotary encoder · `simplified`
+
+A KY-040-style module with an EC11-type encoder (FC-S-054). Contacts A (CLK) and B (DT) close to GND through 1 Ω in a
+Gray-code cycle: four changes a click, 20 clicks a turn, both open at rest. Clockwise, A closes first. CLK and DT have
+the module's 10 kΩ pull-ups to VCC. SW has none, as on most modules (its place on the board is empty), so give its
+pin `input_pullup`. `knob.turn(clicks, seconds=None)` turns it in the circuit's own time, 50 ms a click unless
+given, and the board makes each change at its moment (`board.advance`). Its contacts never bounce, unlike a real
+encoder's. Every number is typical; the pull-ups and contact resistance are assumed. Checked against ngspice.
+
 ## Potentiometer (knob) · `ideal`
 
 Two resistors meeting at the wiper: from end a to the wiper R × (1 − turn), from the wiper to end b R × turn (never

@@ -460,6 +460,7 @@ class Nano:
         if self.dht_problem:
             return None
         sensors[0].last_read = asked
+        sensors[0].sense_at(self.circuit.time)            # where its response has got to, and this read's noise
         return sensors[0].reading()
 
     def _dht_problem(self, net, sensors, asked):

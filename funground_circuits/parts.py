@@ -1999,7 +1999,7 @@ class HumiditySensor(Part):
                        noise=self.noise, seed=self.seed)  # a document without them reads as before
         return out
 
-    def sense(self, time):
+    def sense_at(self, time):
         """The circuit's time is ``time`` (the circuit calls this before each solve, the board before each read):
         move its response on, and draw its noise for this moment."""
         if not (self.respond or self.noise):

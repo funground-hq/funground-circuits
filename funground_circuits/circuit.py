@@ -518,8 +518,8 @@ class Circuit:
     def _sense(self):
         """Tell each sensor the circuit's time, so it can answer as it would now (its response and noise, CIR-16)."""
         for p in self.parts:
-            if hasattr(p, "sense"):
-                p.sense(self.time)
+            if hasattr(p, "sense_at"):                 # a sensor's time (CIR-16); a chip's sense(sol) is its inputs
+                p.sense_at(self.time)
 
     def _start_or_continue(self, caps):
         """The stepping state, kept between runs while nothing changes; started afresh when anything has changed."""

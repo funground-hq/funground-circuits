@@ -29,6 +29,9 @@
   are right and whether the why quotes a reading the meters show (in the unit written, to the figures written).
   `case.explain()` shows the solver's own view after a right answer. Answers go into a `faults.Log` that prints and
   saves as JSON. Lesson 16 and `examples/17_find_the_fault.py`.
+- **Lesson 11 checks itself** (FC-S-033, CIR-9): `tests/test_lesson_11.py` checks every reading lesson 11 promises,
+  also in Pyodide; `tools/lesson11_run.py` drives its sketch on the drawn bench as a learner would (on desktop CI,
+  Linux and Windows). Recorded runs in `docs/developer/runs/`. The lesson now says D9 gives 4.995 V, not 4.99 V.
 
 ## 0.1.0 (not yet on PyPI)
 

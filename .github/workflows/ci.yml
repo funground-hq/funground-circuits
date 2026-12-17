@@ -2,7 +2,8 @@
 # Circuits are solved by Repath (FC-D-018); the native solver is the spike's reference, run on pull requests.
 #
 #   a push that changes code, tests or examples   Windows, Python 3.11: the Repath wheel built from third_party/repath
-#                                                 with the pinned toolchain, and the suite on it
+#                                                 with the pinned toolchain, and the suite on it, with funground for the
+#                                                 drawn bench (headless), so lesson 11's recorded run passes on Windows
 #   a pull request to main                        that, then Linux 3.11 and 3.14 on Repath with ngspice and funground's
 #                                                 board lessons; Linux 3.11 on the native reference; and the tests
 #                                                 inside Pyodide (Play's Python) under Node, on Repath's WebAssembly
@@ -45,8 +46,10 @@ jobs:
       - run: python -m pip install maturin==1.16.0
       - run: maturin build --release --locked -m rust/funground_circuits_repath/Cargo.toml -o dist
       - run: python -m pip install --no-index --find-links dist funground-circuits-repath
-      - run: python -m pip install -e ".[dev]" pytest-timeout
+      - run: python -m pip install -e ".[dev,bench]" pytest-timeout
       - run: python -m pytest -q --timeout=60
+        env:
+          FUNGROUND_HEADLESS: "1"
 
   linux:
     if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'

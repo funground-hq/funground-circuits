@@ -106,9 +106,16 @@ Each adds one part the same way, so each meets the last in the same places:
 
 ## The servo: #54's merge note, carried out (step 28)
 
-#54's note: #26's `Servo` wins; #54's motion (`angle`, `watch`) folds into it, `watch` setting `load`;
-`ServoOut.write` delegates to `servo_write`; 200 mA becomes 250 mA; the example and tests use
-`c.servo("5V", "GND", "D3")`. Done as it says:
+#54's merge note, as its PR body has it (**#26's `Servo` wins**):
+
+> **Servo vs #26 (CIR-5), which also adds a `Servo`:** #26's part wins: its kind, its terminals (`plus, gnd, signal`), its idle/moving/stalled currents (10/250/650 mA) and `c.servo(plus, gnd, signal)`. #54's motion then folds into it:
+> - `angle` and `watch`: 600 °/s, no turn under 4 V or without pulses;
+> - `watch` sets `load` to `moving` or `idle`;
+> - `ServoOut.write` delegates to #26's `board.servo_write`; the pulses are already the same 544 to 2400 µs.
+>
+> So #54's 200 mA becomes #26's 250 mA, and its example and tests change to `c.servo("5V", "GND", "D3")`.
+
+Done as it says:
 
 - `parts.py`: #54's `SERVO` dict and `Servo` class are not taken. #26's `Servo` gains `angle` (a parameter, so it is
   saved), `moving`, `target`, `asked(circuit)` (from `servo_angle` on its signal pin) and `watch(result, seconds)`

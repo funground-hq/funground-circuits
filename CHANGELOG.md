@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Sensors as their datasheets describe them** (CIR-16, first part): `funground_circuits.sensing` gives every sensor
+  the same arithmetic (a labelled `Figure`, `saturate`, a first-order `Lag`, seeded `Noise`), and the circuit tells
+  each sensor the time before it solves. The LDR saturates at its ends (100 Ω and 1 MΩ), and with `respond=True`
+  follows a change in its GL5528 datasheet's 20 ms rise and 30 ms decay; with `noise=True` the light it sees wanders
+  by 1 % (typical). Both are off by default, so every lesson reads as before. Lesson 9 says why a sensor is not a
+  perfect window.
 - **Circuits over time** (FC-S-028, CIR-12): every capacitor's time constant is a line in `Result.assumptions()`,
   `time constant, C1: τ = R × C = …`, with R the resistance the capacitor actually sees (a divider halves it), and
   `Result.time_constants()` gives the numbers. The scope gets a **time base**: `Bench(..., scope_time_base=0.1)` is

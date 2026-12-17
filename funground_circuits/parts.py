@@ -20,6 +20,8 @@ import math
 import random
 from dataclasses import dataclass, field
 
+from .sensing import Figure, Lag, Noise
+
 THERMAL_VOLTAGE = 1.380649e-23 * 300.15 / 1.602176634e-19   # kT/q at 27 °C (25.865 mV), as SPICE uses
 GMIN = 1e-12                     # a tiny leak (siemens) across every junction and open gap, so no node is ever cut off
 
@@ -115,6 +117,10 @@ class Part:
     def report(self, sol) -> dict:
         """Voltages, current and power of this part in a solution."""
         return {}
+
+    def state(self):
+        """What the part is doing now that is not in its document (an echo HIGH): a change starts a new run."""
+        return None
 
 
 def _voltage(sol, a, b):
@@ -241,37 +247,93 @@ class LightSensor(Part):
     R = ``ohms_at_10_lux`` x (lux / 10) ^ -``gamma``, kept between 100 ohms and ``dark_ohms``. The numbers are those of
     a common GL5528 cell (8 to 20 kilohms at 10 lux, gamma about 0.7, 1 megohm in the dark). ``lux`` is the light on
     it: about 1 in a dark room, 300 at a desk, 10,000 or more in daylight.
+
+    Its range, noise and response (CIR-16, :data:`FIGURES`): past about 7,000 lux it stops at 100 ohms, and in the
+    dark at ``dark_ohms``. ``respond=True`` makes it follow a change of light as a GL5528 does, 20 ms getting
+    brighter and 30 ms getting darker (its datasheet's rise and decay); ``noise=True`` makes the light it sees
+    unsteady by 1 % (typical), drawn from ``seed``. Both are off by default: it answers at once, exactly.
     """
     lux: float = 300.0
     ohms_at_10_lux: float = 10000.0
     gamma: float = 0.7
     dark_ohms: float = 1e6
+    respond: bool = False
+    noise: bool = False
+    seed: int = 0
     kind = "light_sensor"
     terminals = ("a", "b")
     fidelity = "typical"
     assumptions = ("A GL5528-like LDR: R = 10 kilohms x (lux / 10)^-0.7, between 100 ohms and 1 megohm. It answers "
-                   "light at once (a real one takes tens of milliseconds) and does not warm up.")
+                   "light at once unless ``respond``: then it follows a change with its datasheet's 20 ms rise "
+                   "(brighter) and 30 ms decay (darker), as time constants on its resistance's logarithm, taken at "
+                   "the start of each run. With ``noise`` the light it sees wanders by 1 % (typical: room light "
+                   "flickers and people move; the cell's own noise is far smaller). It does not warm up.")
     rating: Rating = field(default_factory=lambda: Rating(max_power=0.1, source="GL5528 datasheet (100 mW)",
                                                          label="datasheet"))
     units = {"lux": ("lux", "light on it"), "ohms_at_10_lux": ("Ω", "resistance at 10 lux"),
-             "gamma": ("", "gamma, how fast resistance falls with light"), "dark_ohms": ("Ω", "resistance in the dark")}
+             "gamma": ("", "gamma, how fast resistance falls with light"), "dark_ohms": ("Ω", "resistance in the dark"),
+             "respond": ("", "follows a change of light slowly, as a real one"),
+             "noise": ("", "the light it sees wanders"), "seed": ("", "where its noise starts")}
     sources = {"lux": ("typical", "funground's default: a desk"),
                "ohms_at_10_lux": ("datasheet", "GL5528 datasheet: 8 to 20 kΩ at 10 lux"),
                "gamma": ("datasheet", "GL5528 datasheet: about 0.7"),
-               "dark_ohms": ("datasheet", "GL5528 datasheet: 1 MΩ in the dark")}
+               "dark_ohms": ("datasheet", "GL5528 datasheet: 1 MΩ in the dark"),
+               "respond": ("ideal", "funground's default: at once"),
+               "noise": ("ideal", "funground's default: no noise"), "seed": ("ideal", "funground's default: 0")}
     model_values = (("ohms_at_10_lux", 10, "kΩ", 10000.0), ("reference_lux", 10, "lux", 10.0),
-                    ("exponent", -0.7, "", -0.7), ("least_ohms", 100, "Ω", 100.0), ("dark_ohms", 1, "MΩ", 1e6))
+                    ("exponent", -0.7, "", -0.7), ("least_ohms", 100, "Ω", 100.0), ("dark_ohms", 1, "MΩ", 1e6),
+                    ("rise", 20, "ms", 0.020), ("decay", 30, "ms", 0.030), ("noise", 1, "%", 0.01))
     unknowns = ("This cell's own curve is not known: cells of the same type differ.",)
 
+    FIGURES = {
+        "dark_ohms": Figure(1e6, "Ω", "datasheet", "GL5528: at least 1 MΩ, 10 s after the light goes"),
+        "ohms_at_10_lux": Figure(10e3, "Ω", "datasheet", "GL5528: 8 to 20 kΩ at 10 lux; the middle of the range"),
+        "least_ohms": Figure(100.0, "Ω", "typical", "where it stops in bright light (no sheet gives it; assumed)"),
+        "rise": Figure(0.020, "s", "datasheet", "GL5528: rise time 20 ms (getting brighter)"),
+        "decay": Figure(0.030, "s", "datasheet", "GL5528: decay time 30 ms (getting darker)"),
+        "noise": Figure(0.01, "of the light", "typical", "room light's flicker and shadows, 1 % rms (assumed)"),
+    }
+
+    def __post_init__(self):
+        f = self.FIGURES
+        self._lag = Lag(rise=f["decay"].value, fall=f["rise"].value)   # on log R: darker is R going up
+        self._noise = Noise(self.seed)
+        self._sensed = None                        # the resistance it has now, while responding or noisy
+
     def params(self):
-        return {"lux": self.lux, "ohms_at_10_lux": self.ohms_at_10_lux, "gamma": self.gamma,
-                "dark_ohms": self.dark_ohms}
+        out = {"lux": self.lux, "ohms_at_10_lux": self.ohms_at_10_lux, "gamma": self.gamma,
+               "dark_ohms": self.dark_ohms}
+        if self.respond or self.noise or self.seed:    # a document without them reads as before
+            out.update(respond=self.respond, noise=self.noise, seed=self.seed)
+        return out
+
+    def steady_ohms(self, lux=None):
+        """Its resistance in ``lux`` (its own by default), once settled: within its range, saturating at its ends."""
+        lux = self.lux if lux is None else lux
+        if lux <= 0:
+            return self.dark_ohms
+        least = self.FIGURES["least_ohms"].value
+        return min(self.dark_ohms, max(least, self.ohms_at_10_lux * (lux / 10.0) ** -self.gamma))
 
     @property
     def ohms(self):
-        if self.lux <= 0:
-            return self.dark_ohms
-        return min(self.dark_ohms, max(100.0, self.ohms_at_10_lux * (self.lux / 10.0) ** -self.gamma))
+        """Its resistance now: settled on its light, or, responding or noisy, where it has got to."""
+        return self.steady_ohms() if self._sensed is None else self._sensed
+
+    def sense_at(self, time):
+        """The circuit's time is ``time`` (the circuit calls this before each solve): move its response on."""
+        if not (self.respond or self.noise):
+            self._sensed = None
+            self._lag.reset()
+            return
+        lux = self.lux
+        if self.noise:
+            lux = max(0.0, lux * (1 + self._noise.at(time, self.FIGURES["noise"].value)))
+        target = self.steady_ohms(lux)
+        self._sensed = math.exp(self._lag.follow(math.log(target), time)) if self.respond else target
+
+    def state(self):
+        return None if self._sensed is None else round(self._sensed, 6)
 
     def stamp(self, s, x, t):
         s.conductance(self.nodes[0], self.nodes[1], 1.0 / self.ohms)

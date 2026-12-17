@@ -96,7 +96,7 @@ A **datasheet** is the maker's document about a part. "Typical" means a middle v
 | Switch, button | simplified | Closed is 0.01 Ω; open leaks 1,000,000,000,000 Ω | **Bounce**: a real button opens and closes a few times as you press |
 | Diode | simplified | Shockley's law, the standard curve for a diode | Series resistance, breakdown when reversed hard, heating |
 | LED | simplified | A diode curve fitted to its colour's forward voltage at 10 mA | Its light: brightness is taken as current ÷ 20 mA. Differences between LEDs |
-| Light sensor | typical | R = 10 kΩ × (lux ÷ 10)^−0.7, between 100 Ω and 1 MΩ | Real ones take tens of milliseconds to respond, and vary a lot from one to the next |
+| Light sensor | typical | R = 10 kΩ × (lux ÷ 10)^−0.7, between 100 Ω and 1 MΩ. With `respond=True` it takes its datasheet's 20 to 30 ms to follow a change; with `noise=True` the light it sees wanders by 1 % | They vary a lot from one to the next |
 | Capacitor | ideal | Charges in small steps of time; the solver picks each step's length so it is off by less than 0.1 % | Leaking, and its own small resistance |
 | Nano pin | simplified | Output: 5 V or 0 V behind 25 Ω. Input: 100 MΩ to GND. Pull-up: 35 kΩ | The real sag is a curve, not a straight line, and every chip differs a little |
 | Nano 5V and 3V3 | simplified | A steady supply with a fraction of an ohm inside | Any limit on how much current they can give |
@@ -120,8 +120,28 @@ The pin's numbers are all in one place, `circuits.PIN_MODEL`:
 - **Light.** An LED's brightness is a guess from its current. How much light really comes out, and what colour
   exactly, is not worked out.
 - **Motors, transistors, speakers,** and many other parts. They are not in the package.
-- **Noise.** No stray electricity, no wobble in readings. A floating pin reads 0, not random numbers.
+- **Noise,** unless you ask for it. No stray electricity, no wobble in readings by default. A floating pin reads 0,
+  not random numbers. A sensor can be made noisy and slow, as its datasheet says (below).
 - **Your own Arduino programs.** The simulated board answers line_link's commands. It does not run C++ code.
+
+## A sensor is not a perfect window
+
+A real sensor stands between the world and its reading in three ways:
+
+1. **Its range.** Past its limits it stops counting: it *saturates*. An LDR in sunlight is stuck at its lowest
+   resistance; brighter sun changes nothing.
+2. **Its noise.** Read the same light twice and the numbers differ a little.
+3. **Its response time.** Switch the lamp on and the reading climbs over tens of milliseconds, not at once.
+
+Lessons leave all three off, so the number you set is the number you read. Turn them on to see what a real one
+does:
+
+```python
+ldr = c.light_sensor("5V", "A0", lux=10, respond=True, noise=True, seed=1)
+```
+
+Each figure the model uses is labelled **datasheet** (the maker's sheet says so) or **typical** (what such parts
+usually do, or an assumption): `circuits.LightSensor.FIGURES`.
 
 ## Why that is fine for learning
 

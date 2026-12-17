@@ -1,0 +1,15 @@
+{
+  "schema": "funground-circuits-breadboard/1",
+  "circuit": "Charging a capacitor",
+  "breadboard": "half-size",
+  "parts": {
+    "R1": {"a": "c5", "b": "c9"},
+    "C1": {"a": "d9", "b": "d12"}
+  },
+  "wires": [
+    ["pin:D9", "a5"],
+    ["pin:A0", "a9"],
+    ["a12", "T-12"],
+    ["pin:GND", "T-1"]
+  ]
+}

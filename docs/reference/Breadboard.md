@@ -126,6 +126,7 @@ The following are **not** refused, because a half-built breadboard is normal:
 | `breadboard.svg(layout, result=None, title=None)` | the drawing, as SVG text (described below) |
 | `breadboard.strip_of(hole)`, `breadboard.describe(strip)`, `breadboard.hole_xy(hole)` | holes, strips, and where a hole is drawn |
 | `breadboard.body_xy`, `part_at`, `end_xy`, `glow_of`, `meters`, `channel_labels`, `led_lines`, `status` | what the SVG and the bench's pane both draw, from one place |
+| `breadboard.board_picture(layout)`, `breadboard.bounds(layout)`, `breadboard.uno_xy(x_mm, y_mm)` | the board and its pins as drawn (the Uno with the R3's headers), the picture's extent, and a point on the Uno |
 
 ## The drawing
 
@@ -183,6 +184,52 @@ Play's Pyodide included. Its geometry is `breadboard.py`'s, scaled to the cards'
 
 Example: [`examples/breadboard/night_light_bench.py`](../../examples/breadboard/night_light_bench.py).
 
+## The board's pins
+
+*FC-S-004e.* A wire end `"pin:D9"` is drawn on the board, and the board is drawn as it is:
+
+- **Uno:** the R3 itself, at the breadboard's own scale (0.1 inch is one hole). It is turned a quarter clockwise, so
+  its USB socket is at the top and its digital header faces the breadboard. Every header pin sits where the R3 has
+  it, from `uno_picture.pin_positions()` (the shield grid, the same positions `uno_picture.wiring_svg` uses), so
+  `pin:D9` lands on the `~9` hole. That includes the 0.16 inch gap between 8 and 7. A net on several pins (GND) is
+  wired to the power header's first, beside 5V, as `wiring_svg` does. Pins the simulation has no net for (SCL, AREF,
+  RESET...) are drawn and labelled, but a wire cannot reach them.
+- **Nano:** a strip of the pins the wires use, in the order they are first used. The Nano's real pinout is a later
+  story (FC-S-004h).
+
+![The Uno night light: an Uno R3 turned so its USB socket is at the top, every header pin labelled. Wires from its
+5V, GND, A0 and ~9 pins run to the breadboard, where the yellow LED glows. The voltmeter panel reads A0 1.22 V and
+LED1: 11.8 mA, 59% of rated.](../images/breadboard_uno.svg)
+
+`breadboard.board_picture(layout)` gives what to draw: the outline, the extras (USB socket, power jack) and every pin
+with its label, its net and the wire end that uses it. `breadboard.bounds(layout)` gives the whole picture's extent;
+the Uno lies left of x = 0. The SVG and the bench both draw from these.
+
+## Every lesson
+
+`examples/breadboard/` has a circuit document and a layout beside it for every lesson with a circuit.
+`test_examples.py` checks that each one passes `check()`, places every part, makes every join and draws, and that
+no lesson's example is missing one.
+
+| Lesson | Files | Board | Note |
+|---|---|---|---|
+| 1 | `01_first_circuit` | none | battery in the rails |
+| 2 | `02_bench_led` | Nano | |
+| 3 | `03_knob_colour` | Nano | the knob in the bottom half, on the bottom rails |
+| 4 | `04_night_light` | Nano | |
+| 5 | `05_button_counter` | Nano | the button straddles the channel, as a real one does |
+| 6, 11 | `06_capacitor_scope` | Nano | |
+| 7 | `07_mistakes` | Nano | the three mistakes, laid out faithfully: the breadboard does not fix a circuit |
+| 8 | `08_board_lesson_simulated` | Nano | funground's board lesson 4: a knob |
+| 10 | `09_fade` | Nano | |
+| 12 | `12_uno` | Uno | |
+| 13 | `13_checking_a_program` | Uno | |
+
+Lesson 9 (how true is it?) has no circuit of its own.
+
+![Lesson 7's mistakes on a breadboard. The LED with no resistor glows red and reads 115 mA, 574% of rated; the
+backwards LED is dark; the loose wire's resistor has one leg in a column of its own.](../images/breadboard_mistakes.svg)
+
 ## How true it is
 
 - **True:** the strips of a half-size breadboard (columns of five, the centre channel), the 0.1 inch spacing, and
@@ -201,5 +248,5 @@ Example: [`examples/breadboard/night_light_bench.py`](../../examples/breadboard/
 |---|---|
 | FC-S-004c | move a part or a wire with the mouse; a refused move snaps back and shows the reason |
 | FC-S-004d | lead spacing per part (an LED's legs are 0.1 inch apart, a resistor's bend to 0.4–0.5 inch), as a warning |
-| FC-S-004e | layouts for the remaining lessons, and the Uno's headers as wire ends with their R3 positions |
+| FC-S-004h | the Nano's real pinout (two rows of 15, 0.6 inch apart), so a Nano sits on the breadboard as a real one does |
 | FC-S-004f | breadboard checks in `checks.run`, so a lesson can ask "is LED1 the right way round on the board?" |

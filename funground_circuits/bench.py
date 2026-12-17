@@ -273,21 +273,27 @@ class Bench:
     # --- the breadboard pane (FC-S-004b) --------------------------------------------------------------------------
     # breadboard.py's drawing units (those of its SVG), scaled to fit the cards' width, and shifted to the bench's
     # corner. The SVG and this pane share body_xy, glow_of, meters, channel_labels and led_lines, so they agree.
+    def _pane_bounds(self):
+        if getattr(self, "_bounds_key", None) != (self.breadboard.circuit.revision, tuple(self.breadboard.wires)):
+            self._bounds_key = (self.breadboard.circuit.revision, tuple(self.breadboard.wires))
+            self._bounds = BB.bounds(self.breadboard)
+        return self._bounds
+
     def _pane_scale(self):
-        width = self.columns * (CARD_W + GAP) - GAP
-        return width / (BB.LEFT + (BB.COLUMNS + 1) * BB.PITCH)
+        x_min, _y, x_max, _y_max = self._pane_bounds()
+        return (self.columns * (CARD_W + GAP) - GAP) / (x_max - x_min)
 
     def _pane_xy(self, x, y):
-        k = self._pane_scale()
-        return self.x + 16 + x * k, self.y + 56 + (y - BB.TOP + 6) * k
+        k, x_min = self._pane_scale(), self._pane_bounds()[0]
+        return self.x + 16 + (x - x_min) * k, self.y + 56 + (y - BB.TOP + 6) * k
 
     def _pane_bottom(self):
-        return self._pane_xy(0, BB.TOP + 18 * BB.PITCH)[1]
+        return self._pane_xy(0, self._pane_bounds()[3])[1]
 
     def _pane_part_at(self, mx, my):
         """The part whose body is under the mouse on the breadboard, or None."""
-        k = self._pane_scale()
-        x = (mx - self.x - 16) / k
+        k, x_min = self._pane_scale(), self._pane_bounds()[0]
+        x = (mx - self.x - 16) / k + x_min
         y = (my - self.y - 56) / k + BB.TOP - 6
         return BB.part_at(self.breadboard, x, y)
 
@@ -322,24 +328,32 @@ class Bench:
             f.text_align("center", "baseline")
             f.text(str(col), hx, hy - 6)
         f.text_align("left", "baseline")
-        # the board's pins the wires use, then the wires
-        pins = BB.pin_ends(layout)
-        if pins:
-            px, py = xy(16, BB.TOP)
+        # the board (the Nano as a strip of the pins the wires use; the Uno with every header pin where the R3 has
+        # it), then the wires
+        picture = BB.board_picture(layout)
+        if picture is not None:
+            bx, by, bw, bh = picture["outline"]
+            px, py = xy(bx, by)
+            f.no_stroke()
             f.fill(27, 127, 142)
-            f.rect(px, py, 62 * k, (22 * len(pins) + 26) * k, 6)
+            f.rect(px, py, bw * k, bh * k, 6)
+            for ex, ey, ew, eh, _label in picture["extras"]:
+                f.fill(201, 206, 210)
+                f.rect(*xy(ex, ey), ew * k, eh * k)
             f.fill(255, 255, 255)
             f.text_size(11)
-            f.text(self.nano.TITLE if self.nano else "board", px + 8, py + 14)
-            for n, end in enumerate(pins):
-                ex, ey = xy(*BB.pin_xy(n))
-                f.fill(255, 212, 0)
-                f.rect(ex - 4, ey - 4, 8, 8)
-                f.fill(255, 255, 255)
-                f.text_size(10)
-                f.text_align("right", "center")
-                f.text(end[len(BB.PIN):], ex - 8, ey)
-                f.text_align("left", "baseline")
+            f.text(self.nano.TITLE if self.nano else "board", px + 8, py + bh * k - 8 if picture["extras"] else py + 14)
+            for ex, ey, label, _net, end in picture["pins"]:
+                ex, ey = xy(ex, ey)
+                f.fill(*((255, 212, 0) if end else (17, 17, 17)))
+                f.rect(ex - 3, ey - 3, 6, 6)
+                if end:
+                    f.fill(255, 255, 255)
+                    f.text_size(10)
+                    left = not picture["extras"] or ex > px + bw * k / 2
+                    f.text_align("right" if left else "left", "center")
+                    f.text(label, ex - 7 if left else ex + 7, ey)
+                    f.text_align("left", "baseline")
         colours = [(46, 125, 50), (239, 108, 0), (106, 27, 154), (0, 131, 143), (93, 64, 55), (194, 24, 91)]
         f.stroke_width(3)
         for n, (a, b) in enumerate(layout.wires):

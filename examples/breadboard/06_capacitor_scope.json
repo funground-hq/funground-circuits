@@ -1,0 +1,39 @@
+{
+  "schema": "funground-circuits/1",
+  "name": "Charging a capacitor",
+  "parts": [
+    {
+      "kind": "resistor",
+      "name": "R1",
+      "nodes": {
+        "a": "D9",
+        "b": "A0"
+      },
+      "params": {
+        "ohms": 10000
+      }
+    },
+    {
+      "kind": "capacitor",
+      "name": "C1",
+      "nodes": {
+        "a": "A0",
+        "b": "GND"
+      },
+      "params": {
+        "farads": 0.0001,
+        "start_volts": 0.0
+      }
+    }
+  ],
+  "board": {
+    "type": "nano",
+    "onboard_led": true,
+    "pins": {
+      "D13": {
+        "mode": "input",
+        "level": 0
+      }
+    }
+  }
+}

@@ -1,0 +1,52 @@
+{
+  "schema": "funground-circuits/1",
+  "name": "Dimming an LED with PWM",
+  "parts": [
+    {
+      "kind": "potentiometer",
+      "name": "POT1",
+      "nodes": {
+        "a": "5V",
+        "wiper": "A0",
+        "b": "GND"
+      },
+      "params": {
+        "ohms": 10000,
+        "turn": 0.25
+      }
+    },
+    {
+      "kind": "resistor",
+      "name": "R1",
+      "nodes": {
+        "a": "D9",
+        "b": "a"
+      },
+      "params": {
+        "ohms": 220
+      }
+    },
+    {
+      "kind": "led",
+      "name": "LED1",
+      "nodes": {
+        "anode": "a",
+        "cathode": "GND"
+      },
+      "params": {
+        "color": "green",
+        "forward_volts": 2.2
+      }
+    }
+  ],
+  "board": {
+    "type": "nano",
+    "onboard_led": true,
+    "pins": {
+      "D13": {
+        "mode": "input",
+        "level": 0
+      }
+    }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "schema": "funground-circuits-breadboard/1",
+  "circuit": "Dimming an LED with PWM",
+  "breadboard": "half-size",
+  "parts": {
+    "POT1": {"a": "f10", "wiper": "f11", "b": "f12"},
+    "R1": {"a": "c20", "b": "c24"},
+    "LED1": {"anode": "d24", "cathode": "d25"}
+  },
+  "wires": [
+    ["pin:5V", "B+1"],
+    ["pin:GND", "B-1"],
+    ["B+10", "j10"],
+    ["B-12", "j12"],
+    ["pin:A0", "h11"],
+    ["pin:D9", "a20"],
+    ["a25", "T-25"],
+    ["T-1", "B-2"]
+  ]
+}

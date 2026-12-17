@@ -14,6 +14,10 @@
   voltmeter panel reads every row in use. Point at a part to bring up its card (meters and controls) under the board.
   B switches between the breadboard and the cards. The SVG and the pane share their readings
   (`breadboard.meters`, `glow_of`, `led_lines`). Example: `examples/breadboard/night_light_bench.py`.
+- **Every lesson on a breadboard, and the Uno as it is** (FC-S-004e): every lesson with a circuit now has a layout
+  beside its document in `examples/breadboard/`, from 01 to 13, and each one is checked in `test_examples.py`. The
+  Uno is drawn as the R3, at the breadboard's scale and with every header pin in its real position, so a wire to
+  `pin:D9` lands on the `~9` hole (`breadboard.board_picture`).
 - **An Uno** (FC-S-021, CIR-22): `circuits.Uno(circuit)`, the same chip as the Nano on the bigger board. A0 to A5
   only, the same PWM pins, 5 V and 3.3 V, and the L light driven through a buffer that follows pin 13, as on the R3.
   Its headers are listed in order as printed on the board, and `uno_picture.wiring_svg` draws them with a lead from

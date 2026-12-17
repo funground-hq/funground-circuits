@@ -1,0 +1,57 @@
+{
+  "schema": "funground-circuits/1",
+  "name": "What went wrong?",
+  "parts": [
+    {
+      "kind": "led",
+      "name": "no resistor",
+      "nodes": {
+        "anode": "D9",
+        "cathode": "GND"
+      },
+      "params": {
+        "color": "red",
+        "forward_volts": 2.0
+      }
+    },
+    {
+      "kind": "resistor",
+      "name": "R1",
+      "nodes": {
+        "a": "D10",
+        "b": "b"
+      },
+      "params": {
+        "ohms": 220
+      }
+    },
+    {
+      "kind": "led",
+      "name": "backwards",
+      "nodes": {
+        "anode": "GND",
+        "cathode": "b"
+      },
+      "params": {
+        "color": "green",
+        "forward_volts": 2.2
+      }
+    },
+    {
+      "kind": "resistor",
+      "name": "loose wire",
+      "nodes": {
+        "a": "D11",
+        "b": "loose"
+      },
+      "params": {
+        "ohms": 220
+      }
+    }
+  ],
+  "board": {
+    "type": "nano",
+    "onboard_led": false,
+    "pins": {}
+  }
+}

@@ -37,3 +37,29 @@ def test_bench_examples_draw(path):
     bench = namespace["bench"]
     assert bench.result is not None and bench.result.ok
     sys.modules.pop("serial", None)
+
+
+BREADBOARD = sorted((EXAMPLES / "breadboard").glob("*.breadboard.json"))
+
+
+@pytest.mark.parametrize("layout_file", BREADBOARD, ids=lambda p: p.name)
+def test_every_lesson_s_breadboard_layout_checks_and_is_complete(layout_file):
+    """FC-S-004e: each lesson's layout beside its circuit document passes check(), places every part and makes
+    every join, and draws."""
+    import json
+
+    from funground_circuits import Circuit, breadboard
+
+    document = layout_file.with_name(layout_file.name.replace(".breadboard.json", ".json"))
+    c = Circuit.from_dict(json.loads(document.read_text(encoding="utf-8")))
+    layout = breadboard.Layout.load(str(layout_file), c).check()
+    assert layout.unplaced() == [] and layout.gaps() == []
+    result = c.board.result if c.board is not None else c.solve()
+    assert result.ok
+    assert breadboard.svg(layout, result).startswith("<svg")
+
+
+def test_every_lesson_with_a_circuit_has_a_breadboard_layout():
+    stems = {p.name.replace(".breadboard.json", "") for p in BREADBOARD}
+    examples = {p.stem for p in EXAMPLES.glob("[01]*.py")}
+    assert examples == stems, "lessons without a layout: %s" % sorted(examples - stems)

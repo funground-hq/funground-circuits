@@ -2,7 +2,7 @@
 
 *Circuits · 15 minutes · after lessons 1 to 4*
 
-**You will** see the first lessons' circuits laid out on a breadboard, learn which holes are joined, and find out
+**You will** see the lessons' circuits laid out on a breadboard, learn which holes are joined, and find out
 what happens when two legs share a row they should not.
 
 **Open it:** [the example, `examples/breadboard/draw.py`](../../examples/breadboard/draw.py)
@@ -32,8 +32,9 @@ and GND where every part can reach them.
 python examples/breadboard/draw.py
 ```
 
-It writes a picture for each lesson: `01_first_circuit.svg`, `02_bench_led.svg`, `03_knob_colour.svg` and
-`04_night_light.svg`. Open them in a browser.
+It writes a picture for each lesson that has a circuit, from `01_first_circuit.svg` to `13_checking_a_program.svg`.
+Open them in a browser. Lessons 12 and 13 use an Uno, drawn as the real board with every pin where it is, so you
+can see which hole each wire goes in.
 
 ![Lesson 1 on a breadboard. A 9 V battery has its legs in the top + and − rails. R1, 470 Ω, goes from the + rail
 to column 10. The green LED, glowing, has its anode in column 10 and its cathode in column 11, and a wire runs from
@@ -98,6 +99,13 @@ lists the joins still to make.
   message, then move the wire too.
 - Try `layout.place("R1", "e8", "f8")` in a Python prompt. The resistor straddles the channel, so its legs are in
   different strips, which is allowed. Does the circuit still work? (`layout.gaps()` will tell you what is missing.)
+
+## The mistakes, on a breadboard
+
+`07_mistakes.svg` lays out lesson 7's three mistakes faithfully: an LED with no resistor, one the wrong way round,
+and a wire whose end goes nowhere. They are all allowed. The breadboard view only refuses what the circuit does not
+say. A circuit that is wrong is drawn wrong, so you can see what you would build. The LED with no resistor glows, at
+574 % of its rating.
 
 ## Your turn
 

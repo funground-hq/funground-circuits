@@ -206,7 +206,7 @@ def test_a_board_circuit_draws_its_pins():
 
 # --- the lessons' layouts -------------------------------------------------------------------------------------------
 @pytest.mark.skipif(not HAVE_LESSONS, reason="no examples folder here")
-@pytest.mark.parametrize("stem", ["01_first_circuit", "02_bench_led", "03_knob_colour", "04_night_light"])
+@pytest.mark.parametrize("stem", sorted(p.name[:-len(".breadboard.json")] for p in LESSONS.glob("*.breadboard.json")))
 def test_each_lesson_layout_is_complete_and_draws(stem):
     document = LESSONS / (stem + ".json")
     c = fc.Circuit.from_dict(json.loads(document.read_text(encoding="utf-8")))
@@ -240,7 +240,11 @@ def test_the_example_draws_every_lesson_with_its_code_applied():
             lit[stem] = [p.name for p in result.circuit.parts if isinstance(p, fc.LED)
                          and not getattr(p, "board_part", False) and p.brightness(result.solution) > 0.3]
     assert lit == {"01_first_circuit": ["LED1"], "02_bench_led": ["LED1"], "03_knob_colour": [],
-                   "04_night_light": ["LED1"]}                  # dark room: the code lights it
+                   "04_night_light": ["LED1"],                  # dark room: the code lights it
+                   "05_button_counter": [], "06_capacitor_scope": [],
+                   "07_mistakes": ["no resistor"],              # far past its rating; the backwards one stays dark
+                   "08_board_lesson_simulated": [], "09_fade": [],   # a quarter turn: about a quarter of 20 mA
+                   "12_uno": ["LED1"], "13_checking_a_program": []}  # 2 lux on the Uno; 300 lux, light enough
     saved = json.loads((LESSONS / "04_night_light.json").read_text(encoding="utf-8"))
     assert saved["parts"][0]["params"]["lux"] == 300            # the file was not touched
 
@@ -265,3 +269,68 @@ def test_a_part_is_found_by_its_body_and_nothing_far_from_one():
     assert bb.part_at(layout, x + 200, y + 200) is None
     assert bb.body_xy(layout, "R9") is None
     assert bb.end_xy(layout, "a11") == bb.hole_xy("a11")
+
+
+# --- the Uno's headers (FC-S-004e): wires land on the R3's own pin holes ----------------------------------------
+def uno_night_light():
+    c = fc.Circuit("Night light on an Uno")
+    fc.Uno(c)
+    c.light_sensor("5V", "A0", lux=2.0)
+    c.resistor("A0", "GND", 10000)
+    c.resistor("D9", "a", 220)
+    c.led("a", "GND", color="yellow")
+    return c
+
+
+def same_point(a, b):
+    return abs(a[0] - b[0]) < 1e-9 and abs(a[1] - b[1]) < 1e-9     # Pyodide's stand-in approx is for numbers only
+
+
+def test_an_uno_is_drawn_with_every_header_pin_where_the_r3_has_it():
+    from funground_circuits.board import UNO_HEADERS
+    from funground_circuits.uno_picture import pin_positions
+    c = uno_night_light()
+    layout = bb.Layout(c).place("R2", "c20", "c24").wire("pin:D9", "a20").wire("pin:GND", "T-1").wire("pin:A0", "a8")
+    picture = bb.board_picture(layout)
+    assert len(picture["pins"]) == sum(len(v) for v in UNO_HEADERS.values())
+    where = {label: (x, y) for header in pin_positions().values() for label, x, y in header}
+    ends = {end: (x, y) for x, y, _label, _net, end in picture["pins"] if end}
+    assert same_point(ends["pin:D9"], bb.uno_xy(*where["~9"]))
+    assert same_point(ends["pin:A0"], bb.uno_xy(*where["A0"]))
+    power_gnd = [(x, y) for label, x, y in pin_positions()["power"] if label == "GND"][0]
+    assert same_point(ends["pin:GND"], bb.uno_xy(*power_gnd))      # the power header's first GND, beside 5V
+    assert bb.end_xy(layout, "pin:D9") == ends["pin:D9"]
+    # 0.1 inch apart along a header, on the breadboard's own grid; the famous 0.16 inch gap between 8 and 7
+    assert abs(bb.uno_xy(*where["~10"])[1] - bb.uno_xy(*where["~9"])[1]) == pytest.approx(bb.PITCH)
+    assert abs(bb.uno_xy(*where["7"])[1] - bb.uno_xy(*where["8"])[1]) == pytest.approx(1.6 * bb.PITCH)
+    # the digital header faces the breadboard; the Uno lies to the left of it
+    assert bb.uno_xy(*where["~9"])[0] > bb.uno_xy(*where["A0"])[0]
+    x_min, _y, _x, _y_max = bb.bounds(layout)
+    assert x_min < picture["outline"][0] < picture["outline"][0] + picture["outline"][2] < bb.LEFT
+
+
+def test_an_uno_picture_draws_and_a_nano_stays_a_strip():
+    c = uno_night_light()
+    layout = bb.Layout(c).place("R2", "c20", "c24").place("LED1", "d24", "d25").wire("pin:D9", "a20")
+    layout.wire("a25", "T-25").wire("pin:GND", "T-1")
+    picture = bb.svg(layout, c.board.result)
+    ET.fromstring(picture)
+    assert "Uno R3" in picture and ">~9<" in picture and ">SCL<" in picture
+    nano_c, _ = night_light()
+    strip = bb.board_picture(bb.Layout(nano_c).wire("pin:D9", "a20"))
+    assert strip["extras"] == [] and [p[4] for p in strip["pins"]] == ["pin:D9"]
+    assert bb.board_picture(bb.Layout(first_circuit())) is None
+
+
+@pytest.mark.skipif(not HAVE_LESSONS, reason="no examples folder here")
+def test_more_lesson_documents_are_the_lessons_circuits():
+    saved = json.loads((LESSONS / "12_uno.json").read_text(encoding="utf-8"))
+    assert saved == json.loads(json.dumps(uno_night_light().to_dict()))
+    c = fc.Circuit("What went wrong?")
+    fc.Nano(c, onboard_led=False)
+    c.led("D9", "GND", color="red", name="no resistor")
+    c.resistor("D10", "b", 220)
+    c.led("GND", "b", color="green", name="backwards")
+    c.resistor("D11", "loose", 220, name="loose wire")
+    saved = json.loads((LESSONS / "07_mistakes.json").read_text(encoding="utf-8"))
+    assert saved == json.loads(json.dumps(c.to_dict()))

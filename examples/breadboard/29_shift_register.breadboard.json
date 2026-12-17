@@ -1,0 +1,31 @@
+{
+  "schema": "funground-circuits-breadboard/1",
+  "circuit": "Shift register",
+  "breadboard": "half-size",
+  "parts": {
+    "U1": {"vcc": "T+2", "gnd": "T-2", "ser": "b17", "srclk": "b18", "rclk": "b19", "oe": "T-3", "srclr": "T+3", "q0": "a9", "q1": "a10", "q2": "a11", "q3": "a12", "q4": "a13", "q5": "a14", "q6": "a15", "q7": "a16", "q7s": "a20"},
+    "LED1": {"anode": "b1", "cathode": "T-4"},
+    "LED2": {"anode": "b2", "cathode": "T-5"},
+    "LED3": {"anode": "b3", "cathode": "T-6"},
+    "LED4": {"anode": "b4", "cathode": "T-7"},
+    "LED5": {"anode": "b5", "cathode": "T-8"},
+    "LED6": {"anode": "b6", "cathode": "T-9"},
+    "LED7": {"anode": "b7", "cathode": "T-10"},
+    "LED8": {"anode": "b8", "cathode": "T-11"},
+    "R1": {"a": "b9", "b": "a1"},
+    "R2": {"a": "b10", "b": "a2"},
+    "R3": {"a": "b11", "b": "a3"},
+    "R4": {"a": "b12", "b": "a4"},
+    "R5": {"a": "b13", "b": "a5"},
+    "R6": {"a": "b14", "b": "a6"},
+    "R7": {"a": "b15", "b": "a7"},
+    "R8": {"a": "b16", "b": "a8"}
+  },
+  "wires": [
+    ["pin:5V", "T+1"],
+    ["pin:GND", "T-1"],
+    ["pin:D11", "a17"],
+    ["pin:D12", "a18"],
+    ["pin:D8", "a19"]
+  ]
+}

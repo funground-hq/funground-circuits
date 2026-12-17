@@ -131,7 +131,13 @@ def test_every_lesson_s_breadboard_layout_checks_and_is_complete(layout_file):
     from funground_circuits import Circuit, breadboard
 
     document = layout_file.with_name(layout_file.name.replace(".breadboard.json", ".json"))
-    c = Circuit.from_dict(json.loads(document.read_text(encoding="utf-8")))
+    data = json.loads(document.read_text(encoding="utf-8"))
+    try:
+        c = Circuit.from_dict(data)
+    except ValueError as e:
+        if chosen() == "native" and "repath engine only" in str(e):
+            pytest.skip("%s has a part only Repath solves" % document.name)
+        raise
     layout = breadboard.Layout.load(str(layout_file), c).check()
     assert layout.unplaced() == [] and layout.gaps() == []
     result = c.board.result if c.board is not None else c.solve()
@@ -141,7 +147,7 @@ def test_every_lesson_s_breadboard_layout_checks_and_is_complete(layout_file):
 
 def test_every_lesson_with_a_circuit_has_a_breadboard_layout():
     stems = {p.name.replace(".breadboard.json", "") for p in BREADBOARD}
-    examples = {p.stem for p in EXAMPLES.glob("[01]*.py")}
+    examples = {p.stem for p in EXAMPLES.glob("[0-9]*.py")}
     assert examples == stems, "lessons without a layout: %s" % sorted(examples - stems)
 
 

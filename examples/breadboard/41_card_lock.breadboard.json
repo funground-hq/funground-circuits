@@ -1,0 +1,29 @@
+{
+  "schema": "funground-circuits-breadboard/1",
+  "circuit": "A card lock",
+  "breadboard": "half-size",
+  "parts": {
+    "R sda bottom": {"a": "b4", "b": "T-2"},
+    "R sck bottom": {"a": "b3", "b": "T-3"},
+    "R mosi bottom": {"a": "b1", "b": "T-4"},
+    "R rst bottom": {"a": "b2", "b": "T-5"},
+    "reader": {"vcc": "B+2", "gnd": "T-6", "sda": "c4", "sck": "c3", "mosi": "c1", "miso": "b7", "rst": "c2"},
+    "bolt": {"plus": "T+2", "gnd": "T-7", "signal": "b9"},
+    "R mosi top": {"a": "b6", "b": "a1"},
+    "R rst top": {"a": "b10", "b": "a2"},
+    "R sck top": {"a": "b8", "b": "a3"},
+    "R sda top": {"a": "b5", "b": "a4"}
+  },
+  "wires": [
+    ["pin:GND", "T-1"],
+    ["pin:3V3", "B+1"],
+    ["pin:5V", "T+1"],
+    ["T-30", "B-30"],
+    ["pin:D10", "a5"],
+    ["pin:D11", "a6"],
+    ["pin:D12", "a7"],
+    ["pin:D13", "a8"],
+    ["pin:D3", "a9"],
+    ["pin:D9", "a10"]
+  ]
+}

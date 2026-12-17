@@ -1,0 +1,16 @@
+{
+  "schema": "funground-circuits-breadboard/1",
+  "circuit": "OLED",
+  "breadboard": "half-size",
+  "parts": {
+    "OLED1": {"vcc": "T+2", "gnd": "T-2", "sda": "b2", "scl": "b3"},
+    "POT1": {"a": "T+3", "wiper": "b1", "b": "T-3"}
+  },
+  "wires": [
+    ["pin:5V", "T+1"],
+    ["pin:GND", "T-1"],
+    ["pin:A0", "a1"],
+    ["pin:A4", "a2"],
+    ["pin:A5", "a3"]
+  ]
+}

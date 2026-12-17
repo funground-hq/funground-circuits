@@ -17,7 +17,8 @@
 - **Every lesson on a breadboard, and the Uno as it is** (FC-S-004e): every lesson with a circuit now has a layout
   beside its document in `examples/breadboard/`, from 01 to 13, and each one is checked in `test_examples.py`. The
   Uno is drawn as the R3, at the breadboard's scale and with every header pin in its real position, so a wire to
-  `pin:D9` lands on the `~9` hole (`breadboard.board_picture`).
+  `pin:D9` lands on the `~9` hole (`breadboard.board_picture`). The examples that reached main after it (14 to 42)
+  have layouts made by rule (`tools/make_breadboard_layouts.py`): right, but not laid out as a person would.
 - **Circuits over time** (FC-S-028, CIR-12): every capacitor's time constant is a line in `Result.assumptions()`,
   `time constant, C1: τ = R × C = …`, with R the resistance the capacitor actually sees (a divider halves it), and
   `Result.time_constants()` gives the numbers. The scope gets a **time base**: `Bench(..., scope_time_base=0.1)` is

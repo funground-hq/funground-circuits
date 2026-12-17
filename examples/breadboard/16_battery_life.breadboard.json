@@ -1,0 +1,13 @@
+{
+  "schema": "funground-circuits-breadboard/1",
+  "circuit": "LED on a 9 V battery",
+  "breadboard": "half-size",
+  "parts": {
+    "B1": {"plus": "a2", "minus": "T-2"},
+    "LED1": {"anode": "b1", "cathode": "T-3"},
+    "R1": {"a": "b2", "b": "a1"}
+  },
+  "wires": [
+
+  ]
+}

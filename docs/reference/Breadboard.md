@@ -227,6 +227,20 @@ no lesson's example is missing one.
 
 Lesson 9 (how true is it?) has no circuit of its own.
 
+The examples from `14_fg_link` to `42_ir_lamp` reached main after these were laid out by hand. Their layouts are made
+by rule, with `tools/make_breadboard_layouts.py`. It runs each example, keeps the biggest circuit it builds, and
+writes that circuit's document and a layout:
+
+- each net gets a strip of its own, and a net with more legs than five holes carries on in the next strip, joined by
+  a wire;
+- GND goes on the top − rail, 5 V on the top +, and 3.3 V on the bottom +;
+- a net on one of the board's pins gets a wire from that pin.
+
+So each one is right (it passes `check()`, places every part and makes every join) but not tidy: a part's legs can
+be columns apart, and its body is drawn between them. Laying these out by hand, as a person would build them, is a
+later slice. On the native engine, the test only places and draws a layout whose circuit has a part only Repath
+solves.
+
 ![Lesson 7's mistakes on a breadboard. The LED with no resistor glows red and reads 115 mA, 574% of rated; the
 backwards LED is dark; the loose wire's resistor has one leg in a column of its own.](../images/breadboard_mistakes.svg)
 

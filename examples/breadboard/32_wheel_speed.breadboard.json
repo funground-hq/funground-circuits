@@ -1,0 +1,13 @@
+{
+  "schema": "funground-circuits-breadboard/1",
+  "circuit": "Wheel speed",
+  "breadboard": "half-size",
+  "parts": {
+    "U1": {"vcc": "T+2", "gnd": "T-2", "out": "b1"}
+  },
+  "wires": [
+    ["pin:5V", "T+1"],
+    ["pin:GND", "T-1"],
+    ["pin:D2", "a1"]
+  ]
+}

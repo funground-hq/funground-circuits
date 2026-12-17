@@ -1,0 +1,76 @@
+{
+  "schema": "funground-circuits/1",
+  "name": "Night light on fg_link",
+  "parts": [
+    {
+      "kind": "light_sensor",
+      "name": "LDR1",
+      "nodes": {
+        "a": "5V",
+        "b": "A0"
+      },
+      "params": {
+        "lux": 2.0,
+        "ohms_at_10_lux": 10000.0,
+        "gamma": 0.7,
+        "dark_ohms": 1000000.0
+      }
+    },
+    {
+      "kind": "resistor",
+      "name": "R1",
+      "nodes": {
+        "a": "A0",
+        "b": "GND"
+      },
+      "params": {
+        "ohms": 10000
+      }
+    },
+    {
+      "kind": "resistor",
+      "name": "R2",
+      "nodes": {
+        "a": "D9",
+        "b": "a"
+      },
+      "params": {
+        "ohms": 220
+      }
+    },
+    {
+      "kind": "led",
+      "name": "LED1",
+      "nodes": {
+        "anode": "a",
+        "cathode": "GND"
+      },
+      "params": {
+        "color": "yellow",
+        "forward_volts": 2.1
+      }
+    }
+  ],
+  "board": {
+    "type": "uno",
+    "onboard_led": true,
+    "pins": {
+      "A0": {
+        "mode": "input",
+        "level": 0
+      },
+      "D9": {
+        "mode": "input",
+        "level": 0
+      },
+      "D13": {
+        "mode": "input",
+        "level": 0
+      },
+      "D2": {
+        "mode": "input",
+        "level": 0
+      }
+    }
+  }
+}

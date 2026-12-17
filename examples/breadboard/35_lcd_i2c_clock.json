@@ -1,0 +1,50 @@
+{
+  "schema": "funground-circuits/1",
+  "name": "Clock on an I2C LCD",
+  "parts": [
+    {
+      "kind": "ds3231",
+      "name": "RTC",
+      "nodes": {
+        "vcc": "5V",
+        "gnd": "GND",
+        "sda": "A4",
+        "scl": "A5"
+      },
+      "params": {
+        "time": "2026-12-17 09:30:00",
+        "weekday": 1,
+        "set_at": 0.0,
+        "celsius": 25.0
+      }
+    },
+    {
+      "kind": "lcd_i2c",
+      "name": "LCD1",
+      "nodes": {
+        "vcc": "5V",
+        "gnd": "GND",
+        "sda": "A4",
+        "scl": "A5"
+      },
+      "params": {
+        "address": 39,
+        "contrast": 0.85
+      }
+    }
+  ],
+  "board": {
+    "type": "uno",
+    "onboard_led": false,
+    "pins": {
+      "A4": {
+        "mode": "input_pullup",
+        "level": 0
+      },
+      "A5": {
+        "mode": "input_pullup",
+        "level": 0
+      }
+    }
+  }
+}

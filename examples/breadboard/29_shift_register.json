@@ -1,0 +1,233 @@
+{
+  "schema": "funground-circuits/1",
+  "name": "Shift register",
+  "parts": [
+    {
+      "kind": "74hc595",
+      "name": "U1",
+      "nodes": {
+        "vcc": "5V",
+        "gnd": "GND",
+        "ser": "D11",
+        "srclk": "D12",
+        "rclk": "D8",
+        "oe": "GND",
+        "srclr": "5V",
+        "q0": "q0",
+        "q1": "q1",
+        "q2": "q2",
+        "q3": "q3",
+        "q4": "q4",
+        "q5": "q5",
+        "q6": "q6",
+        "q7": "q7",
+        "q7s": "U1.Q7S"
+      },
+      "params": {
+        "output_ohms": 30.0
+      }
+    },
+    {
+      "kind": "resistor",
+      "name": "R1",
+      "nodes": {
+        "a": "q0",
+        "b": "led0"
+      },
+      "params": {
+        "ohms": 1000
+      }
+    },
+    {
+      "kind": "led",
+      "name": "LED1",
+      "nodes": {
+        "anode": "led0",
+        "cathode": "GND"
+      },
+      "params": {
+        "color": "red",
+        "forward_volts": 2.0
+      }
+    },
+    {
+      "kind": "resistor",
+      "name": "R2",
+      "nodes": {
+        "a": "q1",
+        "b": "led1"
+      },
+      "params": {
+        "ohms": 1000
+      }
+    },
+    {
+      "kind": "led",
+      "name": "LED2",
+      "nodes": {
+        "anode": "led1",
+        "cathode": "GND"
+      },
+      "params": {
+        "color": "red",
+        "forward_volts": 2.0
+      }
+    },
+    {
+      "kind": "resistor",
+      "name": "R3",
+      "nodes": {
+        "a": "q2",
+        "b": "led2"
+      },
+      "params": {
+        "ohms": 1000
+      }
+    },
+    {
+      "kind": "led",
+      "name": "LED3",
+      "nodes": {
+        "anode": "led2",
+        "cathode": "GND"
+      },
+      "params": {
+        "color": "red",
+        "forward_volts": 2.0
+      }
+    },
+    {
+      "kind": "resistor",
+      "name": "R4",
+      "nodes": {
+        "a": "q3",
+        "b": "led3"
+      },
+      "params": {
+        "ohms": 1000
+      }
+    },
+    {
+      "kind": "led",
+      "name": "LED4",
+      "nodes": {
+        "anode": "led3",
+        "cathode": "GND"
+      },
+      "params": {
+        "color": "red",
+        "forward_volts": 2.0
+      }
+    },
+    {
+      "kind": "resistor",
+      "name": "R5",
+      "nodes": {
+        "a": "q4",
+        "b": "led4"
+      },
+      "params": {
+        "ohms": 1000
+      }
+    },
+    {
+      "kind": "led",
+      "name": "LED5",
+      "nodes": {
+        "anode": "led4",
+        "cathode": "GND"
+      },
+      "params": {
+        "color": "red",
+        "forward_volts": 2.0
+      }
+    },
+    {
+      "kind": "resistor",
+      "name": "R6",
+      "nodes": {
+        "a": "q5",
+        "b": "led5"
+      },
+      "params": {
+        "ohms": 1000
+      }
+    },
+    {
+      "kind": "led",
+      "name": "LED6",
+      "nodes": {
+        "anode": "led5",
+        "cathode": "GND"
+      },
+      "params": {
+        "color": "red",
+        "forward_volts": 2.0
+      }
+    },
+    {
+      "kind": "resistor",
+      "name": "R7",
+      "nodes": {
+        "a": "q6",
+        "b": "led6"
+      },
+      "params": {
+        "ohms": 1000
+      }
+    },
+    {
+      "kind": "led",
+      "name": "LED7",
+      "nodes": {
+        "anode": "led6",
+        "cathode": "GND"
+      },
+      "params": {
+        "color": "red",
+        "forward_volts": 2.0
+      }
+    },
+    {
+      "kind": "resistor",
+      "name": "R8",
+      "nodes": {
+        "a": "q7",
+        "b": "led7"
+      },
+      "params": {
+        "ohms": 1000
+      }
+    },
+    {
+      "kind": "led",
+      "name": "LED8",
+      "nodes": {
+        "anode": "led7",
+        "cathode": "GND"
+      },
+      "params": {
+        "color": "red",
+        "forward_volts": 2.0
+      }
+    }
+  ],
+  "board": {
+    "type": "uno",
+    "onboard_led": false,
+    "pins": {
+      "D11": {
+        "mode": "output",
+        "level": 1
+      },
+      "D12": {
+        "mode": "output",
+        "level": 0
+      },
+      "D8": {
+        "mode": "output",
+        "level": 0
+      }
+    }
+  }
+}

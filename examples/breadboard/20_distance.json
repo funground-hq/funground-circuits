@@ -1,0 +1,33 @@
+{
+  "schema": "funground-circuits/1",
+  "name": "Distance",
+  "parts": [
+    {
+      "kind": "hcsr04",
+      "name": "US1",
+      "nodes": {
+        "vcc": "5V",
+        "trig": "D9",
+        "echo": "D10",
+        "gnd": "GND"
+      },
+      "params": {
+        "distance_cm": 42
+      }
+    }
+  ],
+  "board": {
+    "type": "uno",
+    "onboard_led": false,
+    "pins": {
+      "D9": {
+        "mode": "output",
+        "level": 0
+      },
+      "D10": {
+        "mode": "input",
+        "level": 0
+      }
+    }
+  }
+}

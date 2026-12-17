@@ -1,0 +1,28 @@
+{
+  "schema": "funground-circuits-breadboard/1",
+  "circuit": "Modules",
+  "breadboard": "half-size",
+  "parts": {
+    "PIR1": {"vcc": "T+2", "out": "b8", "gnd": "T-2"},
+    "MIC1": {"vcc": "T+3", "out": "b9", "gnd": "T-3"},
+    "K1": {"coil_a": "T+4", "coil_b": "a1", "com": "b2", "no": "a5", "nc": "a11"},
+    "DK1": {"anode": "b1", "cathode": "T+5"},
+    "S1": {"a": "T+6", "b": "b3"},
+    "B1": {"plus": "a2", "minus": "T-4"},
+    "QK1": {"collector": "c1", "base": "b4", "emitter": "T-5"},
+    "FAN": {"plus": "b5", "minus": "T-6"},
+    "LED1": {"anode": "b6", "cathode": "T-7"},
+    "R2": {"a": "c3", "b": "T-8"},
+    "RK1": {"a": "b10", "b": "a4"},
+    "R1": {"a": "b7", "b": "a6"}
+  },
+  "wires": [
+    ["pin:5V", "T+1"],
+    ["pin:GND", "T-1"],
+    ["pin:A0", "a3"],
+    ["pin:D13", "a7"],
+    ["pin:D2", "a8"],
+    ["pin:D3", "a9"],
+    ["pin:D7", "a10"]
+  ]
+}

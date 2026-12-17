@@ -1,0 +1,20 @@
+{
+  "schema": "funground-circuits-breadboard/1",
+  "circuit": "Motor driver",
+  "breadboard": "half-size",
+  "parts": {
+    "BAT1": {"plus": "a4", "minus": "T-2"},
+    "U1": {"vcc1": "T+2", "vcc2": "b4", "gnd": "T-3", "en12": "b7", "en34": "T-4", "a1": "b5", "a2": "b6", "a3": "T-5", "a4": "T-6", "y1": "a2", "y2": "a1", "y3": "a8", "y4": "a9"},
+    "MOTOR": {"a": "b2", "b": "b1"},
+    "FWD": {"anode": "b3", "cathode": "c1"},
+    "REV": {"anode": "d1", "cathode": "c3"},
+    "R1": {"a": "c2", "b": "a3"}
+  },
+  "wires": [
+    ["pin:GND", "T-1"],
+    ["pin:5V", "T+1"],
+    ["pin:D7", "a5"],
+    ["pin:D8", "a6"],
+    ["pin:D9", "a7"]
+  ]
+}

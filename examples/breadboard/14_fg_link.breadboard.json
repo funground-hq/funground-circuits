@@ -1,0 +1,17 @@
+{
+  "schema": "funground-circuits-breadboard/1",
+  "circuit": "Night light on fg_link",
+  "breadboard": "half-size",
+  "parts": {
+    "LDR1": {"a": "T+2", "b": "b1"},
+    "R1": {"a": "c1", "b": "T-2"},
+    "LED1": {"anode": "b2", "cathode": "T-3"},
+    "R2": {"a": "b3", "b": "a2"}
+  },
+  "wires": [
+    ["pin:5V", "T+1"],
+    ["pin:GND", "T-1"],
+    ["pin:A0", "a1"],
+    ["pin:D9", "a3"]
+  ]
+}

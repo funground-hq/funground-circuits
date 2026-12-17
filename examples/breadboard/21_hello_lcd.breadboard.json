@@ -1,0 +1,17 @@
+{
+  "schema": "funground-circuits-breadboard/1",
+  "circuit": "Four displays, each with its own 4.7 k\u03a9 pull-ups",
+  "breadboard": "half-size",
+  "parts": {
+    "LCD1": {"vcc": "T+2", "gnd": "T-2", "sda": "b1", "scl": "b2"},
+    "LCD2": {"vcc": "T+3", "gnd": "T-3", "sda": "c1", "scl": "c2"},
+    "LCD3": {"vcc": "T+4", "gnd": "T-4", "sda": "d1", "scl": "d2"},
+    "LCD4": {"vcc": "T+5", "gnd": "T-5", "sda": "e1", "scl": "e2"}
+  },
+  "wires": [
+    ["pin:5V", "T+1"],
+    ["pin:GND", "T-1"],
+    ["pin:A4", "a1"],
+    ["pin:A5", "a2"]
+  ]
+}

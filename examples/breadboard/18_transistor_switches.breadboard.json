@@ -1,0 +1,25 @@
+{
+  "schema": "funground-circuits-breadboard/1",
+  "circuit": "Five LEDs, switched by an NPN transistor",
+  "breadboard": "half-size",
+  "parts": {
+    "R1": {"a": "T+2", "b": "a3"},
+    "R2": {"a": "T+3", "b": "a4"},
+    "R3": {"a": "T+4", "b": "a5"},
+    "R4": {"a": "T+5", "b": "a6"},
+    "R5": {"a": "T+6", "b": "a7"},
+    "Q1": {"collector": "c2", "base": "b8", "emitter": "T-2"},
+    "LED1": {"anode": "b3", "cathode": "a1"},
+    "LED2": {"anode": "b4", "cathode": "b1"},
+    "LED3": {"anode": "b5", "cathode": "c1"},
+    "LED4": {"anode": "b6", "cathode": "d1"},
+    "LED5": {"anode": "b7", "cathode": "b2"},
+    "RB": {"a": "b9", "b": "a8"}
+  },
+  "wires": [
+    ["pin:5V", "T+1"],
+    ["pin:GND", "T-1"],
+    ["e1", "a2"],
+    ["pin:D9", "a9"]
+  ]
+}

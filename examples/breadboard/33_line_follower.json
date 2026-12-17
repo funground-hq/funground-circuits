@@ -1,0 +1,56 @@
+{
+  "schema": "funground-circuits/1",
+  "name": "Line follower",
+  "parts": [
+    {
+      "kind": "line_sensor",
+      "name": "LEFT",
+      "nodes": {
+        "vcc": "5V",
+        "gnd": "GND",
+        "do": "D4",
+        "ao": "A0"
+      },
+      "params": {
+        "reflectance": 0.8,
+        "trip": 0.5
+      }
+    },
+    {
+      "kind": "line_sensor",
+      "name": "RIGHT",
+      "nodes": {
+        "vcc": "5V",
+        "gnd": "GND",
+        "do": "D5",
+        "ao": "A1"
+      },
+      "params": {
+        "reflectance": 0.8,
+        "trip": 0.5
+      }
+    }
+  ],
+  "board": {
+    "type": "uno",
+    "onboard_led": false,
+    "pins": {
+      "D4": {
+        "mode": "input",
+        "level": 0
+      },
+      "A0": {
+        "mode": "input",
+        "level": 0
+      },
+      "D5": {
+        "mode": "input",
+        "level": 0
+      },
+      "A1": {
+        "mode": "input",
+        "level": 0
+      }
+    }
+  }
+}

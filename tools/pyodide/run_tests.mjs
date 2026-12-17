@@ -38,7 +38,7 @@ copy(path.join(repo, "funground_circuits"), "/work/funground_circuits");
 // Only these files: the others need ngspice, funground or a checkout, which Pyodide does not have.
 const suites = ["test_circuits.py", "test_board.py", "test_instruments.py", "test_clock_domain.py",
                 "test_active_parts.py", "test_project_parts.py",   // Repath's bjt, mosfet, op_amp (FC-S-034)
-                "test_rtc.py", "test_mpu6050.py", "test_servo_load_lean.py"];
+                "test_rtc.py", "test_mpu6050.py", "test_servo_load_lean.py", "test_servo_body.py"];
 copy(path.join(repo, "tests"), "/work/tests", [...suites, "clock_fake.py"]);   // the clock's test stand-in (FC-S-017)
 for (const extra of process.argv.slice(2)) {
   py.FS.writeFile(`/work/tests/${path.basename(extra)}`, fs.readFileSync(extra));

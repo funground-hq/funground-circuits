@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Physics' body on the servo** (CIR-30): `funground_circuits.body` adds up a body from blocks and small parts
+  (mass, centre, inertia about the shaft); `c.servo(..., inertia_g_cm2=...)` carries a body's own inertia, and the
+  world can tilt the foot under it (`upright_turn`). `c.mpu6050(..., on="ANKLE", at_mm=...)` rides on the servo's
+  load: it leans and turns with it, feels its swing as well as gravity, and lags through its low-pass filter.
+  `LeanFilter` takes the gyroscope's scale and keeps the lean's rate. `examples/44_stand_on_a_servo.py`: a PD
+  controller at 30 decisions a second stands physics' body up from 10° and holds it within 1.7° on a foot rocking
+  ±8°; how it differs from physics' figure is said at its top.
 - **A servo with a load, and a lean** (CIR-29, for physics' one-servo stand-in): the servo's arm now turns in the
   board's time, as a small DC motor through gears (an SG90's 1.8 kgf·cm and 600 °/s), carrying `mass_g` at `arm_mm`
   (gravity and inertia), so it slows, stalls at 650 mA or is pushed back; its current follows its work (10 mA still,

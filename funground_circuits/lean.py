@@ -40,20 +40,24 @@ def pitch_from_accel(ax, ay, az):
 
 class LeanFilter:
     """A complementary filter: ``update`` takes one reading's counts and the seconds since the last, and returns the
-    lean (pitch) in degrees. ``bias`` (degrees a second) is taken off the gyroscope's turning: ``calibrate`` measures
-    it from readings taken while still."""
+    lean (pitch) in degrees; it keeps how fast it leans (``rate``, degrees a second) for a controller. ``bias``
+    (degrees a second) is taken off the gyroscope's turning: ``calibrate`` measures it from readings taken while
+    still. ``gyro_lsb`` is the gyroscope's counts a degree a second, for the full scale the sketch set.
+    """
 
-    def __init__(self, alpha=0.98, bias=0.0):
+    def __init__(self, alpha=0.98, bias=0.0, gyro_lsb=GYRO_LSB_PER_DPS):
         self.alpha = alpha
         self.bias = bias
+        self.gyro_lsb = gyro_lsb                       # counts a degree a second: 131 at ±250 °/s, 65.5 at ±500
         self.lean = None                               # None until the first reading
+        self.rate = 0.0                                # how fast it leans, degrees a second: the last turning read
 
     def calibrate(self, readings):
         """Set ``bias`` from a few readings' counts taken while it is still: the average turning about y."""
         total = 0.0
         n = 0
         for r in readings:
-            total += r[5] / GYRO_LSB_PER_DPS
+            total += r[5] / self.gyro_lsb
             n += 1
         self.bias = total / n
         return self.bias
@@ -64,6 +68,7 @@ class LeanFilter:
         if self.lean is None:                          # the first reading: gravity is all there is to go on
             self.lean = accel
             return self.lean
-        turning = reading[5] / GYRO_LSB_PER_DPS - self.bias       # degrees a second about y: the pitch's rate
+        turning = reading[5] / self.gyro_lsb - self.bias       # degrees a second about y: the pitch's rate
+        self.rate = turning
         self.lean = self.alpha * (self.lean + turning * seconds) + (1 - self.alpha) * accel
         return self.lean

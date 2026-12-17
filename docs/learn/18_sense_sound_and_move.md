@@ -72,6 +72,42 @@ of the most an SG90 can push. It turns more slowly and draws more; with 400 g it
 `examples/43_lean_servo.py` uses one to keep a body upright, from an MPU-6050's lean
 ([Parts and models](../reference/Parts_and_Models.md#servo--typical--repath-only)).
 
+### A real body on the servo
+
+A body is not a point. A block 220 mm tall is harder to get turning than the same grams all at its centre: its top
+and bottom are further from the shaft. `funground_circuits.body` adds the pieces up, and the servo carries all of
+it:
+
+```python
+from funground_circuits.body import STAND_IN       # physics' body: a 48.9 g block and a 2 g sensor
+
+ankle = c.servo("5V", "GND", "D9", angle=80, name="ANKLE", **STAND_IN.servo_load())
+imu = c.mpu6050("5V", "GND", "A4", "A5", on="ANKLE", at_mm=95.3)   # stuck on the body
+```
+
+`on="ANKLE"` puts the sensor on the body: nobody sets its pitch by hand any more; it leans and turns with the body.
+`examples/44_stand_on_a_servo.py` starts with the body leaning 10°, and a sketch reads the sensor 300 times a second
+and decides 30 times a second, with a **PD controller**: it turns the ankle against the lean (P, *proportional*)
+and against how fast the lean is changing (D, *derivative*).
+
+```
+from a 10 degree lean, after a second it leans at most 0.2 degrees
+with the foot rocking 8 degrees each way, after two seconds the body leans at most 1.7 degrees
+the servo drew at most 650 mA; more than the USB supply's 500 mA in 7 of 180 decisions
+```
+
+Three things the circuit taught the sketch on the way:
+
+1. **Read faster than you decide.** The ankle turns 10° in about 40 ms. Read only at each decision (every 33 ms) and
+   the gyroscope's turning is mostly over by then: the lean the filter adds up is wrong, and the body wobbles.
+2. **Set the gyroscope's range.** Snapping the body, the ankle passes 250 °/s, the most the gyroscope reads at
+   power-up: its numbers stop at 32767. The sketch sets it to ±500 °/s.
+3. **The accelerometer feels the swing.** 95 mm up, a snap pushes the sensor sideways at up to 3.5 g, and gravity's
+   pitch jumps by tens of degrees. The filter trusts it only slowly (0.2 % each reading).
+
+Physics simulates the rest, the rocker foot rolling on the ground. Here the servo's case stays put (or is tilted by
+a stand-in that does not answer back), so a servo held still holds the body up; on physics' rocker it falls over.
+
 ## Sound: the piezo buzzer
 
 At 35 °C the sketch calls `uno.tone(8, 880)`: pin 8 switches between 5 V and 0 V 880 times a second.

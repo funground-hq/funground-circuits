@@ -107,6 +107,18 @@ and a wire whose end goes nowhere. They are all allowed. The breadboard view onl
 say. A circuit that is wrong is drawn wrong, so you can see what you would build. The LED with no resistor glows, at
 574 % of its rating.
 
+## Is my breadboard right?
+
+Lesson 13 checks a program before you flash it. The same report can check the breadboard too:
+
+```
+python examples/breadboard/check_night_light.py
+```
+
+The first report passes. The second has the LED turned round on the breadboard. The program's checks still pass,
+because the program is fine. The breadboard's checks fail, and each failure says which legs are in the wrong strip.
+That is what you would want to know before you switch a real board on.
+
 ## Your turn
 
 Lay out lesson 5's button on a breadboard. A push button's two legs must go in different strips. Which strips, and

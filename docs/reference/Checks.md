@@ -54,6 +54,50 @@ generator that ends just stops; the board keeps what it was last told.
 
 **Timing** is checked to within `slack`, two steps (2 ms) by default. Every time in a report is a step's time.
 
+## The breadboard
+
+*FC-S-004f.* A breadboard layout ([Breadboard.md](Breadboard.md)) can be checked in the same run:
+
+```python
+expect = [*checks.breadboard(layout), checks.lit("LED1", at=1.5)]
+report = checks.run(uno, night_light, expect, seconds=2)
+```
+
+| Check | Passes when |
+|---|---|
+| `matches_circuit(layout)` | no strip or wire joins two legs the circuit keeps apart. An LED turned round on the board fails this, because its anode's strip then holds another net |
+| `all_placed(layout)` | every part of the circuit is on the breadboard, and every join the circuit makes is made |
+| `breadboard(layout)` | both, as a list |
+
+- **Failures are results, not exceptions.** Each of these gives a failed check:
+  - a layout that does not match the circuit;
+  - an unfinished layout;
+  - a layout made for another circuit;
+  - a hand-edited file too broken to read.
+
+  The reasons are the outcome's `lines`, and `outcome.explain()` prints them under its line.
+- **When they are judged.** Once, after the run, against the board's circuit as it is then. They have no time, so a
+  timed failure is still reported as the first failure.
+- **What the program runs on.** The program runs on the circuit document, not on the breadboard. So a program can be
+  right while its breadboard is wrong, and the report says so: the program's checks pass and the breadboard's fail.
+
+```
+FAIL  the breadboard matches the circuit: 2 places where the breadboard joins what the circuit does not
+      - the board's GND pin and LED1's anode leg (d25) are joined on the breadboard, in column 25, a–e (through
+        wires), but the circuit has them on different nets (GND and a). Move one of them to a strip of its own.
+      - LED1's cathode leg (d24) and R2's b leg (c24) are joined on the breadboard, in column 24, a–e, but the
+        circuit has them on different nets (GND and a). Move one of them to a strip of its own.
+FAIL  every part is on the breadboard and every join is made: the breadboard is not finished
+      - net GND is in places not joined yet: R1 b; LED1 cathode
+      - net a is in places not joined yet: R2 b; LED1 anode
+PASS  LED1 is dark at 0.5 s (at 0.500 s): it carries 0.00 mA
+PASS  LED1 is lit at 1.5 s (at 1.500 s): it carries 11.80 mA
+First failure: the breadboard matches the circuit. 2 of 4 checks failed (simulated).
+```
+
+(That is [`examples/breadboard/check_night_light.py`](../../examples/breadboard/check_night_light.py), with the LED
+turned round in the layout. Long lines are wrapped here.)
+
 ## Events
 
 An event changes the world at a time, before the program's step at that time:
@@ -76,6 +120,9 @@ FAIL  D13 is HIGH at 5 s (at 5.000 s): the run ended before then: give run() mor
 ```
 
 The last line of the report names the earliest failure: `First failure: D13 changes every 0.5 s at 1.100 s.`
+
+`outcome.explain()` is the outcome's line followed by its reasons (`outcome.lines`), one to a line. `str(report)` uses
+it for every check.
 
 Mistakes in the checks themselves are caught before the run starts: a part that is not in the circuit (`KeyError`),
 a pin the board does not have (*an Uno has no A7*), or a check with neither `at=` nor `during=`.

@@ -17,6 +17,12 @@
 - **Every lesson on a breadboard, and the Uno as it is** (FC-S-004e): every lesson with a circuit now has a layout
   beside its document in `examples/breadboard/`, from 01 to 13, and each one is checked in `test_examples.py`. The
   Uno is drawn as the R3, at the breadboard's scale and with every header pin in its real position, so a wire to
+  `pin:D9` lands on the `~9` hole (`breadboard.board_picture`).
+- **Checking a breadboard** (FC-S-004f): `checks.matches_circuit(layout)` and `checks.all_placed(layout)` (both:
+  `*checks.breadboard(layout)`) run beside a program's checks in `checks.run`. A layout that does not match the
+  circuit, is unfinished, is for another circuit, or cannot be read, is a failed check, never an exception. Its
+  reasons are `outcome.lines`, printed by `outcome.explain()` and in the report. `layout.gaps()` now also reports a
+  leg on a board pin's net that is not joined to that pin's strip.
   `pin:D9` lands on the `~9` hole (`breadboard.board_picture`). The examples that reached main after it (14 to 42)
   have layouts made by rule (`tools/make_breadboard_layouts.py`): right, but not laid out as a person would.
 - **Circuits over time** (FC-S-028, CIR-12): every capacitor's time constant is a line in `Result.assumptions()`,

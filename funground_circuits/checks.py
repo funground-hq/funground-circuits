@@ -27,6 +27,11 @@ in the circuit's own time, and says which check failed first and at what time.
 **A level** is what a pin is at a moment: an output's written level, or, for anything else, what ``digital_read``
 would give (HIGH above 3.0 V, LOW below 1.5 V). A pin doing PWM has no level; check its ``duty`` instead.
 
+**The breadboard** (FC-S-004f): ``checks.matches_circuit(layout)`` and ``checks.all_placed(layout)`` (both at once:
+``*checks.breadboard(layout)``) judge a ``breadboard.Layout`` against the board's circuit at the end of the run. A
+layout that does not match, or is not finished, is a failed check with its reasons as ``explain()`` lines, never an
+exception.
+
 **Time** is the circuit's, in steps of ``step`` seconds (1 ms by default). Timings are checked to within ``slack``
 (two steps by default), and every time the report gives is a step's time. Every number is simulated.
 """
@@ -50,6 +55,7 @@ class Trace:
     levels: dict = field(default_factory=dict)        # net -> [1, 0 or None (PWM, or in between with no history)]
     duties: dict = field(default_factory=dict)        # net -> [duty or None]
     amps: dict = field(default_factory=dict)          # part name -> [amps]
+    board: object = None                              # the board the run used (the breadboard checks read its circuit)
 
     def edges(self, net):
         """(time, new level) each time a pin's level changed, the first sample included as an edge from nothing."""
@@ -67,11 +73,16 @@ class Outcome:
     passed: bool
     time: float | None             # when it failed (or, for a pass, when it was decided)
     detail: str
+    lines: list = field(default_factory=list)      # the reasons, one a line (the breadboard checks give them)
 
     def __str__(self):
         mark = "PASS" if self.passed else "FAIL"
         when = "" if self.time is None else f" (at {self.time:.3f} s)"
         return f"{mark}  {self.check.name}{when}: {self.detail}"
+
+    def explain(self):
+        """The outcome's line, then each reason on a line of its own, indented."""
+        return "\n".join([str(self)] + ["      - " + line for line in self.lines])
 
 
 @dataclass
@@ -96,7 +107,7 @@ class Report:
         return f[0] if f else None
 
     def __str__(self):
-        lines = [str(o) for o in self.outcomes]
+        lines = [o.explain() for o in self.outcomes]
         first = self.first_failure
         if first is None:
             lines.append(f"All {len(self.outcomes)} checks passed over {self.seconds:g} s of simulated time "
@@ -340,6 +351,68 @@ def press(part, pressed=True):
     return action
 
 
+# --- the breadboard (FC-S-004f) --------------------------------------------------------------------------------------
+
+class _Breadboard(Check):
+    """A check on a breadboard layout, judged once, after the run, against the board's circuit as it then is."""
+
+    def __init__(self, layout):
+        self.layout = layout
+
+    def judge(self, trace, slack):
+        circuit = getattr(trace.board, "circuit", None)
+        if circuit is not None and self.layout.circuit is not circuit:
+            return Outcome(self, False, None, "the layout is for another circuit",
+                           [f"it was made for {self.layout.circuit.name!r}; the board runs {circuit.name!r}"])
+        try:
+            passed, detail, lines = self._judge()
+        except ValueError as problem:                 # PlacementError is one: a layout too broken to read
+            passed, detail, lines = False, "the layout cannot be read", [str(problem)]
+        return Outcome(self, passed, None, detail, lines)
+
+
+class _Matches(_Breadboard):
+    name = "the breadboard matches the circuit"
+
+    def _judge(self):
+        reasons = self.layout._clashes()
+        if not reasons:
+            return True, "yes: no strip or wire joins two nets the circuit keeps apart", []
+        n = len(reasons)
+        return False, f"{n} place{'s' if n > 1 else ''} where the breadboard joins what the circuit does not", reasons
+
+
+class _Placed(_Breadboard):
+    name = "every part is on the breadboard and every join is made"
+
+    def _judge(self):
+        lines = []
+        missing = self.layout.unplaced()
+        if missing:
+            lines.append("not placed yet: " + ", ".join(missing))
+        for net, places in self.layout.gaps():
+            lines.append(f"net {net} is in places not joined yet: " + "; ".join(places))
+        if not lines:
+            return True, "yes", []
+        return False, "the breadboard is not finished", lines
+
+
+def matches_circuit(layout):
+    """Passes when no strip or wire of ``layout`` joins two legs the circuit keeps apart (an LED in the wrong way
+    round on the board fails this: its anode's strip holds another net). Unfinished is not a failure here."""
+    return _Matches(layout)
+
+
+def all_placed(layout):
+    """Passes when every part of the circuit is on the breadboard and every join the circuit makes is made."""
+    return _Placed(layout)
+
+
+def breadboard(layout):
+    """Both breadboard checks: ``[*checks.breadboard(layout), checks.lit("LED1", at=1.0)]``."""
+    return [matches_circuit(layout), all_placed(layout)]
+
+
 # --- the runner -----------------------------------------------------------------------------------------------------
 
 class _Program:
@@ -409,7 +482,8 @@ def run(board, program, expect, seconds, step=STEP, events=(), slack=None):
         board.pin(net)                                     # an unwired pin becomes an input, so it has a level
     for name in names:
         board.circuit[name]                                # a KeyError now, not after the run, for a typo
-    trace = Trace(levels={n: [] for n in nets}, duties={n: [] for n in nets}, amps={p: [] for p in names})
+    trace = Trace(levels={n: [] for n in nets}, duties={n: [] for n in nets}, amps={p: [] for p in names},
+                  board=board)
     pending = sorted(events, key=lambda e: e.time)
     prog = _Program(program, board, step)
     count = int(round(seconds / step))

@@ -66,6 +66,7 @@ Short of time, or want a goal? [The learner ladder](ladder/README.md) takes one 
 | 23 | [Tilt with an MPU-6050](23_tilt_with_an_mpu6050.md) | Gravity on three axes, signed 16-bit readings, and angles from atan2 | 25 |
 | 24 | [Words on an OLED](24_words_on_an_oled.md) | A screen as memory: commands, pages, and letters made of bits | 30 |
 | 32 | [An LCD on two wires](32_an_lcd_on_two_wires.md) | An I2C backpack: one byte sets the LCD's pins; scanning for an address | 20 |
+| 25 | [A weather station with a DHT11](25_a_weather_station.md) | A sensor that sends bytes on one wire: start signal, checksum, settling | 20 |
 
 ## Words you will meet
 

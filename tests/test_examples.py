@@ -148,3 +148,11 @@ def test_the_i2c_lcd_clock_example_scans_finds_and_shows_the_time(capsys):
     assert "3. init() and the first line took 1065 ms of the board's time" in out
     assert "  |Clock on I2C    |\n  |09:30:04        |" in out
     assert "It draws 21.5 mA with its backlight on." in out
+
+
+def test_the_weather_example_waits_reads_and_checks(capsys):
+    runpy.run_path(str(EXAMPLES / "28_weather.py"))
+    out = capsys.readouterr().out
+    assert "straight after power: no answer: DHT1 was powered only 0.00 s ago" in out
+    assert "a second later:       bytes [45, 0, 22, 0, 67] -> 22 C, 45 % humidity, checksum good" in out
+    assert "needs 1 s between readings" in out and "bytes [72, 0, 31, 0, 103]" in out

@@ -39,7 +39,7 @@ copy(path.join(repo, "funground_circuits"), "/work/funground_circuits");
 const suites = ["test_circuits.py", "test_board.py", "test_instruments.py", "test_clock_domain.py",
                 "test_lesson_11.py", "test_active_parts.py", "test_project_parts.py", "test_ultrasonic.py",
                 "test_power_parts.py", "test_inductor.py", "test_motor.py", "test_modules.py", "test_rtc.py",
-                "test_mpu6050.py", "test_oled.py", "test_lcd_backpack.py"];
+                "test_mpu6050.py", "test_oled.py", "test_lcd_backpack.py", "test_dht11.py"];
 copy(path.join(repo, "tests"), "/work/tests", [...suites, "clock_fake.py"]);   // the clock's test stand-in (FC-S-017)
 for (const extra of process.argv.slice(2)) {
   py.FS.writeFile(`/work/tests/${path.basename(extra)}`, fs.readFileSync(extra));

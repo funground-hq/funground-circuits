@@ -144,6 +144,12 @@ class Circuit:
         return self.add(P.LcdBackpack(name or self._auto("LCD"), address=address, contrast=contrast),
                         vcc, gnd, sda, scl)
 
+    def dht11(self, vcc, data, gnd, celsius=22.0, humidity=45.0, module=True, name=None):
+        """A DHT11 temperature and humidity sensor (``DHT1``, ...), on a module with a 10 kilohm pull-up on DATA
+        (``module=False``: the bare sensor). Read it with ``board.dht_read(pin)``; it is powered from now."""
+        return self.add(P.HumiditySensor(name or self._auto("DHT"), celsius=celsius, humidity=humidity, module=module,
+                                         powered_at=self.time), vcc, data, gnd)
+
     def potentiometer(self, a, wiper, b, ohms=10000, turn=0.5, name=None):
         return self.add(P.Potentiometer(name or self._auto("POT"), ohms=ohms, turn=turn), a, wiper, b)
 
@@ -827,6 +833,15 @@ class Result:
             if tuple(p.nodes[2:4]) != ("A4", "A5"):
                 text += (" Its SDA is on %s and its SCL on %s, so a board cannot reach it: they go to A4 and A5."
                          % tuple(p.nodes[2:4]))
+
+        elif isinstance(p, P.HumiditySensor):
+            h, _, c, _, _ = p.reading()
+            text = ("%s, a DHT11 with DATA on %s, feels %g °C and %g %% humidity, so it would send %d °C and %d %%. It "
+                    "is powered with %s and draws %s%s." % (name, p.nodes[1], p.celsius, p.humidity, c, h,
+                                                           _si(r["volts"], "V"), _si(r["amps"], "A"),
+                                                           ", its pull-up included" if p.module else ""))
+            if r["volts"] < p.min_volts:
+                text += " That is too little to work: it needs %g V." % p.min_volts
         elif isinstance(p, P.LightSensor):
             text = ("%s sees %g lux, so its resistance is %s; %s flows through it with %s across it."
                     % (name, p.lux, _si(p.ohms, "Ω"), _si(r["amps"], "A"), _si(r["volts"], "V")))

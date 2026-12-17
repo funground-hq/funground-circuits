@@ -9,6 +9,7 @@ from . import engines
 from . import parts as P
 from .instruments import flow, rating_known, unknown_rating_note
 from .solver import GROUND_NAMES, AveragedSolution, SolveError, solve
+from .time_constants import describe, time_constants
 
 SCHEMA = "funground-circuits/1"
 
@@ -555,13 +556,19 @@ class Result:
         return "\n".join(lines)
 
     def assumptions(self):
-        """Every simplification behind this result, one line per kind of part."""
+        """Every simplification behind this result, one line per kind of part, then one per capacitor: its time
+        constant, τ = R × C (time_constants.py)."""
         seen = {}
         for p in self.circuit.parts:
             said = self.circuit.model_note(p)
             if said and p.kind not in seen:
                 seen[p.kind] = "%s (%s): %s" % (p.kind, p.fidelity, said)
-        return list(seen.values())
+        return list(seen.values()) + ["time constant, " + describe(tc, _si) for tc in self.time_constants()]
+
+    def time_constants(self):
+        """Each capacitor's time constant as the circuit stands now: [TimeConstant(capacitor, farads, ohms, seconds,
+        left_out)]. See time_constants.py for how R is found."""
+        return time_constants(self.circuit, self.solution.time if self.ok else 0.0)
 
 
 def _cap_volts(sol, cap):

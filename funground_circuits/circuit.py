@@ -450,8 +450,8 @@ class Circuit:
 
     def _signature(self):
         """Everything a learner or a sketch can change: when it differs from the last run's, a step starts afresh."""
-        return (self.revision, tuple((p.name, p.nodes, repr(sorted(p.params().items())),
-                                      getattr(p, "amps_drawn", None)) for p in self.parts))
+        return (self.revision, tuple((p.name, p.nodes, repr(sorted(p.params().items())), p.state())
+                                     for p in self.parts))
 
     def _start_or_continue(self, caps):
         """The stepping state, kept between runs while nothing changes; started afresh when anything has changed."""
@@ -523,7 +523,8 @@ def _explain_servo(p, r, circuit):
     angle = P.servo_angle(q)
     told = ("%s's pulses tell it to turn to %d degrees" % (q.name, round(angle)) if angle is not None else
             "nothing sends it servo pulses, so it holds where it is")
-    arm = "Its arm is at %d degrees" % round(p.angle)
+    turning = ", turning to %.0f" % p.target if p.moving and p.target is not None else ""
+    arm = "Its arm is at %.0f degrees%s" % (p.angle, turning)
     if p.held:
         arm += ", held so it cannot turn"
     elif p.mass_g and p.arm_mm:

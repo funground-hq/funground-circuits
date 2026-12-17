@@ -59,6 +59,10 @@ class Part:
     def params(self) -> dict:
         return {}
 
+    def state(self):
+        """What the part is doing now that is not in its document (a servo's current): a change starts a new run."""
+        return None
+
     def record(self):
         """Every value of this part, where each came from, how true its model is and what is not known (CIR-6)."""
         from .records import record
@@ -725,6 +729,9 @@ class Servo(_RepathOnly):
     def params(self):
         return {"load": self.load, "angle": self.angle, "mass_g": self.mass_g, "arm_mm": self.arm_mm,
                 "upright": self.upright, "held": self.held}
+
+    def state(self):
+        return self.amps_drawn                         # what it draws is set by its work, not by its document
 
     def dc_paths(self):
         plus, gnd, signal = self.nodes

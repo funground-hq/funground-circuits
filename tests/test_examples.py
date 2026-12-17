@@ -156,3 +156,14 @@ def test_the_weather_example_waits_reads_and_checks(capsys):
     assert "straight after power: no answer: DHT1 was powered only 0.00 s ago" in out
     assert "a second later:       bytes [45, 0, 22, 0, 67] -> 22 C, 45 % humidity, checksum good" in out
     assert "needs 1 s between readings" in out and "bytes [72, 0, 31, 0, 103]" in out
+
+
+def test_wheel_speed_counts_what_polling_misses(capsys):
+    """FC-S-050: the interrupt counts every slot; slow polling sees none or a few (aliasing)."""
+    runpy.run_path(str(EXAMPLES / "32_wheel_speed.py"))
+    out = capsys.readouterr().out
+    assert "turning 5.0 turns/s: interrupt counted 100 pulses ->   5.0 turns/s,  300 RPM" in out
+    assert "polling   50 times a second saw   0 of 100 pulses" in out
+    assert "polling   70 times a second saw  30 of 100 pulses" in out
+    assert "polling 1000 times a second saw 100 of 100 pulses" in out
+    assert "100 pulses a second on OUT" in out

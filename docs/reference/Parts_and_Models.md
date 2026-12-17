@@ -82,6 +82,18 @@ rounded to whole numbers and kept in its range (20 to 90 %, 0 to 50 °C), each f
 checksum (the four added, low byte). It does not answer within 1 s of `powered_at`, nor within 1 s of its last
 answer; nor with less than 3 V on VCC, with DATA still LOW after the start, or with another DHT11 on the same pin.
 Each is named in `board.dht_problem`. Not modelled: its error (±2 °C, ±5 %), its lag, and the bits as pulses.
+## Slotted optical sensor (wheel speed) · `simplified`
+
+A module with a light and a light sensor facing each other across a gap, and a wheel with `slots` slots turning in
+it. Its supply draws through 330 Ω (about 15 mA, mostly the light). OUT has a 10 kΩ pull-up to VCC; while a slot
+lets the beam through, OUT is pulled LOW through 60 Ω. `phase` is where the wheel is, in slots: the beam gets
+through for the first half of each slot and is blocked for the second.
+
+The wheel turns at `turns_per_second` (negative is backwards). A board's `count_pulses` on pin 2 or 3 works out
+each edge from the wheel's position, so it counts exactly however big the simulator's steps; `digital_read` only
+sees the pin when it is read. Below 3 V the module does nothing useful and the explanation says so. Real modules
+can give a few extra edges as a slot's edge crosses the beam; this one does not, and some are wired with OUT the
+other way round.
 
 ## Diode · `simplified`
 

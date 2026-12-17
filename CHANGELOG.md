@@ -55,6 +55,11 @@
   temperature, 0, checksum). It keeps to its range, needs a second after power and between readings, and the board
   names why it did not answer in `dht_problem`. The bench shows its readings with a temperature slider. Lesson 25,
   "A weather station with a DHT11"; `examples/28_weather.py`.
+- **A slotted optical sensor and pulse counting** (FC-S-050): `c.slot_sensor(vcc, gnd, out, slots,
+  turns_per_second)`, a wheel turning in a beam, and `board.count_pulses(pin, edge)` / `pulses` / `stop_counting`,
+  like `attachInterrupt` on pins 2 and 3. Edges are worked out from the wheel's position, so the count is exact at
+  any step size. The bench draws the wheel with a speed slider. Example 32 and lesson 29 show an interrupt counting
+  100 pulses a second that polling at 50 reads a second does not see at all.
 - **An Uno** (FC-S-021, CIR-22): `circuits.Uno(circuit)`, the same chip as the Nano on the bigger board. A0 to A5
   only, the same PWM pins, 5 V and 3.3 V, and the L light driven through a buffer that follows pin 13, as on the R3.
   Its headers are listed in order as printed on the board, and `uno_picture.wiring_svg` draws them with a lead from

@@ -21,6 +21,9 @@ REL_TOL, ABS_TOL = 1e-3, 1e-4
 GROW, SHRINK = 4.0, 0.25 # the most a step may grow or shrink at once
 
 
+LOGIC_ROUNDS = 10                # the most solves in a row that logic chips may change (Circuit._logic)
+
+
 class Circuit:
     """A circuit document. Add parts with the helpers (``resistor``, ``led``, ...); then ``solve()`` or ``run()``."""
 
@@ -220,19 +223,25 @@ class Circuit:
     def _logic(self, result, again):
         """Let the logic chips (a 74HC595) see this answer: each reads its inputs, and all then act together, so two
         clocked by one pin each use what the other held before. If any output changed, solve again with ``again``,
-        until nothing changes. A clock's rise is seen when one answer finds it HIGH after another found it LOW."""
+        until nothing changes. A clock's rise is seen when one answer finds it HIGH after another found it LOW. After
+        ``LOGIC_ROUNDS`` solves that all changed something, it stops and says so: a "logic_not_settling" problem."""
         chips = [p for p in self.parts if hasattr(p, "sense")]
         if not chips or self._in_logic or not result.ok:
             return result
         self._in_logic = True
         try:
-            for _ in range(10):
-                changed = [p.sense(result.solution) for p in chips]
+            for _ in range(LOGIC_ROUNDS):
+                changed = [p.name for p in chips if p.sense(result.solution)]
                 for p in chips:
                     p.commit()
-                if not any(changed):
-                    break
+                if not changed:
+                    return result
                 result = again()
+            result.problems.append(Problem(
+                "logic_not_settling", changed[0],
+                "The outputs of %s keep changing: after %d solves in a row they had not settled. An output may be "
+                "wired back into one of its own inputs (or another chip's) so that each change causes the next; "
+                "the answer shown is where it stopped." % (" and ".join(changed), LOGIC_ROUNDS)))
         finally:
             self._in_logic = False
         return result

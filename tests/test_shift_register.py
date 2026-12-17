@@ -136,3 +136,20 @@ def test_its_record_and_document():
     fresh, again, other = P.ShiftRegister("U1"), P.ShiftRegister("U1"), P.ShiftRegister("U2")
     assert (fresh.shift, fresh.storage) == (again.shift, again.storage)     # power-up: the same pattern each run
     assert (fresh.shift, fresh.storage) != (other.shift, other.storage)     # and another for another name
+
+
+def test_an_output_wired_back_to_its_own_enable_never_settles_and_says_so():
+    """Q0 to OE, with a pull-down: Q0 HIGH lets the outputs go, so Q0 falls, so they drive again, so Q0 rises..."""
+    from funground_circuits.circuit import LOGIC_ROUNDS
+    c = Circuit("loop")
+    uno = circuits.Uno(c, onboard_led=False)
+    c.shift_register("5V", "GND", "D11", "D12", "D8", ["q0"], oe="q0", name="U1")
+    c.resistor("q0", "GND", 10000, name="R1")
+    uno.write(CLOCK, 0)
+    uno.write(LATCH, 0)
+    assert not [q for q in uno.now().problems if q.kind == "logic_not_settling"]
+    send(uno, 0b00000001)                                            # Q0 HIGH: the loop starts
+    r = uno.now()
+    found = [q for q in r.problems if q.kind == "logic_not_settling"]
+    assert len(found) == 1 and found[0].part == "U1"
+    assert "keep changing" in str(found[0]) and "%d solves" % LOGIC_ROUNDS in str(found[0])

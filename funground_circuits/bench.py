@@ -45,7 +45,8 @@ TRACE_COLORS = ["#E4572E", "#2E86AB", "#76B041", "#F2A541", "#8E44AD", "#17BEBB"
 LED_COLORS = {"red": (235, 50, 40), "orange": (255, 140, 20), "yellow": (250, 215, 30), "green": (60, 200, 70),
               "blue": (50, 110, 255), "white": (245, 245, 255)}
 PROBLEM_COLORS = {"over_rating": (210, 40, 40), "short": (210, 40, 40), "no_ground": (210, 40, 40),
-                  "open": (225, 150, 20), "floating": (225, 150, 20), "reversed": (225, 150, 20)}
+                  "open": (225, 150, 20), "floating": (225, 150, 20), "reversed": (225, 150, 20),
+                  "logic_not_settling": (225, 150, 20)}
 
 
 class Bench:

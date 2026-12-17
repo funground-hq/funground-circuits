@@ -89,7 +89,7 @@ What `solve()` and `run()` return.
 | `r.table()` | every part's volts, amps and watts, and the problems, as text to `print`; a last `?` line names your parts that have no known rating |
 | `r.solution` *(developer)* | the raw solution: `.voltages`, `.time`, `.step`, `.iterations` |
 
-Problem kinds: `no_ground`, `short`, `open`, `floating`, `reversed`, `over_rating`, `singular`, `no_convergence`
+Problem kinds: `no_ground`, `short`, `open`, `floating`, `reversed`, `over_rating`, `singular`, `no_convergence`, `logic_not_settling` (a logic chip's outputs still changing after `LOGIC_ROUNDS`, 10, solves in a row: an output wired back to an input)
 (meanings in [Architecture.md § 5](../developer/Architecture.md#5-diagnostics-and-explanations)).
 
 ## Nano

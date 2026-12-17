@@ -291,6 +291,8 @@ class Bench:
             else:
                 lines[0] = "%s · %s" % (p.mode.replace("_", " "), ("HIGH" if p.level else "LOW") if p.mode ==
                                         "output" else "reads %d" % self.nano._last_read.get(p.nodes[0], 0))
+        elif isinstance(p, P.ShiftRegister):
+            lines.append("out " + p.outputs)
         else:
             lines.append("P  " + _si(r["watts"], "W"))
         if hasattr(self.result.solution, "pieces"):   # a pin is doing PWM: every meter shows the average, as a real one
@@ -379,6 +381,14 @@ class Bench:
             f.line(cx + 12, cy - 10, cx + 20, cy - 18)
         elif isinstance(p, P.Diode):
             _diode(cx, cy)
+        elif isinstance(p, P.ShiftRegister):             # the chip, and a dot for each output, Q7 on the left
+            f.rect(cx - 30, cy - 12, 60, 24, 3)
+            f.no_stroke()
+            for k, bit in enumerate(p.outputs):
+                f.fill(*((235, 50, 40) if bit == "1" else (215, 210, 200)))
+                f.circle(cx - 24.5 + 7 * k, cy, 6)
+            f.stroke(*INK)
+            f.no_fill()
         elif isinstance(p, P.LightSensor):
             f.rect(cx - 16, cy - 7, 32, 14)
             f.line(cx - 22, cy - 24, cx - 10, cy - 12)
@@ -562,7 +572,7 @@ def _kind_label(p, board="Nano"):
         return "on the board"
     if isinstance(p, P.Switch) and p.momentary:
         return "push button"
-    return {"led": "LED", "light_sensor": "light sensor (LDR)"}.get(p.kind, p.kind.replace("_", " "))
+    return {"led": "LED", "light_sensor": "light sensor (LDR)", "74hc595": "shift register (74HC595)"}.get(p.kind, p.kind.replace("_", " "))
 
 
 def _value_label(p):
@@ -578,4 +588,6 @@ def _value_label(p):
         return _si(p.volts, "V")
     if isinstance(p, P.Switch):
         return "closed" if p.closed else "open"
+    if isinstance(p, P.ShiftRegister):
+        return "shift " + format(p.shift, "08b")
     return ""

@@ -59,6 +59,20 @@ R = 10 kΩ × (lux / 10)^−0.7, kept between 100 Ω and 1 MΩ: a GL5528-like ce
 
 It answers light at once; a real one takes tens of milliseconds to follow a change.
 
+## Shift register (74HC595) · `simplified`
+
+`c.shift_register(vcc, gnd, ser, srclk, rclk, q, oe, srclr, q7s)`: a 74HC595, its logic as its datasheet's function
+table. A rise of SRCLK shifts SER into Q0's place (unless SRCLR is LOW); a rise of RCLK copies the shift register to
+the storage register, which Q0 to Q7 show; RCLK rising with SRCLK copies the shift register as it was before. SRCLR
+LOW empties the shift register; OE HIGH lets Q0 to Q7 go (nothing drives them); Q7S is always the shift register's
+bit 7. An input is HIGH above 0.7 × VCC, LOW below 0.3 × VCC, and keeps its level in between. Below 2 V on VCC it does
+nothing. The logic acts on each solve (`Circuit._logic`): every chip reads its inputs from one answer and then all
+act together, so chained chips shift as one, and the circuit is solved again until nothing changes. Each output is a
+switch to VCC or GND behind 30 Ω (typical, rounded from the datasheet's 6 mA point); an input only leaks 1 pS. Its
+registers start as a fixed pattern from its name. Rated: 70 mA through VCC or GND, absolute maximum (its report's
+`amps` is the larger of the two). Not modelled: timing, and a single output's own 35 mA limit. An output left
+unwired is not reported as an open end.
+
 ## Diode · `simplified`
 
 Shockley's law, I = Is (e^(V / n·Vt) − 1), with Is = 2.52 nA and n = 1.752 (1N4148-like), Vt = kT/q at 27 °C =

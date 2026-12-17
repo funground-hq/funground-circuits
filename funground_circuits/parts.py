@@ -17,6 +17,7 @@ and ``unknowns`` feed it.
 from __future__ import annotations
 
 import math
+import random
 from dataclasses import dataclass, field
 
 THERMAL_VOLTAGE = 1.380649e-23 * 300.15 / 1.602176634e-19   # kT/q at 27 °C (25.865 mV), as SPICE uses
@@ -448,5 +449,130 @@ class Capacitor(Part):
         return {"volts": v, "amps": i, "watts": v * i}
 
 
+HC595 = {"output_ohms": 30.0, "min_volts": 2.0, "high_share": 0.7, "low_share": 0.3}   # FC-S-047, at 5 V
+HC595_INPUTS = ("ser", "srclk", "rclk", "oe", "srclr")
+
+
+@dataclass
+class ShiftRegister(Part):
+    """A 74HC595 shift register: eight outputs, Q0 to Q7, from three of the board's pins. FC-S-047 (CIR-5).
+
+    Each time SRCLK (its shift clock, pin 11) goes from LOW to HIGH, every bit moves one place along, from Q0 towards
+    Q7, and Q0's place takes what SER (its data in, pin 14) is. Nothing shows yet: the eight bits wait in its shift
+    register. When RCLK (its latch clock, pin 12) goes from LOW to HIGH, they are copied to its storage register, and
+    Q0 to Q7 show them, together. OE (pin 13) LOW lets the outputs drive; HIGH lets them go (nothing drives them).
+    SRCLR (pin 10) LOW empties the shift register. Q7S (pin 9) is the shift register's last bit, for a second chip's
+    SER. Each output drives HIGH (to its VCC) or LOW (to its GND) behind ``output_ohms``."""
+    output_ohms: float = HC595["output_ohms"]
+    kind = "74hc595"
+    outputs_may_be_unused = ("q0", "q1", "q2", "q3", "q4", "q5", "q6", "q7", "q7s")   # an output left unwired is fine
+    terminals = ("vcc", "gnd", "ser", "srclk", "rclk", "oe", "srclr",
+                 "q0", "q1", "q2", "q3", "q4", "q5", "q6", "q7", "q7s")
+    fidelity = "simplified"
+    assumptions = ("Simplified: its logic, at each solve. A clock's rise is seen when a solve finds it HIGH after one "
+                   "that found it LOW, as when a program writes a pin: so nothing about timing is modelled. An input "
+                   "is HIGH above 0.7 of its VCC and LOW below 0.3 of it, and between the two keeps what it was. Its "
+                   "registers at power-up are a fixed pattern from its name, as a real one's are anything. Each "
+                   "output is a switch to VCC or to GND behind 30 ohms. It does nothing below 2 V. Its "
+                   "inputs draw nothing.")
+    rating: Rating = field(default_factory=lambda: Rating(
+        absolute_current=0.070, source="74HC595 datasheet: 70 mA through its VCC or its GND, absolute maximum",
+        label="datasheet"))
+    units = {"output_ohms": ("Ω", "each output's resistance, HIGH or LOW")}
+    sources = {"output_ohms": ("typical", "its datasheet's typical output at 6 mA, about 30 Ω (rounded)")}
+    model_values = (("high_share", 0.7, "", 0.7), ("low_share", 0.3, "", 0.3), ("output_ohms", 30, "Ω", 30.0),
+                    ("min_volts", 2, "V", 2.0))
+    unknowns = ("Its timing is not modelled: how fast it can be clocked, and how long an output takes to change.",
+                "The limit of a single output is not checked, only all of them together through its VCC or GND.")
+
+    def __post_init__(self):
+        noise = random.Random(self.name)               # anything at power-up, but the same each run
+        self.shift, self.storage = noise.getrandbits(8), noise.getrandbits(8)
+        self._levels = None                            # its inputs at the last solve, HIGH or LOW
+        self._next = None
+
+    def params(self):
+        return {"output_ohms": self.output_ohms}
+
+    # --- what it is on the circuit ---------------------------------------------------------------------------------
+    def drives(self):
+        """(net, high) for every output driving now: Q0 to Q7 while OE lets them, and Q7S always."""
+        if self._levels is not None and not self._levels["powered"]:
+            return []
+        out = [] if self._levels is not None and self._levels["oe"] else \
+            [(self.nodes[7 + k], bool(self.storage >> k & 1)) for k in range(8)]
+        return out + [(self.nodes[15], bool(self.shift >> 7 & 1))]
+
+    def resistors(self):
+        """Its parts on the circuit, as (suffix, a, b, ohms): a switch from each output to VCC or GND, and a tiny leak
+        from each input."""
+        vcc, gnd = self.nodes[:2]
+        out = []
+        driving = dict(self.drives())
+        for k, what in enumerate(("q0", "q1", "q2", "q3", "q4", "q5", "q6", "q7", "q7s")):
+            q = self.nodes[7 + k]
+            high = driving.get(q)
+            out.append((what + "h", q, vcc, self.output_ohms if high is True else 1.0 / GMIN))
+            out.append((what + "l", q, gnd, self.output_ohms if high is False else 1.0 / GMIN))
+        for k, what in enumerate(HC595_INPUTS):
+            out.append((what, self.nodes[2 + k], gnd, 1.0 / GMIN))
+        return out
+
+    def stamp(self, s, x, t):
+        for _, a, b, ohms in self.resistors():
+            s.conductance(a, b, 1.0 / ohms)
+
+    def dc_paths(self):
+        return [(a, b) for _, a, b, ohms in self.resistors() if ohms < 1.0 / GMIN]
+
+    def report(self, sol):
+        """``volts``: VCC to GND; ``amps``: the larger of what flows in at VCC and out at GND, which its rating is
+        for; ``source_amps`` and ``sink_amps``: each."""
+        vcc, gnd = self.nodes[:2]
+        source = sink = 0.0
+        for net, high in self.drives():
+            if high:
+                source += _voltage(sol, vcc, net) / self.output_ohms
+            else:
+                sink += _voltage(sol, net, gnd) / self.output_ohms
+        v = _voltage(sol, vcc, gnd)
+        amps = max(source, sink)
+        return {"volts": v, "amps": amps, "watts": v * amps, "source_amps": source, "sink_amps": sink}
+
+    # --- its logic -------------------------------------------------------------------------------------------------
+    def sense(self, sol):
+        """Read its inputs from ``sol`` and work out what it does next (``commit`` does it), so that two chips clocked
+        together both use what the other held before. True if its outputs will change."""
+        vcc, gnd = self.nodes[:2]
+        supply = _voltage(sol, vcc, gnd)
+        last = self._levels or {}
+        levels = {"powered": supply >= HC595["min_volts"]}
+        for k, what in enumerate(HC595_INPUTS):
+            v = _voltage(sol, self.nodes[2 + k], gnd)
+            levels[what] = (True if v >= HC595["high_share"] * supply else
+                            False if v <= HC595["low_share"] * supply else last.get(what, False))
+        shift, storage = self.shift, self.storage
+        if levels["powered"] and self._levels is not None:
+            if levels["srclk"] and not last["srclk"] and levels["srclr"]:
+                shift = (shift << 1 | levels["ser"]) & 0xFF
+            if levels["rclk"] and not last["rclk"]:
+                storage = shift if not (levels["srclk"] and not last["srclk"]) else self.shift
+        if not levels["srclr"]:
+            shift = 0
+        self._next = (levels, shift, storage)
+        return ((shift >> 7, storage, levels["oe"], levels["powered"]) !=
+                (self.shift >> 7, self.storage, last.get("oe"), last.get("powered")))
+
+    def commit(self):
+        self._levels, self.shift, self.storage = self._next
+
+    @property
+    def outputs(self):
+        """Q7 to Q0 as eight characters, 1 for HIGH, 0 for LOW, or "-" for each while OE lets them go."""
+        if self._levels is not None and (self._levels["oe"] or not self._levels["powered"]):
+            return "-" * 8
+        return format(self.storage, "08b")
+
+
 KINDS = {cls.kind: cls for cls in (Resistor, Switch, Potentiometer, LightSensor, VoltageSource, Diode, LED,
-                                   Capacitor)}
+                                   Capacitor, ShiftRegister)}

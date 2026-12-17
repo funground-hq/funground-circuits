@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Eight LEDs from three pins** (FC-S-047, CIR-5): `c.shift_register(...)`, a 74HC595 with its logic (shift, latch,
+  output enable, clear, Q7S for chaining), and `board.shift_out(data, clock, value, bit_order)` as Arduino's
+  `shiftOut`. Logic chips act on each solve, all together, so two chained chips shift as one. Each output is a switch
+  to VCC or GND; its 70 mA total is checked, so eight bright LEDs are flagged. The bench shows its outputs as dots.
+  Lesson 26, "Eight LEDs from three pins"; `examples/29_shift_register.py`.
 - **An Uno** (FC-S-021, CIR-22): `circuits.Uno(circuit)`, the same chip as the Nano on the bigger board. A0 to A5
   only, the same PWM pins, 5 V and 3.3 V, and the L light driven through a buffer that follows pin 13, as on the R3.
   Its headers are listed in order as printed on the board, and `uno_picture.wiring_svg` draws them with a lead from

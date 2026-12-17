@@ -32,6 +32,7 @@ class Circuit:
         self._junctions = {}
         self.last = None
         self.board = None                 # a simulated board wired in (board.Nano), if any
+        self._in_logic = False            # while logic chips act on an answer (_logic)
         self.revision = 0                 # counts parts added and removed, so a board knows its answer is stale
         self._stepping = None             # what run() remembers between calls: see _start_or_continue
         self.engine = engines.make()      # what solves it: native or repath (docs/developer/Repath_Engine.md)
@@ -78,6 +79,15 @@ class Circuit:
 
     def light_sensor(self, a, b, lux=300.0, name=None):
         return self.add(P.LightSensor(name or self._auto("LDR"), lux=lux), a, b)
+
+    def shift_register(self, vcc, gnd, ser, srclk, rclk, q, oe="GND", srclr=None, q7s=None, name=None):
+        """A 74HC595 (``U1``, ...): eight outputs from three pins. ``q`` is the eight nets of Q0 to Q7 (None for one
+        left unwired). OE is tied to GND and SRCLR to VCC unless given, as most circuits wire them."""
+        name = name or self._auto("U")
+        q = list(q) + [None] * (8 - len(q))
+        outs = [n if n is not None else "%s.Q%d" % (name, k) for k, n in enumerate(q[:8])]
+        return self.add(P.ShiftRegister(name), vcc, gnd, ser, srclk, rclk, oe, srclr or vcc, *outs,
+                        q7s or "%s.Q7S" % name)
 
     def potentiometer(self, a, wiper, b, ohms=10000, turn=0.5, name=None):
         return self.add(P.Potentiometer(name or self._auto("POT"), ohms=ohms, turn=turn), a, wiper, b)
@@ -205,7 +215,27 @@ class Circuit:
         except SolveError as e:
             return Result(self, None, problems + [Problem(e.kind, None, str(e))])
         self.last = Result(self, sol, problems)
-        return self.last
+        return self._logic(self.last, self.solve)
+
+    def _logic(self, result, again):
+        """Let the logic chips (a 74HC595) see this answer: each reads its inputs, and all then act together, so two
+        clocked by one pin each use what the other held before. If any output changed, solve again with ``again``,
+        until nothing changes. A clock's rise is seen when one answer finds it HIGH after another found it LOW."""
+        chips = [p for p in self.parts if hasattr(p, "sense")]
+        if not chips or self._in_logic or not result.ok:
+            return result
+        self._in_logic = True
+        try:
+            for _ in range(10):
+                changed = [p.sense(result.solution) for p in chips]
+                for p in chips:
+                    p.commit()
+                if not any(changed):
+                    break
+                result = again()
+        finally:
+            self._in_logic = False
+        return result
 
     def _native_steady(self):
         sol = self._averaged() if self._switching() else solve(self.parts, None, self._x, self.time, self._junctions)
@@ -228,7 +258,7 @@ class Circuit:
         except SolveError as e:
             return Result(self, None, problems + [Problem(e.kind, None, str(e))])
         self.last = Result(self, sol, problems)
-        return self.last
+        return self._logic(self.last, self.now)
 
     def _native_instant(self):
         for p in self._switching():
@@ -261,7 +291,7 @@ class Circuit:
         if sol is None:
             return self.now()
         self.last = Result(self, sol, problems)
-        return self.last
+        return self._logic(self.last, self.now)
 
     def _native_run(self, seconds, step):
         """The native engine's ``run``: our own steps (Time_Steps.md) and PWM edges (PWM.md). Returns the Solution for
@@ -477,7 +507,8 @@ class Result:
             for t, n in zip(p.terminals, p.nodes):
                 ends.setdefault(n, []).append((p, t))
         for n, touching in ends.items():
-            if len(touching) == 1 and n not in GROUND_NAMES and not getattr(touching[0][0], "board_part", False):
+            if (len(touching) == 1 and n not in GROUND_NAMES and not getattr(touching[0][0], "board_part", False)
+                    and touching[0][1] not in getattr(touching[0][0], "outputs_may_be_unused", ())):
                 p, t = touching[0]
                 found.append(Problem("open", p.name, "The %s end of %s (net %s) is not joined to anything, so no "
                                      "current can flow through %s (an open circuit)." % (t, p.name, n, p.name)))
@@ -528,6 +559,14 @@ class Result:
                 name, _si(r["volts"], "V"), _si(r["amps"], "A"), round(100 * p.brightness(self.solution))))
         elif isinstance(p, P.VoltageSource):
             text = "%s gives %s into the circuit at %s." % (name, _si(r["amps"], "A"), _si(r["volts"], "V"))
+        elif isinstance(p, P.ShiftRegister):
+            text = ("%s, a 74HC595, holds %s in its shift register" % (name, format(p.shift, "08b")))
+            if set(p.outputs) == {"-"}:
+                text += (", but its outputs drive nothing: %s." % ("OE is HIGH, so they are let go" if p._levels and
+                         p._levels["powered"] else "it has too little on its VCC to work"))
+            else:
+                text += (" and shows %s on Q7 to Q0 (the last it latched). It puts out %s at VCC and takes %s at "
+                         "GND." % (p.outputs, _si(r["source_amps"], "A"), _si(r["sink_amps"], "A")))
         elif isinstance(p, P.LightSensor):
             text = ("%s sees %g lux, so its resistance is %s; %s flows through it with %s across it."
                     % (name, p.lux, _si(p.ohms, "Ω"), _si(r["amps"], "A"), _si(r["volts"], "V")))

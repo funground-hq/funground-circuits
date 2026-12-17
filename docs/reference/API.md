@@ -25,6 +25,7 @@ before the values are the nets its ends join, in order.
 | `c.button(a, b, name=None)` | a, b | a switch that is closed only while held on the bench |
 | `c.potentiometer(a, wiper, b, ohms=10000, turn=0.5, name=None)` | end a, wiper, end b | `turn`: 0 puts the wiper at b, 1 at a |
 | `c.light_sensor(a, b, lux=300.0, name=None)` | a, b | `lux`: the light on it |
+| `c.shift_register(vcc, gnd, ser, srclk, rclk, q, oe="GND", srclr=None, q7s=None, name=None)` | VCC, GND, SER, SRCLK, RCLK, OE, SRCLR, Q0–Q7, Q7S | a 74HC595 (`U1`, ...); `q` is the nets of Q0 to Q7 (None or missing: left unwired); SRCLR is tied to VCC unless given. `part.outputs` is Q7 to Q0 as text (`-` while OE lets them go), `part.shift` and `part.storage` its two registers |
 | `c.capacitor(a, b, farads, start_volts=0.0, name=None)` | a, b | `farads`; `start_volts` its charge at the start |
 | `c.add(part, *nets)` *(developer)* | | any `Part` object |
 
@@ -104,6 +105,7 @@ with `onboard_led`, the L light on D13.
 | `nano.mode(pin, mode)` | `"input"`, `"input_pullup"` or `"output"` |
 | `nano.digital_read(pin)` | 1 or 0 from the pin's voltage (thresholds 3.0 V and 1.5 V; in between, the last reading) |
 | `nano.analog_read(pin)` | 0 to 1023 from the pin's voltage (10 bits, 5 V reference) |
+| `nano.shift_out(data, clock, value, bit_order="MSBFIRST")` | as Arduino's `shiftOut`: for each of the 8 bits, write `data`, then `clock` HIGH, then LOW. `"LSBFIRST"` sends bit 0 first |
 | `nano.volts(net)` | the voltage at any net now |
 | `nano.advance(seconds)` | move the circuit's time on (capacitors charge) |
 | `nano.now()` | solve for this moment without moving time; returns the Result (also `nano.result`) |

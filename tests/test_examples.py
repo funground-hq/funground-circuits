@@ -36,3 +36,11 @@ def test_bench_examples_draw(path):
     bench = namespace["bench"]
     assert bench.result is not None and bench.result.ok
     sys.modules.pop("serial", None)
+
+
+def test_the_shift_register_example_latches_and_counts(capsys):
+    runpy.run_path(str(EXAMPLES / "29_shift_register.py"))
+    out = capsys.readouterr().out
+    assert "shifted, not latched:  ...##...  shift register holds 10110001" in out
+    assert "latched:               #.##...#" in out and "count 5: .....#.#" in out
+    assert "all eight: ########" in out and "puts out 23.8 mA at VCC" in out

@@ -227,3 +227,63 @@ def test_the_arrows_can_be_hidden_and_the_bench_still_draws(sketch):
         bench.draw()
 
     sketch.in_a_frame(check)
+
+
+# --- a pin first written in draw(), after bench.update() (FC-S-057) -------------------------------------------------
+NEW_PIN = '''
+import funground as f
+import funground_circuits as circuits
+
+c = circuits.Circuit("new pin")
+board = circuits.Uno(c) if UNO else circuits.Nano(c, onboard_led=False)
+c.resistor("D2", "GND", 10_000)
+bench = circuits.Bench(board)
+bench.frame_seconds = 0.02
+frames = []
+
+
+def setup():
+    f.size(960, 600)
+
+
+def draw():
+    bench.update()
+    board.write(13 if UNO else 9, len(frames) % 2)     # this pin's first write, after the bench took its answer
+    bench.draw()
+    frames.append(bench.result)
+
+
+f.run()
+'''
+
+
+@pytest.mark.parametrize("uno", [True, False], ids=["uno pin 13", "nano pin 9"])
+def test_a_pin_first_written_after_update_is_drawn_that_same_frame(uno):
+    funground = pytest.importorskip("funground")
+    from funground import api
+
+    os.environ["FUNGROUND_HEADLESS"] = "1"
+    namespace = {"__name__": "__sketch__", "UNO": uno}
+    original = funground.run
+    funground.run = lambda **_: api.active_sketch().run_namespace(namespace, fps=1000, max_frames=4)
+    try:
+        exec(compile(NEW_PIN, "new_pin_sketch", "exec"), namespace)
+    finally:
+        funground.run = original
+    frames, board = namespace["frames"], namespace["board"]
+    pin = "D13" if uno else "D9"
+    assert len(frames) == 4
+    assert frames[0].v(pin) == pytest.approx(0.0, abs=0.01)        # the frame that first wrote it shows it
+    assert frames[1].v(pin) == pytest.approx(5.0, abs=0.05)
+    assert namespace["bench"].result is board.result                # what was drawn is the board's answer now
+
+
+def test_the_uno_l_light_buffer_has_a_flow_out_of_the_board():
+    """The L light's buffer is one-ended, like a pin: its current comes out of the board (it crashed the arrow)."""
+    from funground_circuits.board import Uno
+    c = circuits.Circuit("L light")
+    uno = Uno(c)
+    uno.write(13, 1)
+    buffer = next(p for p in c.parts if p.kind == "buffer")
+    fl = I.flow(buffer, uno.result.solution)
+    assert fl.source == I.BOARD and fl.to == buffer.nodes[0] and fl.amps > 1e-3

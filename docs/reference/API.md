@@ -27,7 +27,7 @@ before the values are the nets its ends join, in order.
 | `c.button(a, b, name=None)` | a, b | a switch that is closed only while held on the bench |
 | `c.potentiometer(a, wiper, b, ohms=10000, turn=0.5, name=None)` | end a, wiper, end b | `turn`: 0 puts the wiper at b, 1 at a |
 | `c.light_sensor(a, b, lux=300.0, name=None)` | a, b | `lux`: the light on it |
-| `c.mpu6050(vcc, gnd, sda, scl, pitch=0.0, roll=0.0, ad0=False, noise=False, gyro_bias=0.0, seed=0, name=None)` | VCC, GND, SDA, SCL | an MPU-6050 motion sensor module (`IMU1`, ...), a GY-521, at I2C address 0x68 (0x69 with `ad0`), asleep at first; tilt it with `pitch` and `roll` (degrees), turn it with `part.turn = (x, y, z)` (degrees a second); `celsius` sets its temperature; `noise` adds its datasheet noise (from `seed`), `gyro_bias` (°/s) offsets its turning |
+| `c.mpu6050(vcc, gnd, sda, scl, pitch=0.0, roll=0.0, ad0=False, noise=False, gyro_bias=0.0, seed=0, on="", at_mm=0.0, name=None)` | VCC, GND, SDA, SCL | an MPU-6050 motion sensor module (`IMU1`, ...), a GY-521, at I2C address 0x68 (0x69 with `ad0`), asleep at first; tilt it with `pitch` and `roll` (degrees), turn it with `part.turn = (x, y, z)` (degrees a second); `celsius` sets its temperature; `noise` adds its datasheet noise (from `seed`), `gyro_bias` (°/s) offsets its turning; `on="SERVO1"` makes it ride on that servo's load, `at_mm` from the shaft: it leans and turns with the load, feels its swing, and lags through its low-pass filter (`part.lag()`) |
 | `c.oled(vcc, gnd, sda, scl, sa0=False, name=None)` | VCC, GND, SDA, SCL | an SSD1306 128×64 OLED display module (`OLED1`, ...) at I2C address 0x3C (0x3D with `sa0`), dark at first; `part.picture()` gives the screen as 64 lines of `#` and `.`, `part.pixels()` as booleans, `part.lit(x, y)` one pixel; `part.dark` says why nothing shows |
 | `c.clock_module(vcc, gnd, sda, scl, time="2026-01-01 00:00:00", name=None)` | VCC, GND, SDA, SCL | a DS3231 clock module (`RTC1`, ...) at I2C address 0x68, holding `time` now; its 4.7 kΩ pull-ups on SDA and SCL; read and set it with the board's `i2c_read` and `i2c_write`. `part.now(circuit.time)` gives its `datetime` and day-of-week register; `celsius` sets the temperature it reports |
 | `c.lcd_backpack(vcc, gnd, sda, scl, address=0x27, contrast=0.85, name=None)` | VCC, GND, SDA, SCL | a 16×2 LCD with an I2C backpack (a PCF8574) at `address` (0x27, or 0x3F for the PCF8574A). Each byte written sets P0 RS, P1 R/W, P2 E, P3 backlight, P4–P7 D4–D7. `contrast` is its trimmer. `part.text()`, `part.screen()`, `part.controller` (the HD44780: `ignored` counts what came while it was busy), `part.port`, `part.backlight` |
@@ -51,7 +51,7 @@ before the values are the nets its ends join, in order.
 | `c.nmos(drain, gate, source, threshold=2.1, name=None)` | drain, gate, source | a 2N7000-like N-channel MOSFET (`M1`, ...); Repath only |
 | `c.regulator(inp, gnd, out, volts=5.0, name=None)` | in, gnd, out | a 7805-like linear regulator (`U1`, ...); Repath only |
 | `c.piezo(a, b, farads=20e-9, name=None)` | a, b | a passive piezo buzzer (`PZ1`, ...); play it with `board.tone` |
-| `c.servo(plus, gnd, signal, load="moving", angle=90.0, mass_g=0.0, arm_mm=0.0, upright=90.0, name=None)` | plus (red), gnd (brown), signal (orange) | an SG90-like servo: its arm, at `angle`, turns in the board's time carrying `mass_g` at `arm_mm` (straight above the shaft at `upright`), so it slows or stalls; `load` (idle, moving, stalled) says what it is doing, and made `stalled` its arm is held; `part.speed` in °/s; Repath only |
+| `c.servo(plus, gnd, signal, load="moving", angle=90.0, mass_g=0.0, arm_mm=0.0, upright=90.0, inertia_g_cm2=0.0, name=None)` | plus (red), gnd (brown), signal (orange) | an SG90-like servo: its arm, at `angle`, turns in the board's time carrying `mass_g` at `arm_mm` (straight above the shaft at `upright`) with `inertia_g_cm2` of the load's own about its centre, so it slows or stalls; `load` (idle, moving, stalled) says what it is doing, and made `stalled` its arm is held; `part.speed` in °/s, `part.lean` (angle less upright); the world can set `part.upright_turn` (°/s: the foot under it tilting); Repath only |
 | `c.tmp36(vs, out, gnd, celsius=25.0, name=None)` | vs, out, gnd | a TMP36 temperature sensor (`TEMP1`, ...); Repath only |
 | `c.ultrasonic(vcc, trig, echo, gnd, distance_cm=100.0, name=None)` | vcc, trig, echo, gnd | an HC-SR04 distance sensor (`US1`, ...); `None` means nothing in range; Repath only |
 | `c.i2c_lcd(vcc, gnd, sda, scl, address=0x27, pullups=True, name=None)` | vcc, gnd, sda, scl | a 16×2 display on an I2C backpack (`LCD1`, ...), with its own 4.7 kΩ pull-ups unless `pullups=False`; a compiled sketch fills it (`firmware.run`); Repath only |
@@ -245,7 +245,16 @@ The sketch's side, in plain Python with nothing C lacks: what SIM-33 turns into 
 |---|---|
 | `counts(data)` | the fourteen bytes read from 0x3B as seven signed numbers: acceleration x, y, z, temperature, turning x, y, z |
 | `pitch_from_accel(ax, ay, az)` | the pitch, in degrees, that gravity alone says |
-| `LeanFilter(alpha=0.98, bias=0.0)` | a complementary filter; `.calibrate(readings)` sets `bias` from still readings, `.update(reading, seconds)` returns the lean in degrees |
+| `LeanFilter(alpha=0.98, bias=0.0, gyro_lsb=131.0)` | a complementary filter; `.calibrate(readings)` sets `bias` from still readings, `.update(reading, seconds)` returns the lean in degrees and keeps `.rate` (°/s); `gyro_lsb` is 65.5 at ±500 °/s |
+
+### A body on a servo (`funground_circuits.body`, CIR-30)
+
+| Call | What it does |
+|---|---|
+| `Block(mass_g, centre_mm, size_mm=(across, along))` | a solid block, its centre `centre_mm` from the shaft; its own inertia `m·(a² + b²)/12` |
+| `Point(mass_g, at_mm)` | a small part, with no inertia of its own |
+| `Body(*pieces)` | `.mass_g`, `.centre_mm`, `.inertia_g_cm2` (its own, about its centre), `.about_shaft_g_cm2`; `.servo_load()` gives `c.servo(..., **body.servo_load())` its three numbers |
+| `STAND_IN` | physics' one-servo body: solids' block (48.9 g, 30 × 220 mm, centre 95.3 mm up) and the 2 g lean sensor at its centre (assumed) |
 
 ## Bench
 

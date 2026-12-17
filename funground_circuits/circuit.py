@@ -128,12 +128,13 @@ class Circuit:
         return self.add(P.LightSensor(name or self._auto("LDR"), lux=lux), a, b)
 
     def mpu6050(self, vcc, gnd, sda, scl, pitch=0.0, roll=0.0, ad0=False, noise=False, gyro_bias=0.0, seed=0,
-                name=None):
+                on="", at_mm=0.0, name=None):
         """An MPU-6050 motion sensor module (GY-521) at I2C address 0x68 (0x69 with ``ad0``): tilt it with ``pitch``
         and ``roll`` (degrees), turn it with ``part.turn`` (degrees a second about x, y, z). It starts asleep.
-        ``noise`` adds its datasheet noise to every reading (from ``seed``); ``gyro_bias`` (°/s) offsets its turning."""
+        ``noise`` adds its datasheet noise to every reading (from ``seed``); ``gyro_bias`` (°/s) offsets its turning.
+        ``on`` names a servo whose load it rides on, ``at_mm`` from its shaft: it then leans and turns with the load."""
         return self.add(P.MotionSensor6050(name or self._auto("IMU"), pitch=pitch, roll=roll, ad0=ad0, noise=noise,
-                                           gyro_bias=gyro_bias, seed=seed), vcc, gnd, sda, scl)
+                                           gyro_bias=gyro_bias, seed=seed, on=on, at_mm=at_mm), vcc, gnd, sda, scl)
 
     def oled(self, vcc, gnd, sda, scl, sa0=False, name=None):
         """An SSD1306 OLED display module, 128 by 64 pixels, at I2C address 0x3C (0x3D with ``sa0``). It starts dark;
@@ -246,12 +247,14 @@ class Circuit:
         """A passive piezo buzzer (a 27 mm disc): play it with ``board.tone(pin, hertz)``."""
         return self.add(P.Piezo(name or self._auto("PZ"), farads=farads), a, b)
 
-    def servo(self, plus, gnd, signal, load="moving", angle=90.0, mass_g=0.0, arm_mm=0.0, upright=90.0, name=None):
+    def servo(self, plus, gnd, signal, load="moving", angle=90.0, mass_g=0.0, arm_mm=0.0, upright=90.0,
+              inertia_g_cm2=0.0, name=None):
         """A hobby servo (SG90-like): ``load`` is "idle", "moving" or "stalled" (its arm held). Turn it with
         ``board.servo_write(pin, degrees)``: its arm, at ``angle``, turns as the board's time goes on, carrying
-        ``mass_g`` grams at ``arm_mm`` from its shaft (straight above it at ``upright`` degrees)."""
+        ``mass_g`` grams at ``arm_mm`` from its shaft (straight above it at ``upright`` degrees), with
+        ``inertia_g_cm2`` of the load's own about its centre (``funground_circuits.body`` gives all three)."""
         return self.add(P.Servo(name or self._auto("SERVO"), load=load, angle=angle, mass_g=mass_g, arm_mm=arm_mm,
-                                upright=upright), plus, gnd, signal)
+                                upright=upright, inertia_g_cm2=inertia_g_cm2), plus, gnd, signal)
 
     def tmp36(self, vs, out, gnd, celsius=25.0, name=None):
         """A TMP36 temperature sensor: ``out`` is 0.5 V plus 10 mV per degree Celsius."""
@@ -782,8 +785,8 @@ def _explain_servo(p, r, circuit):
     if p.held:
         arm += ", held so it cannot turn"
     elif p.mass_g and p.arm_mm:
-        arm += (", carrying %g g at %g mm (gravity pulls with %s, %d%% of the most it can push)"
-                % (p.mass_g, p.arm_mm, _si(abs(p.gravity_torque()), "N·m"),
+        arm += (", carrying %g g at %g mm, leaning %.1f degrees (gravity pulls with %s, %d%% of the most it can push)"
+                % (p.mass_g, p.arm_mm, p.lean, _si(abs(p.gravity_torque()), "N·m"),
                    round(100 * abs(p.gravity_torque()) / P.SERVO["stall_newton_metres"])))
     return ("%s is %s: %s. %s. It draws %s from its %s supply." % (p.name, p.load, told, arm, _si(r["amps"], "A"),
                                                                   _si(r["volts"], "V")))

@@ -37,8 +37,18 @@ function copy(dir, into, only) {
 copy(path.join(repo, "funground_circuits"), "/work/funground_circuits");
 // Only these files: the others need ngspice, funground or a checkout, which Pyodide does not have.
 const suites = ["test_circuits.py", "test_board.py", "test_instruments.py", "test_clock_domain.py",
-                "test_breadboard.py", "test_checks_breadboard.py"];
+                "test_lesson_11.py", "test_active_parts.py", "test_project_parts.py", "test_ultrasonic.py",
+                "test_power_parts.py", "test_inductor.py", "test_motor.py", "test_modules.py", "test_rtc.py",
+                "test_mpu6050.py", "test_oled.py", "test_lcd_backpack.py", "test_dht11.py", "test_slot_sensor.py",
+                "test_line_sensor.py", "test_shift_register.py", "test_motor_driver.py", "test_stepper.py",
+                "test_lcd.py", "test_i2c_lcd.py",
+                "test_rotary_encoder.py", "test_ds18b20.py", "test_touch_plate.py", "test_four_digit_display.py", "test_pixel_ring.py", "test_card_lock.py", "test_ir_remote.py",
+                "test_breadboard.py",
+                "test_checks_breadboard.py"];
 copy(path.join(repo, "tests"), "/work/tests", [...suites, "clock_fake.py"]);   // the clock's test stand-in (FC-S-017)
+py.FS.mkdirTree("/work/tests/firmware/arduino");                 // the compiled sketch the LCD tests run (FC-S-038)
+py.FS.writeFile("/work/tests/firmware/arduino/hello_lcd.hex",
+                fs.readFileSync(path.join(repo, "tests/firmware/arduino/hello_lcd.hex")));
 for (const extra of process.argv.slice(2)) {
   py.FS.writeFile(`/work/tests/${path.basename(extra)}`, fs.readFileSync(extra));
   suites.push(path.basename(extra));

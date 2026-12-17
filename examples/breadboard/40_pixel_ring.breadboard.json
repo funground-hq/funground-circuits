@@ -1,0 +1,18 @@
+{
+  "schema": "funground-circuits-breadboard/1",
+  "circuit": "A ring of colour pixels",
+  "breadboard": "half-size",
+  "parts": {
+    "ring": {"vdd": "T+2", "din": "b1", "gnd": "T-2"},
+    "brightness": {"a": "T+3", "wiper": "b2", "b": "T-3"},
+    "white": {"a": "b3", "b": "T-4"},
+    "R data": {"a": "b4", "b": "a1"}
+  },
+  "wires": [
+    ["pin:5V", "T+1"],
+    ["pin:GND", "T-1"],
+    ["pin:A0", "a2"],
+    ["pin:D2", "a3"],
+    ["pin:D6", "a4"]
+  ]
+}

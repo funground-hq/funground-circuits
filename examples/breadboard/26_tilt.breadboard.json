@@ -1,0 +1,14 @@
+{
+  "schema": "funground-circuits-breadboard/1",
+  "circuit": "Tilt",
+  "breadboard": "half-size",
+  "parts": {
+    "IMU1": {"vcc": "T+2", "gnd": "T-2", "sda": "b1", "scl": "b2"}
+  },
+  "wires": [
+    ["pin:5V", "T+1"],
+    ["pin:GND", "T-1"],
+    ["pin:A4", "a1"],
+    ["pin:A5", "a2"]
+  ]
+}

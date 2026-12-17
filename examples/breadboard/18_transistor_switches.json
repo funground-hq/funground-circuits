@@ -1,0 +1,157 @@
+{
+  "schema": "funground-circuits/1",
+  "name": "Five LEDs, switched by an NPN transistor",
+  "parts": [
+    {
+      "kind": "resistor",
+      "name": "R1",
+      "nodes": {
+        "a": "5V",
+        "b": "a1"
+      },
+      "params": {
+        "ohms": 150
+      }
+    },
+    {
+      "kind": "led",
+      "name": "LED1",
+      "nodes": {
+        "anode": "a1",
+        "cathode": "k"
+      },
+      "params": {
+        "color": "red",
+        "forward_volts": 2.0
+      }
+    },
+    {
+      "kind": "resistor",
+      "name": "R2",
+      "nodes": {
+        "a": "5V",
+        "b": "a2"
+      },
+      "params": {
+        "ohms": 150
+      }
+    },
+    {
+      "kind": "led",
+      "name": "LED2",
+      "nodes": {
+        "anode": "a2",
+        "cathode": "k"
+      },
+      "params": {
+        "color": "red",
+        "forward_volts": 2.0
+      }
+    },
+    {
+      "kind": "resistor",
+      "name": "R3",
+      "nodes": {
+        "a": "5V",
+        "b": "a3"
+      },
+      "params": {
+        "ohms": 150
+      }
+    },
+    {
+      "kind": "led",
+      "name": "LED3",
+      "nodes": {
+        "anode": "a3",
+        "cathode": "k"
+      },
+      "params": {
+        "color": "red",
+        "forward_volts": 2.0
+      }
+    },
+    {
+      "kind": "resistor",
+      "name": "R4",
+      "nodes": {
+        "a": "5V",
+        "b": "a4"
+      },
+      "params": {
+        "ohms": 150
+      }
+    },
+    {
+      "kind": "led",
+      "name": "LED4",
+      "nodes": {
+        "anode": "a4",
+        "cathode": "k"
+      },
+      "params": {
+        "color": "red",
+        "forward_volts": 2.0
+      }
+    },
+    {
+      "kind": "resistor",
+      "name": "R5",
+      "nodes": {
+        "a": "5V",
+        "b": "a5"
+      },
+      "params": {
+        "ohms": 150
+      }
+    },
+    {
+      "kind": "led",
+      "name": "LED5",
+      "nodes": {
+        "anode": "a5",
+        "cathode": "k"
+      },
+      "params": {
+        "color": "red",
+        "forward_volts": 2.0
+      }
+    },
+    {
+      "kind": "resistor",
+      "name": "RB",
+      "nodes": {
+        "a": "D9",
+        "b": "b"
+      },
+      "params": {
+        "ohms": 1000
+      }
+    },
+    {
+      "kind": "npn",
+      "name": "Q1",
+      "nodes": {
+        "collector": "k",
+        "base": "b",
+        "emitter": "GND"
+      },
+      "params": {
+        "saturation": 6.734e-15,
+        "beta": 416.4,
+        "beta_reverse": 0.7371,
+        "early_volts": 74.03
+      }
+    }
+  ],
+  "board": {
+    "type": "uno",
+    "onboard_led": true,
+    "pins": {
+      "D9": {
+        "mode": "output",
+        "level": 1
+      }
+    }
+  }
+}

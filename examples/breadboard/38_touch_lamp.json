@@ -1,0 +1,49 @@
+{
+  "schema": "funground-circuits/1",
+  "name": "A touch lamp",
+  "parts": [
+    {
+      "kind": "resistor",
+      "name": "R send",
+      "nodes": {
+        "a": "D4",
+        "b": "D2"
+      },
+      "params": {
+        "ohms": 1000000
+      }
+    },
+    {
+      "kind": "touch_plate",
+      "name": "foil",
+      "nodes": {
+        "plate": "D2",
+        "gnd": "GND"
+      },
+      "params": {
+        "touched": false,
+        "plate_farads": 1e-11,
+        "body_farads": 1e-10,
+        "start_volts": 0.0
+      }
+    }
+  ],
+  "board": {
+    "type": "uno",
+    "onboard_led": true,
+    "pins": {
+      "D4": {
+        "mode": "output",
+        "level": 0
+      },
+      "D2": {
+        "mode": "input",
+        "level": 1
+      },
+      "D13": {
+        "mode": "output",
+        "level": 0
+      }
+    }
+  }
+}

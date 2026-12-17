@@ -1,0 +1,189 @@
+{
+  "schema": "funground-circuits/1",
+  "name": "Modules",
+  "parts": [
+    {
+      "kind": "pir",
+      "name": "PIR1",
+      "nodes": {
+        "vcc": "5V",
+        "out": "D2",
+        "gnd": "GND"
+      },
+      "params": {
+        "motion": false
+      }
+    },
+    {
+      "kind": "sound_sensor",
+      "name": "MIC1",
+      "nodes": {
+        "vcc": "5V",
+        "out": "D3",
+        "gnd": "GND"
+      },
+      "params": {
+        "loud": false,
+        "low_when_loud": true
+      }
+    },
+    {
+      "kind": "battery",
+      "name": "B1",
+      "nodes": {
+        "plus": "6V",
+        "minus": "GND"
+      },
+      "params": {
+        "volts": 6,
+        "ohms": 0.0
+      }
+    },
+    {
+      "kind": "relay",
+      "name": "K1",
+      "nodes": {
+        "coil_a": "5V",
+        "coil_b": "K1_coil",
+        "com": "6V",
+        "no": "fan",
+        "nc": "nc"
+      },
+      "params": {
+        "ohms": 70.0,
+        "henries": 0.2,
+        "pull_in": 3.75,
+        "drop_out": 0.5,
+        "contact_ohms": 0.1
+      }
+    },
+    {
+      "kind": "diode",
+      "name": "DK1",
+      "nodes": {
+        "anode": "K1_coil",
+        "cathode": "5V"
+      },
+      "params": {
+        "saturation": 2.52e-09,
+        "emission": 1.752
+      }
+    },
+    {
+      "kind": "resistor",
+      "name": "RK1",
+      "nodes": {
+        "a": "D7",
+        "b": "K1_base"
+      },
+      "params": {
+        "ohms": 1000
+      }
+    },
+    {
+      "kind": "npn",
+      "name": "QK1",
+      "nodes": {
+        "collector": "K1_coil",
+        "base": "K1_base",
+        "emitter": "GND"
+      },
+      "params": {
+        "saturation": 6.734e-15,
+        "beta": 416.4,
+        "beta_reverse": 0.7371,
+        "early_volts": 74.03
+      }
+    },
+    {
+      "kind": "dc_motor",
+      "name": "FAN",
+      "nodes": {
+        "plus": "fan",
+        "minus": "GND"
+      },
+      "params": {
+        "ohms": 2.5,
+        "henries": 0.001,
+        "k": 0.005,
+        "inertia": 1e-06,
+        "friction": 6.25e-07,
+        "load_torque": 0.0,
+        "stalled": false
+      }
+    },
+    {
+      "kind": "resistor",
+      "name": "R1",
+      "nodes": {
+        "a": "D13",
+        "b": "led"
+      },
+      "params": {
+        "ohms": 220
+      }
+    },
+    {
+      "kind": "led",
+      "name": "LED1",
+      "nodes": {
+        "anode": "led",
+        "cathode": "GND"
+      },
+      "params": {
+        "color": "green",
+        "forward_volts": 2.2
+      }
+    },
+    {
+      "kind": "soil_probe",
+      "name": "S1",
+      "nodes": {
+        "a": "5V",
+        "b": "A0"
+      },
+      "params": {
+        "moisture": 1.0,
+        "dry_ohms": 1000000.0,
+        "wet_ohms": 5000.0
+      }
+    },
+    {
+      "kind": "resistor",
+      "name": "R2",
+      "nodes": {
+        "a": "A0",
+        "b": "GND"
+      },
+      "params": {
+        "ohms": 10000
+      }
+    }
+  ],
+  "board": {
+    "type": "uno",
+    "onboard_led": false,
+    "pins": {
+      "D2": {
+        "mode": "input",
+        "level": 0
+      },
+      "D3": {
+        "mode": "input",
+        "level": 0
+      },
+      "D7": {
+        "mode": "output",
+        "level": 0
+      },
+      "D13": {
+        "mode": "output",
+        "level": 1
+      },
+      "A0": {
+        "mode": "input",
+        "level": 0
+      }
+    }
+  }
+}

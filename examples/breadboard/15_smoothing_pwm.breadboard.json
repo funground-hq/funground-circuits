@@ -1,0 +1,16 @@
+{
+  "schema": "funground-circuits-breadboard/1",
+  "circuit": "Smoothing PWM",
+  "breadboard": "half-size",
+  "parts": {
+    "POT1": {"a": "T+2", "wiper": "b2", "b": "T-2"},
+    "C1": {"a": "b1", "b": "T-3"},
+    "R1": {"a": "b3", "b": "a1"}
+  },
+  "wires": [
+    ["pin:5V", "T+1"],
+    ["pin:GND", "T-1"],
+    ["pin:A0", "a2"],
+    ["pin:D9", "a3"]
+  ]
+}

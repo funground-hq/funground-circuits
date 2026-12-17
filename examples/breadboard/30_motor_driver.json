@@ -1,0 +1,106 @@
+{
+  "schema": "funground-circuits/1",
+  "name": "Motor driver",
+  "parts": [
+    {
+      "kind": "battery",
+      "name": "BAT1",
+      "nodes": {
+        "plus": "VM",
+        "minus": "GND"
+      },
+      "params": {
+        "volts": 9,
+        "ohms": 0.0
+      }
+    },
+    {
+      "kind": "l293d",
+      "name": "U1",
+      "nodes": {
+        "vcc1": "5V",
+        "vcc2": "VM",
+        "gnd": "GND",
+        "en12": "D9",
+        "en34": "GND",
+        "a1": "D7",
+        "a2": "D8",
+        "a3": "GND",
+        "a4": "GND",
+        "y1": "m1",
+        "y2": "m2",
+        "y3": "U1.Y3",
+        "y4": "U1.Y4"
+      },
+      "params": {
+        "high_ohms": 2.3333333333333335,
+        "low_ohms": 2.0,
+        "logic_ohms": 312.5
+      }
+    },
+    {
+      "kind": "resistor",
+      "name": "MOTOR",
+      "nodes": {
+        "a": "m1",
+        "b": "m2"
+      },
+      "params": {
+        "ohms": 20
+      }
+    },
+    {
+      "kind": "resistor",
+      "name": "R1",
+      "nodes": {
+        "a": "m1",
+        "b": "r"
+      },
+      "params": {
+        "ohms": 1000
+      }
+    },
+    {
+      "kind": "led",
+      "name": "FWD",
+      "nodes": {
+        "anode": "r",
+        "cathode": "m2"
+      },
+      "params": {
+        "color": "green",
+        "forward_volts": 2.2
+      }
+    },
+    {
+      "kind": "led",
+      "name": "REV",
+      "nodes": {
+        "anode": "m2",
+        "cathode": "r"
+      },
+      "params": {
+        "color": "red",
+        "forward_volts": 2.0
+      }
+    }
+  ],
+  "board": {
+    "type": "uno",
+    "onboard_led": false,
+    "pins": {
+      "D9": {
+        "mode": "output",
+        "level": 1
+      },
+      "D7": {
+        "mode": "output",
+        "level": 1
+      },
+      "D8": {
+        "mode": "output",
+        "level": 0
+      }
+    }
+  }
+}

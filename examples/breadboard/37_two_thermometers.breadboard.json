@@ -1,0 +1,15 @@
+{
+  "schema": "funground-circuits-breadboard/1",
+  "circuit": "Indoors and out",
+  "breadboard": "half-size",
+  "parts": {
+    "R pull-up": {"a": "T+2", "b": "b1"},
+    "indoors": {"vdd": "T+3", "dq": "c1", "gnd": "T-2"},
+    "outdoors": {"vdd": "T+4", "dq": "d1", "gnd": "T-3"}
+  },
+  "wires": [
+    ["pin:5V", "T+1"],
+    ["pin:GND", "T-1"],
+    ["pin:D2", "a1"]
+  ]
+}

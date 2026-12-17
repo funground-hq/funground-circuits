@@ -1,0 +1,17 @@
+{
+  "schema": "funground-circuits-breadboard/1",
+  "circuit": "Motor",
+  "breadboard": "half-size",
+  "parts": {
+    "B1": {"plus": "a1", "minus": "T-2"},
+    "Q1": {"collector": "c2", "base": "b3", "emitter": "T-3"},
+    "M1": {"plus": "b1", "minus": "a2"},
+    "D1": {"anode": "b2", "cathode": "c1"},
+    "RB": {"a": "b4", "b": "a3"}
+  },
+  "wires": [
+    ["pin:GND", "T-1"],
+    ["pin:5V", "T+1"],
+    ["pin:D9", "a4"]
+  ]
+}

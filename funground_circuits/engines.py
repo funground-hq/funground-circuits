@@ -41,13 +41,25 @@ class NativeEngine:
                       "the error in each stays under about 0.1 %. (The spike's native solver.)"),
     }
 
+    @staticmethod
+    def _refuse(circuit):
+        """A part only Repath solves (a transistor, a MOSFET, a regulator: FC-S-034) is refused by name, not solved
+        wrong."""
+        from .parts import native_refusal
+        for p in circuit.parts:
+            if getattr(p, "repath_only", False):
+                raise ValueError(native_refusal(p))
+
     def steady(self, circuit):
+        self._refuse(circuit)
         return circuit._native_steady()
 
     def instant(self, circuit):
+        self._refuse(circuit)
         return circuit._native_instant()
 
     def run(self, circuit, seconds, step):
+        self._refuse(circuit)
         return circuit._native_run(seconds, step)
 
 

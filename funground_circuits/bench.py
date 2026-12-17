@@ -215,6 +215,8 @@ class Bench:
                         self._pressing = p
                 elif isinstance(p, P.TouchPlate):
                     p.touched = pressed                 # a finger on the foil while the mouse is held on its card
+                elif isinstance(p, P.CardReader) and clicked:   # no card, then each card it knows in turn
+                    p.present = p.present + 1 if p.present + 1 < len(p.cards) else -1
                 elif isinstance(p, (P.Potentiometer, P.LightSensor, P.SoilProbe, P.HumiditySensor, P.SlotSensor,
                                     P.LineSensor, P.TemperatureProbe)) and clicked and slider:
                     self._dragging = (p, x, w)
@@ -364,6 +366,10 @@ class Bench:
             f.fill(*FAINT)
             f.text_size(10)
             f.text("hold to touch", x + 12, y + h - 8)
+        elif isinstance(p, P.CardReader):
+            f.fill(*FAINT)
+            f.text_size(10)
+            f.text("click to hold the next card", x + 12, y + h - 8)
 
     def _oled(self, p, x, y, w, h):
         """Its screen, a pixel a pixel, black with its lit pixels pale blue; under it, why it is dark if it is."""
@@ -748,6 +754,13 @@ class Bench:
                 # drawn on a rough eye curve (a quarter of full looks about half as bright); only the picture
                 f.fill(*(tuple(round(40 + 215 * (c / 255) ** 0.45) for c in rgb) if lit else (60, 58, 58)))
                 f.circle(x, y, max(3, min(7, 90 / n)))
+        elif isinstance(p, P.CardReader):               # the antenna's coil, and a card on it if one is held
+            f.rect(cx - 18, cy - 14, 36, 28, 3)
+            f.rect(cx - 12, cy - 8, 24, 16, 2)
+            if p.card is not None:
+                f.no_stroke()
+                f.fill(90, 120, 200, 200)
+                f.rect(cx - 8, cy - 20, 30, 20, 3)
         elif isinstance(p, P.LightSensor):
             f.rect(cx - 16, cy - 7, 32, 14)
             f.line(cx - 22, cy - 24, cx - 10, cy - 12)
@@ -765,11 +778,10 @@ class Bench:
             f.line(cx + 6, cy, cx + 14, cy)
             for k in (1, 2):
                 f.arc(cx + 10, cy, 10 * k + 6, 10 * k + 6, -40, 40)    # degrees, as funground takes them
-        elif isinstance(p, P.Servo):                   # a box with its arm, turned to the angle it is told
-            angle = P.servo_angle(self._signal_pin(p))
+        elif isinstance(p, P.Servo):                   # a box with its arm, where it has turned to (FC-S-060)
             f.rect(cx - 18, cy - 10, 36, 22, 3)
             f.circle(cx + 6, cy - 2, 8)
-            turn = math.radians(180 - (90 if angle is None else angle))
+            turn = math.radians(180 - p.angle)
             f.line(cx + 6, cy - 2, cx + 6 + 16 * math.cos(turn), cy - 2 - 16 * math.sin(turn))
         elif isinstance(p, P.Ultrasonic):              # its board, with the two round transducers on the front
             f.rect(cx - 24, cy - 12, 48, 24, 3)
@@ -1039,7 +1051,8 @@ def _kind_label(p, board="Nano"):
             "28byj48": "stepper (28BYJ-48)", "lcd1602": "16x2 LCD", "i2c_lcd": "16x2 display (I2C)",
             "ds18b20": "temperature (DS18B20)",
             "touch_plate": "touch plate (foil)",
-            "pixel_ring": "WS2812B pixel ring"}.get(p.kind, p.kind.replace("_", " "))
+            "pixel_ring": "WS2812B pixel ring",
+            "rc522": "RC522 card reader"}.get(p.kind, p.kind.replace("_", " "))
 
 
 def _value_label(p):
@@ -1058,7 +1071,7 @@ def _value_label(p):
     if isinstance(p, P.Piezo):
         return "piezo %s" % _si(p.farads, "F")
     if isinstance(p, P.Servo):
-        return "SG90 · %s" % p.load
+        return "SG90 · %s · arm %.0f°" % (p.load, p.angle)
     if isinstance(p, P.TMP36):
         return "TMP36 · %g °C" % p.celsius
     if isinstance(p, P.Ultrasonic):
@@ -1115,4 +1128,6 @@ def _value_label(p):
         return "28BYJ-48"
     if isinstance(p, P.PixelRing):
         return "%d pixels" % p.count
+    if isinstance(p, P.CardReader):
+        return ("card %s" % p.card.hex().upper()) if p.card is not None else "no card"
     return ""

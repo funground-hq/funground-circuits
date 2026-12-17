@@ -25,6 +25,7 @@ before the values are the nets its ends join, in order.
 | `c.button(a, b, name=None)` | a, b | a switch that is closed only while held on the bench |
 | `c.potentiometer(a, wiper, b, ohms=10000, turn=0.5, name=None)` | end a, wiper, end b | `turn`: 0 puts the wiper at b, 1 at a |
 | `c.light_sensor(a, b, lux=300.0, name=None)` | a, b | `lux`: the light on it |
+| `c.clock_module(vcc, gnd, sda, scl, time="2026-01-01 00:00:00", name=None)` | VCC, GND, SDA, SCL | a DS3231 clock module (`RTC1`, ...) at I2C address 0x68, holding `time` now; its 4.7 kΩ pull-ups on SDA and SCL; read and set it with the board's `i2c_read` and `i2c_write`. `part.now(circuit.time)` gives its `datetime` and day-of-week register; `celsius` sets the temperature it reports |
 | `c.capacitor(a, b, farads, start_volts=0.0, name=None)` | a, b | `farads`; `start_volts` its charge at the start |
 | `c.add(part, *nets)` *(developer)* | | any `Part` object |
 
@@ -106,6 +107,9 @@ with `onboard_led`, the L light on D13.
 | `nano.analog_read(pin)` | 0 to 1023 from the pin's voltage (10 bits, 5 V reference) |
 | `nano.volts(net)` | the voltage at any net now |
 | `nano.advance(seconds)` | move the circuit's time on (capacitors charge) |
+| `nano.i2c_write(address, data)` | an I2C write to the device at `address`, as fg_link's `I2C W` and Arduino's `Wire`: for a device with registers, the first byte is the register to start at. True if acknowledged. A4 and A5 become pulled-up inputs, as `Wire.begin()` makes them |
+| `nano.i2c_read(address, count, register=None)` | `count` bytes from `address`, from `register` if given (written first), as fg_link's `I2C R`; None if nothing answered |
+| `nano.i2c_problem` | why the last I2C transfer got no answer, in words: no device at the address, its SDA and SCL not on A4 and A5, a line not resting HIGH (naming an unpowered module whose pull-ups drag it down), or the device not powered |
 | `nano.now()` | solve for this moment without moving time; returns the Result (also `nano.result`) |
 | `nano.result` | the last `Result` |
 | `nano.pin(pin)` *(developer)* | the `Pin` part for a pin |

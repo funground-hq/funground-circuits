@@ -36,7 +36,7 @@ function copy(dir, into, only) {
 }
 copy(path.join(repo, "funground_circuits"), "/work/funground_circuits");
 // Only these files: the others need ngspice, funground or a checkout, which Pyodide does not have.
-const suites = ["test_circuits.py", "test_board.py", "test_instruments.py", "test_clock_domain.py"];
+const suites = ["test_circuits.py", "test_board.py", "test_instruments.py", "test_clock_domain.py", "test_rtc.py"];
 copy(path.join(repo, "tests"), "/work/tests", [...suites, "clock_fake.py"]);   // the clock's test stand-in (FC-S-017)
 for (const extra of process.argv.slice(2)) {
   py.FS.writeFile(`/work/tests/${path.basename(extra)}`, fs.readFileSync(extra));

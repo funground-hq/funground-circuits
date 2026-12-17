@@ -448,5 +448,178 @@ class Capacitor(Part):
         return {"volts": v, "amps": i, "watts": v * i}
 
 
+DS3231 = {"pullup_ohms": 4700.0, "supply_ohms": 45000.0, "celsius": 25.0}  # FC-S-043: a ZS-042 module, at 5 V
+
+
+def _bcd(n):
+    return ((n // 10) << 4) | (n % 10)
+
+
+def _from_bcd(b):
+    return (b >> 4) * 10 + (b & 0x0F)
+
+
+@dataclass
+class RealTimeClock(Part):
+    """A DS3231 real-time clock module (the ZS-042 kind, with a coin cell): a chip that keeps the date and time and
+    gives them over I2C at address 0x68, as numbers in its registers. Wire VCC, GND, SDA to A4 and SCL to A5. The
+    module carries its own 4.7 kilohm pull-ups on SDA and SCL. FC-S-043 (CIR-5).
+
+    Its registers, as its datasheet numbers them: 0 seconds, 1 minutes, 2 hours, 3 day of the week (1 to 7), 4 date,
+    5 month, 6 year (00 to 99), each in BCD (binary-coded decimal: each decimal digit in four bits, so 59 is 0x59);
+    7 to 13 its two alarms; 14 control; 15 status; 16 aging; 17 and 18 its temperature (whole degrees, then quarters)."""
+    time: str = "2026-01-01 00:00:00"                  # the date and time it holds at the circuit's time ``set_at``
+    weekday: int = 1                                   # its register 3 at that moment: 1 to 7, whatever the program says
+    set_at: float = 0.0
+    celsius: float = DS3231["celsius"]
+    pullup_ohms: float = DS3231["pullup_ohms"]
+    supply_ohms: float = DS3231["supply_ohms"]
+    address = 0x68
+    min_volts = 2.3                                    # its datasheet's lowest VCC
+    kind = "ds3231"
+    model_name = "DS3231"
+    terminals = ("vcc", "gnd", "sda", "scl")
+    fidelity = "simplified"
+    assumptions = ("Simplified: a register-level I2C device, at address 0x68. Its time is the circuit's own clock "
+                   "counted on from the moment it was set, exactly: a real DS3231 drifts by up to 2 ppm (about a "
+                   "minute a year). Its temperature is whatever ``celsius`` says, in quarters of a degree; a real one "
+                   "measures itself to within 3 degrees. Its alarms' registers keep what is written, but no alarm ever "
+                   "goes off. The bus is register by register, not bit by bit: no timing, no clock stretching. The "
+                   "module's 4.7 kilohm pull-ups and its draw (45 kilohms, about 110 microamps at 5 V) are on the "
+                   "circuit.")
+    units = {"time": ("", "date and time held"), "weekday": ("", "day of the week (its register 3)"),
+             "set_at": ("s", "circuit time it held that"), "celsius": ("°C", "temperature it reports"),
+             "pullup_ohms": ("Ω", "pull-ups on SDA and SCL"), "supply_ohms": ("Ω", "its own draw, as a resistance")}
+    sources = {"time": ("ideal", "funground's default: a new year"),
+               "weekday": ("ideal", "funground's default"),
+               "set_at": ("ideal", "funground's default: the start"),
+               "celsius": ("typical", "funground's default: a room"),
+               "pullup_ohms": ("typical", "a ZS-042 module's pull-ups (assumed)"),
+               "supply_ohms": ("datasheet", "DS3231 datasheet: 110 µA standby at 5 V, typical")}
+    model_values = (("address", 0x68, "", 0x68), ("min_volts", 2.3, "V", 2.3), ("drift", 2, "ppm", 2e-6), ("drift_a_year", 1, "minute", 60.0),
+                    ("temperature_accuracy", 3, "°C", 3.0), ("pullup_ohms", 4.7, "kΩ", DS3231["pullup_ohms"]),
+                    ("supply_ohms", 45, "kΩ", DS3231["supply_ohms"]), ("standby", 110, "µA", 110e-6),
+                    ("supply", 5, "V", 5.0), ("default_year", 2026, "", 2026.0), ("midnight", 0, "", 0.0),
+                    ("register", 3, "", 3.0))
+    unknowns = ("Its drift is not modelled: it keeps the circuit's time exactly.",
+                "The memory chip on the same module is not modelled, so nothing answers at its address.")
+
+    def __post_init__(self):
+        self.pointer = 0                               # the register the next read or write starts at
+        self.registers = [0] * 19
+        self.registers[14] = 0x1C                      # control at power-up (datasheet): INTCN and RS2, RS1 set
+        self.registers[15] = 0x88                      # status at power-up: OSF (it has stopped) and EN32kHz
+        self.hour_mode = 0                             # register 2's bit 6 as last written: 0 is 24-hour
+
+    def params(self):
+        return {"time": self.time, "weekday": self.weekday, "set_at": self.set_at, "celsius": self.celsius}
+
+    def stamp(self, s, x, t):
+        vcc, gnd, sda, scl = self.nodes
+        s.conductance(vcc, gnd, 1.0 / self.supply_ohms)
+        s.conductance(vcc, sda, 1.0 / self.pullup_ohms)
+        s.conductance(vcc, scl, 1.0 / self.pullup_ohms)
+
+    def dc_paths(self):
+        vcc, gnd, sda, scl = self.nodes
+        return [(vcc, gnd), (vcc, sda), (vcc, scl)]
+
+    def report(self, sol):
+        """``volts``: VCC to GND; ``amps``: what it draws, and its pull-ups give, from VCC."""
+        vcc, gnd, sda, scl = self.nodes
+        v = _voltage(sol, vcc, gnd)
+        i = v / self.supply_ohms + (_voltage(sol, vcc, sda) + _voltage(sol, vcc, scl)) / self.pullup_ohms
+        return {"volts": v, "amps": i, "watts": v * i}
+
+    # --- the chip, register by register --------------------------------------------------------------------------
+    def now(self, circuit_time):
+        """The date and time it holds at ``circuit_time``: a ``datetime``, and its day-of-week register."""
+        import datetime
+        start = datetime.datetime.fromisoformat(self.time)
+        elapsed = datetime.timedelta(seconds=int(circuit_time - self.set_at + 1e-9))
+        moment = start + elapsed
+        days = (moment.date() - start.date()).days
+        return moment, (self.weekday - 1 + days) % 7 + 1
+
+    def _set(self, moment, weekday, circuit_time):
+        self.time, self.weekday, self.set_at = moment.isoformat(sep=" "), weekday, circuit_time
+
+    def read_register(self, register, circuit_time):
+        moment, weekday = self.now(circuit_time)
+        if register == 0:
+            return _bcd(moment.second)
+        if register == 1:
+            return _bcd(moment.minute)
+        if register == 2:
+            if not self.hour_mode:
+                return _bcd(moment.hour)
+            twelve = moment.hour % 12 or 12
+            return 0x40 | (0x20 if moment.hour >= 12 else 0) | _bcd(twelve)
+        if register == 3:
+            return weekday
+        if register == 4:
+            return _bcd(moment.day)
+        if register == 5:
+            return _bcd(moment.month)
+        if register == 6:
+            return _bcd(moment.year % 100)
+        if register == 17:
+            return int(math.floor(self.celsius)) & 0xFF
+        if register == 18:
+            return (int(round((self.celsius - math.floor(self.celsius)) * 4)) & 3) << 6
+        return self.registers[register]
+
+    def write_register(self, register, byte, circuit_time):
+        moment, weekday = self.now(circuit_time)
+        try:
+            if register == 0:
+                moment = moment.replace(second=_from_bcd(byte & 0x7F))
+            elif register == 1:
+                moment = moment.replace(minute=_from_bcd(byte & 0x7F))
+            elif register == 2:
+                self.hour_mode = (byte >> 6) & 1
+                if self.hour_mode:
+                    hour = _from_bcd(byte & 0x1F) % 12 + (12 if byte & 0x20 else 0)
+                else:
+                    hour = _from_bcd(byte & 0x3F)
+                moment = moment.replace(hour=hour)
+            elif register == 3:
+                weekday = (byte & 0x07) or 1
+            elif register == 4:
+                moment = moment.replace(day=_from_bcd(byte & 0x3F))
+            elif register == 5:
+                moment = moment.replace(month=_from_bcd(byte & 0x1F))
+            elif register == 6:
+                moment = moment.replace(year=2000 + _from_bcd(byte))
+            elif register == 15:                       # OSF can only be cleared; the flags are the chip's own
+                self.registers[15] = (self.registers[15] & byte & 0x80) | (byte & 0x7B) | (self.registers[15] & 0x04)
+                return
+            elif register in (17, 18):
+                return                                 # its temperature is read-only
+            else:
+                self.registers[register] = byte
+                return
+        except ValueError:                             # a date that does not exist (31 in a short month): kept as was
+            return
+        self._set(moment, weekday, circuit_time)
+
+    def i2c_write(self, data, circuit_time):
+        """A write transfer after its address: the first byte sets the register pointer, the rest are written from
+        there, the pointer moving on (and wrapping after the last). Always acknowledged."""
+        if not data:
+            return
+        self.pointer = data[0] % len(self.registers)
+        for byte in data[1:]:
+            self.write_register(self.pointer, byte & 0xFF, circuit_time)
+            self.pointer = (self.pointer + 1) % len(self.registers)
+
+    def i2c_read(self, count, circuit_time):
+        out = []
+        for _ in range(count):
+            out.append(self.read_register(self.pointer, circuit_time))
+            self.pointer = (self.pointer + 1) % len(self.registers)
+        return out
+
+
 KINDS = {cls.kind: cls for cls in (Resistor, Switch, Potentiometer, LightSensor, VoltageSource, Diode, LED,
-                                   Capacitor)}
+                                   Capacitor, RealTimeClock)}

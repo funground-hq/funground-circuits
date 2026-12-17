@@ -110,6 +110,27 @@ V(plus) − V(minus) = volts, with `ohms` of internal resistance (0 by default: 
 or a closed switch is reported as a `short` and not solved: an ideal source would push an unlimited current. Give it
 some `ohms` (a 9 V battery is roughly 1 to 2 Ω) to see what a real short does.
 
+## Clock module (DS3231) · `simplified`
+
+`c.clock_module(vcc, gnd, sda, scl, time)`: a DS3231 on a ZS-042-style module, an I2C device at address 0x68. On the
+circuit it is its module: its draw from VCC (45 kΩ, about 110 µA at 5 V; datasheet: 110 µA standby) and its 4.7 kΩ
+pull-ups from SDA and SCL to VCC (assumed). On the bus it is register by register, as its datasheet numbers them:
+0 to 6 the time in BCD (seconds, minutes, hours with bit 6 for 12-hour mode and bit 5 for PM, day of the week 1 to 7,
+date, month, year 00 to 99 from 2000), 7 to 13 its alarms, 14 control (0x1C at power-up), 15 status (0x88 at power-up:
+OSF, which can only be cleared, and EN32kHz), 16 aging, 17 and 18 its temperature (whole degrees, then quarters in
+the top two bits). A write's first byte sets the register pointer; reads and writes move it on and wrap after 18. A
+date that does not exist (the 31st of February) is not taken.
+
+Its time is the circuit's own clock counted on from when it was set (`time` at `set_at`), exactly. Not modelled: its
+drift (up to 2 ppm), measuring its own temperature (it reports `celsius`, within 3 °C on a real one), its alarms going
+off, the bus's bit timing and clock stretching, and the memory chip on the same module (nothing answers there).
+
+**The board's I2C master** (`board.i2c_write`, `board.i2c_read`) answers only when the bus would work on a real board:
+the device's SDA and SCL on A4 and A5, both lines resting HIGH in the solved circuit (A4 and A5 are pulled-up inputs,
+as `Wire.begin()` leaves them), and the device powered (2.3 V for a DS3231). Otherwise it NACKs, and
+`board.i2c_problem` says which. Repath's own I2C bus is inside its simulated chip and takes only its built-in LCD, so
+these devices live in Python, for programs on the Python board and fg_link's `I2C W` and `I2C R`.
+
 ## Nano pin · `simplified`
 
 See [Nano_and_line_link.md](Nano_and_line_link.md): an output is 5 V or 0 V behind 25 Ω; an input leaks 100 MΩ; a

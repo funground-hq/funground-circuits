@@ -194,6 +194,11 @@ def netlist(circuit, capacitors_held, pins_switch):
             out += [_resistor(_inner(p, "upper"), a, w, upper), _resistor(_inner(p, "lower"), w, b, lower)]
         elif isinstance(p, P.Switch):
             out.append(_resistor(p.name, *p.nodes, p.on_ohms if p.closed else 1.0 / P.GMIN))
+        elif isinstance(p, P.RealTimeClock):          # its module, electrically: its draw and its two pull-ups
+            vcc, g, sda, scl = (_net(n) for n in p.nodes)
+            out += [_resistor(_inner(p, "supply"), vcc, g, p.supply_ohms),
+                    _resistor(_inner(p, "sda"), vcc, sda, p.pullup_ohms),
+                    _resistor(_inner(p, "scl"), vcc, scl, p.pullup_ohms)]
         elif isinstance(p, (P.Resistor, P.LightSensor)):
             out.append(_resistor(p.name, *p.nodes, p.ohms))
         else:

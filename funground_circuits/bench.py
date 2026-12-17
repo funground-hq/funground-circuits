@@ -291,6 +291,8 @@ class Bench:
             else:
                 lines[0] = "%s · %s" % (p.mode.replace("_", " "), ("HIGH" if p.level else "LOW") if p.mode ==
                                         "output" else "reads %d" % self.nano._last_read.get(p.nodes[0], 0))
+        elif isinstance(p, P.RealTimeClock):
+            lines.append(p.now(self.circuit.time)[0].strftime("%Y-%m-%d %H:%M:%S"))
         else:
             lines.append("P  " + _si(r["watts"], "W"))
         if hasattr(self.result.solution, "pieces"):   # a pin is doing PWM: every meter shows the average, as a real one
@@ -562,7 +564,7 @@ def _kind_label(p, board="Nano"):
         return "on the board"
     if isinstance(p, P.Switch) and p.momentary:
         return "push button"
-    return {"led": "LED", "light_sensor": "light sensor (LDR)"}.get(p.kind, p.kind.replace("_", " "))
+    return {"led": "LED", "light_sensor": "light sensor (LDR)", "ds3231": "clock (DS3231, I2C)"}.get(p.kind, p.kind.replace("_", " "))
 
 
 def _value_label(p):
@@ -570,6 +572,8 @@ def _value_label(p):
         return "%s LED" % p.color
     if isinstance(p, P.LightSensor):
         return _si(p.ohms, "Ω")
+    if isinstance(p, P.RealTimeClock):
+        return "DS3231 · 0x68"
     if isinstance(p, (P.Resistor, P.Potentiometer)):
         return _si(p.ohms, "Ω")
     if isinstance(p, P.Capacitor):

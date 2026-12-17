@@ -55,6 +55,7 @@ Short of time, or want a goal? [The learner ladder](ladder/README.md) takes one 
 | 11 | [Measuring](11_measuring.md) | Current arrows, a voltmeter, the scope's cursor; measuring τ | 20 |
 | 12 | [Nano or Uno](12_nano_or_uno.md) | The same chip on a bigger board: what changes, and a wiring picture | 10 |
 | 13 | [Is my program right?](13_is_my_program_right.md) | Checks the simulator runs: which failed, and when | 15 |
+| 22 | [A clock on I2C](22_a_clock_on_i2c.md) | Talking to a part over a bus: addresses, registers and BCD | 25 |
 
 ## Words you will meet
 
@@ -86,6 +87,8 @@ Each word is explained again in the lesson where it first comes up.
 | **voltage divider** | Two resistances in series. The voltage between them is a fraction of the whole. |
 | **ADC** | The analogue-to-digital converter: it turns a voltage from 0 to 5 V into a number from 0 to 1023. |
 | **light sensor** (LDR) | A light-dependent resistor: the more light on it, the lower its resistance. |
+| **I2C** | A two-wire bus (SDA and SCL, on A4 and A5) shared by parts that each answer at their own address. |
+| **register** | A numbered byte inside a part, read or written over a bus. |
 | **lux** | How much light falls on something. About 1 in a dark room, 300 at a desk. |
 | **floating** | A net joined to nothing that sets its voltage. A meter there reads nonsense. |
 | **pull-up resistor** | A resistor from an input up to 5 V, so the input reads HIGH when nothing else pulls it down. |

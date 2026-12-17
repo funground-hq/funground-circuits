@@ -79,6 +79,11 @@ class Circuit:
     def light_sensor(self, a, b, lux=300.0, name=None):
         return self.add(P.LightSensor(name or self._auto("LDR"), lux=lux), a, b)
 
+    def clock_module(self, vcc, gnd, sda, scl, time="2026-01-01 00:00:00", name=None):
+        """A DS3231 real-time clock module at I2C address 0x68, holding ``time`` ("YYYY-MM-DD hh:mm:ss") now. Its
+        SDA and SCL go to the board's A4 and A5; read and set it with ``board.i2c_read`` and ``board.i2c_write``."""
+        return self.add(P.RealTimeClock(name or self._auto("RTC"), time=time, set_at=self.time), vcc, gnd, sda, scl)
+
     def potentiometer(self, a, wiper, b, ohms=10000, turn=0.5, name=None):
         return self.add(P.Potentiometer(name or self._auto("POT"), ohms=ohms, turn=turn), a, wiper, b)
 
@@ -528,6 +533,15 @@ class Result:
                 name, _si(r["volts"], "V"), _si(r["amps"], "A"), round(100 * p.brightness(self.solution))))
         elif isinstance(p, P.VoltageSource):
             text = "%s gives %s into the circuit at %s." % (name, _si(r["amps"], "A"), _si(r["volts"], "V"))
+        elif isinstance(p, P.RealTimeClock):
+            moment, weekday = p.now(self.circuit.time)
+            sda, scl = p.nodes[2:4]
+            text = ("%s, a DS3231 at I2C address 0x68, holds %s (day %d of the week). It is powered with %s and draws "
+                    "%s, its pull-ups included." % (name, moment.isoformat(sep=" "), weekday, _si(r["volts"], "V"),
+                                                    _si(r["amps"], "A")))
+            if (sda, scl) != ("A4", "A5"):
+                text += (" Its SDA is on %s and its SCL on %s, so a board cannot reach it: they go to A4 and A5."
+                         % (sda, scl))
         elif isinstance(p, P.LightSensor):
             text = ("%s sees %g lux, so its resistance is %s; %s flows through it with %s across it."
                     % (name, p.lux, _si(p.ohms, "Ω"), _si(r["amps"], "A"), _si(r["volts"], "V")))

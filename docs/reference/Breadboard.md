@@ -135,7 +135,7 @@ layout.wire("T+3", "T-3", on_purpose=True)                           # a wire ac
 |---|---|
 | an LED turned round | `reversed`: "LED1 is reverse biased: its cathode is 5 V above its anode"; `lit` fails |
 | a resistor with both legs in one column | the resistor joins D9 to D9; `open`: "The anode end of LED1 (net a) is not joined to anything"; `lit` fails |
-| a wire across the rails | `over_rating`: "5V supply carries 98 A, more than the 500 mA it is rated for". A real USB port would cut the power; the simulator keeps going and says so |
+| a wire across the rails | first `short`: "5V supply is shorted: something joins its two ends with almost no resistance, so it pushes all it can, 98 A through its own 50 mΩ, and only 98 mV is left across them"; then `over_rating`: "more than the 500 mA it is rated for". A real USB port would cut the power; the simulator keeps going and says so |
 
 `examples/breadboard/mistakes_on_purpose.py` makes all three on lesson 13's night light. For each, it shows the
 refusal you get as a slip, then the program's run on what the breadboard builds.

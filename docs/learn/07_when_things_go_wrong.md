@@ -132,6 +132,10 @@ current. A real battery would get hot and its voltage would fall.
 A **short circuit** joins two nets with (almost) no resistance. Ohm's law says I = V ÷ R, and R is almost 0, so the
 current is enormous. The solver stops here: `result.ok` is `False`, and there are no voltages to show.
 
+A source with a little resistance of its own (`c.battery("plus", "GND", 9, ohms=0.5)`, or a board's 5V pin) can be
+solved even when shorted. Then you do get an answer, still a `short` and listed first: all the current it can push,
+and almost no voltage left across it.
+
 ## 6. `no_ground`: nothing called GND
 
 ```
@@ -200,7 +204,9 @@ FAIL  LED1 is lit at 1.5 s (at 1.500 s): it carries 0.00 mA
 
 (Long lines are wrapped here.)
 
-The wire across the rails is the worst one: `5V supply carries 98 A, more than the 500 mA it is rated for`. A
+The wire across the rails is the worst one. It is a `short` (section 5), on a real supply this time: one with a
+little resistance of its own, so there is an answer, and a frightening one: `5V supply is shorted: ... it pushes
+all it can, 98 A through its own 50 mΩ`, then `5V supply carries 98 A, more than the 500 mA it is rated for`. A
 real USB port cuts the power, or worse. Here, nothing is harmed.
 
 ## Your turn

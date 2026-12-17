@@ -51,6 +51,8 @@ def test_a_short_across_the_rails_on_purpose_overloads_the_supply():
     layout.wire("T+3", "T-3", on_purpose=True)
     built = bb.build(layout)
     assert "wires join the board's GND and 5V pins on the breadboard: a short" in built.differences()[0]
+    first = built.circuit.board.now().problems[0]      # a learner reads "short" first
+    assert first.kind == "short" and first.part == "5V supply" and "is shorted" in str(first)
     [over] = [q for q in problems(built, "over_rating") if q.part == "5V supply"]
     assert "more than the 500 mA it is rated for" in str(over)
     assert not [q for q in problems(built, "over_rating") if q.part.startswith("breadboard join")]   # a wire
@@ -111,4 +113,4 @@ def test_the_example_makes_three_mistakes_and_shows_each_one_s_consequence():
     refusal, report, problems = seen["A resistor with both legs in one column"]
     assert not report.passed and any("open circuit" in p for p in problems)
     refusal, report, problems = seen["A wire across the rails"]
-    assert any("5V supply carries" in p and "500 mA" in p for p in problems)
+    assert "5V supply is shorted" in problems[0] and any("5V supply carries" in p and "500 mA" in p for p in problems)

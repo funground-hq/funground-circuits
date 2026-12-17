@@ -10,6 +10,8 @@ from . import parts as P
 from .instruments import flow, rating_known, unknown_rating_note
 from .solver import GROUND_NAMES, AveragedSolution, SolveError, solve
 
+SHORTED_BELOW = 0.1   # a source with resistance of its own and under a tenth of its volts left across it is shorted
+
 SCHEMA = "funground-circuits/1"
 
 # Time steps (docs/developer/Time_Steps.md). After anything changes, a tiny backward Euler step, then trapezoidal
@@ -473,6 +475,15 @@ class Result:
                 p, t = touching[0]
                 found.append(Problem("open", p.name, "The %s end of %s (net %s) is not joined to anything, so no "
                                      "current can flow through %s (an open circuit)." % (t, p.name, n, p.name)))
+        for p in self.circuit.parts:                   # a real source shorted: solved, and said first (FC-S-004j)
+            if isinstance(p, P.VoltageSource) and p.ohms > 0 and p.volts > 0:
+                r = P.report(p, self.solution)
+                if r["amps"] > 0 and r["volts"] < SHORTED_BELOW * p.volts:
+                    found.insert(0, Problem(
+                        "short", p.name, "%s is shorted: something joins its two ends with almost no resistance, so "
+                        "it pushes all it can, %s through its own %s, and only %s is left across them. Find what joins "
+                        "them and take it out." % (p.name, _si(r["amps"], "A"), _si(p.ohms, "Ω"),
+                                                   _si(r["volts"], "V"))))
         floating = set(self.circuit.floating_nets())
         for n in sorted(floating):
             found.append(Problem("floating", n, "%s is not joined to anything that sets its voltage (an open "

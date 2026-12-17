@@ -20,6 +20,8 @@ import math
 import random
 from dataclasses import dataclass, field
 
+from .sensing import Figure, Lag, Noise, saturate
+
 THERMAL_VOLTAGE = 1.380649e-23 * 300.15 / 1.602176634e-19   # kT/q at 27 °C (25.865 mV), as SPICE uses
 GMIN = 1e-12                     # a tiny leak (siemens) across every junction and open gap, so no node is ever cut off
 
@@ -1278,32 +1280,91 @@ TMP36_RANGE = (2.7, 5.5)         # volts: the supply it works from (datasheet)
 @dataclass
 class TMP36(_RepathOnly):
     """A TMP36 temperature sensor: its output is 0.5 V plus 10 mV for every degree Celsius, from -40 to 125 °C, while
-    its supply is between 2.7 and 5.5 V."""
+    its supply is between 2.7 and 5.5 V.
+
+    Its range, error, noise and response (CIR-16, :data:`FIGURES`): past -40 or 125 °C its output stops at 0.1 or
+    1.75 V; ``error_celsius`` reads that much off, as a real one does (its datasheet: within 2 °C); ``noise=True``
+    adds 0.5 mV (typical) from ``seed``; ``respond=True`` makes it follow the air with a time constant of a minute
+    (typical, its small plastic package in still air). Off by default: it reads the air at once, exactly."""
     celsius: float = 25.0
+    error_celsius: float = 0.0
+    respond: bool = False
+    noise: bool = False
+    seed: int = 0
     kind = "tmp36"
     terminals = ("vs", "out", "gnd")
     fidelity = "typical"
     assumptions = ("The datasheet's line, 0.5 V at 0 °C and 10 mV per degree, held at its output by an amplifier "
                    "powered from its supply (so what the output gives is drawn from vs, and the output cannot rise "
-                   "above vs), drawing 50 microamps for itself. It answers at once, with no error and no "
-                   "self-heating. Below its supply's 2.7 V it would not work: that is reported, not modelled.")
+                   "above vs), drawing 50 microamps for itself. Its range is -40 to 125 °C (datasheet): past it, the "
+                   "output stops at its ends (assumed: the sheet says nothing beyond). It reads ``error_celsius`` "
+                   "off (the datasheet allows 2 °C). With ``noise``, 0.5 mV rms on its output (typical; assumed), "
+                   "a fresh draw each moment. With ``respond``, it follows the air with a 60 s time constant "
+                   "(typical for its small plastic package in still air; assumed), taken at the start of each run; otherwise at once. "
+                   "No self-heating. Below its supply's 2.7 V it would not work: that is reported, not modelled.")
     rating: Rating = field(default_factory=lambda: Rating(source="TMP36 datasheet: 2.7 to 5.5 V supply",
                                                          label="datasheet"))
-    units = {"celsius": ("°C", "temperature")}
-    sources = {"celsius": ("typical", "funground's default: a room")}
+    units = {"celsius": ("°C", "temperature"), "error_celsius": ("°C", "how far off it reads"),
+             "respond": ("", "follows a change slowly, as a real one"), "noise": ("", "its noise on every reading"),
+             "seed": ("", "where its noise starts")}
+    sources = {"celsius": ("typical", "funground's default: a room"),
+               "error_celsius": ("ideal", "funground's default: none (its datasheet allows 2 °C)"),
+               "respond": ("ideal", "funground's default: at once"),
+               "noise": ("ideal", "funground's default: no noise"),
+               "seed": ("ideal", "funground's default: 0")}
     model_values = (("offset_volts", 0.5, "V", 0.5), ("zero_celsius", 0, "°C", 0.0), ("per_degree", 10, "mV", 0.010),
                     ("supply_amps", 50, "µA", 50e-6),
-                    ("min_supply", 2.7, "V", TMP36_RANGE[0]))
-    unknowns = ("Its accuracy is not modelled: a real one reads a degree or two off.",
-                "How much current its output can give is not known: the model gives whatever the load takes.",
-                "It warms itself a little and follows the air slowly; the model does neither.")
+                    ("min_supply", 2.7, "V", TMP36_RANGE[0]), ("low", -40, "°C", -40.0), ("high", 125, "°C", 125.0),
+                    ("accuracy", 2, "°C", 2.0), ("noise", 0.5, "mV", 0.5e-3), ("time_constant", 60, "s", 60.0))
+    unknowns = ("How much current its output can give is not known: the model gives whatever the load takes.",
+                "How fast it follows the air depends on how it is mounted and how the air moves; the figure is a "
+                "guess for one case.",
+                "It warms itself a little; the model does not.")
+    FIGURES = {
+        "low": Figure(-40.0, "°C", "datasheet", "TMP36: -40 to +125 °C"),
+        "high": Figure(125.0, "°C", "datasheet", "TMP36: -40 to +125 °C"),
+        "accuracy": Figure(2.0, "°C", "datasheet", "TMP36: within 2 °C over its range (1 °C at 25 °C)"),
+        "noise": Figure(0.5e-3, "V rms", "typical", "on its output (assumed: no noise figure is given here)"),
+        "time_constant": Figure(60.0, "s", "typical", "its small plastic package (TO-92) in still air (assumed; moving air is quicker)"),
+    }
+
+    def __post_init__(self):
+        self._lag = Lag(self.FIGURES["time_constant"].value)
+        self._noise = Noise(self.seed)
+        self._sensed = None                        # its output now, while responding or noisy
+
+    def reading_celsius(self, celsius=None):
+        """The temperature it reads, settled, at ``celsius`` (the air's by default): with its error, in its range."""
+        celsius = self.celsius if celsius is None else celsius
+        return saturate(celsius + self.error_celsius, self.FIGURES["low"].value, self.FIGURES["high"].value)
 
     @property
     def out_volts(self):
-        return 0.5 + 0.010 * self.celsius
+        """Its output now: 0.5 V and 10 mV a degree of what it reads (or, responding or noisy, where it has got to)."""
+        if self._sensed is not None:
+            return self._sensed
+        return 0.5 + 0.010 * self.reading_celsius()
+
+    def sense_at(self, time):
+        """The circuit's time is ``time`` (the circuit calls this before each solve): move its response on."""
+        if not (self.respond or self.noise):
+            self._sensed = None
+            self._lag.reset()
+            return
+        reads = self._lag.follow(self.reading_celsius(), time) if self.respond else self.reading_celsius()
+        volts = 0.5 + 0.010 * reads
+        if self.noise:
+            volts += self._noise.at(time, self.FIGURES["noise"].value)
+        self._sensed = volts
+
+    def state(self):
+        return None if self._sensed is None else round(self._sensed, 9)
 
     def params(self):
-        return {"celsius": self.celsius}
+        out = {"celsius": self.celsius}
+        if self.error_celsius or self.respond or self.noise or self.seed:     # a document without them reads as before
+            out.update(error_celsius=self.error_celsius, respond=self.respond, noise=self.noise, seed=self.seed)
+        return out
 
     def dc_paths(self):
         vs, out, gnd = self.nodes
@@ -1327,43 +1388,86 @@ ULTRASONIC = {"supply_amps": 0.015, "trigger_seconds": 10e-6, "no_echo_seconds":
 class Ultrasonic(_RepathOnly):
     """An HC-SR04 ultrasonic distance sensor. A HIGH pulse of at least 10 µs on ``trig`` makes it send a burst of
     sound; ``echo`` then goes HIGH for as long as the sound takes to reach the nearest thing and come back.
-    ``distance_cm`` is where that thing is; None means nothing in range (the echo then lasts 38 ms)."""
+    ``distance_cm`` is where that thing is; None means nothing in range (the echo then lasts 38 ms).
+
+    Its range, noise and delay (CIR-16, :data:`FIGURES`): it measures from 2 to 400 cm; nearer or further, no echo
+    comes back and it gives up after 38 ms, as a real one does. ``noise=True`` makes each measurement wander by 3 mm
+    (its datasheet's accuracy) from ``seed``; ``respond=True`` adds its burst, eight cycles of 40 kHz (200 µs),
+    before the echo rises. Off by default: each echo is exact and starts at once."""
     distance_cm: float | None = 100.0
+    noise: bool = False
+    respond: bool = False
+    seed: int = 0
     kind = "hcsr04"
     terminals = ("vcc", "trig", "echo", "gnd")
     fidelity = "simplified"
     assumptions = ("Sound at 343 m/s (air at 20 °C), so the echo lasts 58 µs for every centimetre; 38 ms when "
                    "nothing is in its range of 2 to 400 cm. It draws 15 mA, its trig input is 10 kilohms to gnd "
                    "(assumed), and its echo is driven to its own supply when HIGH. It needs 4.5 V or more and a trig "
-                   "pulse of 10 µs or more. The sound's spread, angle and what it bounces off are not modelled.")
+                   "pulse of 10 µs or more. With ``noise`` each measurement is off by 0.3 cm rms (its datasheet's 3 mm "
+                   "accuracy, taken as the noise), a fresh draw each time it measures. With ``respond`` the echo rises "
+                   "after its burst, eight cycles of sound at 40 kHz (datasheet), not at once. The sound's spread, "
+                   "angle and what it bounces off are not modelled.")
     rating: Rating = field(default_factory=Rating)
-    units = {"distance_cm": ("cm", "distance to the nearest thing")}
-    sources = {"distance_cm": ("typical", "funground's default: a metre away")}
+    units = {"distance_cm": ("cm", "distance to the nearest thing"), "noise": ("", "each measurement a little off"),
+             "respond": ("", "its burst before the echo"), "seed": ("", "where its noise starts")}
+    sources = {"distance_cm": ("typical", "funground's default: a metre away"),
+               "noise": ("ideal", "funground's default: exact"), "respond": ("ideal", "funground's default: at once"),
+               "seed": ("ideal", "funground's default: 0")}
     model_values = (("sound_speed", 343, "m/s", SOUND_METRES_PER_SECOND), ("air_celsius", 20, "°C", 20.0),
                     ("per_cm", 58, "µs", 2 * 0.01 / SOUND_METRES_PER_SECOND),
                     ("no_echo", 38, "ms", ULTRASONIC["no_echo_seconds"]), ("min_cm", 2, "cm", 2.0),
                     ("max_cm", 400, "cm", 400.0), ("supply_amps", 15, "mA", ULTRASONIC["supply_amps"]),
                     ("trig_ohms", 10, "kΩ", ULTRASONIC["trig_ohms"]),
                     ("min_supply", 4.5, "V", ULTRASONIC["min_supply"]),
-                    ("trigger", 10, "µs", ULTRASONIC["trigger_seconds"]))
+                    ("trigger", 10, "µs", ULTRASONIC["trigger_seconds"]), ("accuracy", 3, "mm", 0.003),
+                    ("noise_cm", 0.3, "cm", 0.3), ("burst_cycles", 8, "", 8.0), ("burst_hz", 40, "kHz", 40e3))
+    FIGURES = {
+        "min_cm": Figure(2.0, "cm", "datasheet", "HC-SR04: 2 cm to 400 cm"),
+        "max_cm": Figure(400.0, "cm", "datasheet", "HC-SR04: 2 cm to 400 cm"),
+        "no_echo": Figure(0.038, "s", "datasheet", "HC-SR04: a 38 ms echo when nothing is in range"),
+        "noise_cm": Figure(0.3, "cm rms", "typical", "its datasheet's 3 mm accuracy, taken as the noise"),
+        "burst": Figure(8 / 40e3, "s", "datasheet", "HC-SR04: eight cycles of 40 kHz sound before it listens"),
+    }
     unknowns = ("Soft or angled things that send little sound back are not modelled: every echo comes back.",
                 "The speed of sound changes with the air's temperature; the model keeps it fixed.")
 
     def __post_init__(self):
         self.echoing = False                           # True while its echo is HIGH (the board's pulse_in sets it)
+        self._noise = Noise(self.seed)
 
     def params(self):
-        return {"distance_cm": self.distance_cm}
+        out = {"distance_cm": self.distance_cm}
+        if self.noise or self.respond or self.seed:    # a document without them reads as before
+            out.update(noise=self.noise, respond=self.respond, seed=self.seed)
+        return out
+
+    def burst_seconds(self):
+        """How long after its trig the echo rises: its burst with ``respond``, otherwise at once."""
+        return self.FIGURES["burst"].value if self.respond else 0.0
+
+    def measured_cm(self, time=None):
+        """The distance it measures at the circuit's ``time``: the thing's, a little off with ``noise``; None when
+        nothing is in its range (nearer than 2 cm or further than 400)."""
+        if self.distance_cm is None:
+            return None
+        cm = self.distance_cm
+        if self.noise:
+            cm += self._noise.at(time, self.FIGURES["noise_cm"].value)
+        if not self.FIGURES["min_cm"].value <= cm <= self.FIGURES["max_cm"].value:
+            return None
+        return cm
 
     def state(self):
         return self.echoing
 
-    def echo_seconds(self):
-        """How long the echo stays HIGH: there and back at the speed of sound, or 38 ms with nothing in range."""
-        low, high = ULTRASONIC["range_cm"]
-        if self.distance_cm is None or not low <= self.distance_cm <= high:
+    def echo_seconds(self, time=None):
+        """How long the echo stays HIGH: there and back at the speed of sound, or 38 ms with nothing in range. With
+        ``noise``, as measured at the circuit's ``time``."""
+        cm = self.measured_cm(time)
+        if cm is None:
             return ULTRASONIC["no_echo_seconds"]
-        return 2 * self.distance_cm / 100.0 / SOUND_METRES_PER_SECOND
+        return 2 * cm / 100.0 / SOUND_METRES_PER_SECOND
 
     def dc_paths(self):
         vcc, trig, echo, gnd = self.nodes
@@ -1980,13 +2084,24 @@ class HumiditySensor(Part):
     temperature (whole °C, then tenths), and a checksum, the low byte of the other four added up. FC-S-046 (CIR-5).
 
     ``celsius`` and ``humidity`` are what it feels. It answers once it has been powered a second (``powered_at`` is
-    when that began, in the circuit's time), and at most once a second."""
+    when that began, in the circuit's time), and at most once a second.
+
+    Its range, error, noise and response (CIR-16, :data:`FIGURES`): it sends 0 to 50 °C and 20 to 90 %, in whole
+    numbers; ``error_celsius`` and ``error_humidity`` read that much off (its datasheet: within 2 °C and 5 %);
+    ``noise=True`` makes each reading wander (typical: 0.5 °C and 1 % rms, from ``seed``); ``respond=True`` makes it
+    follow a change with time constants of 10 s for humidity (datasheet) and 15 s for temperature (typical). Off by
+    default: it reads exactly, at once."""
     celsius: float = DHT11["celsius"]
     humidity: float = DHT11["humidity"]
     module: bool = True
     powered_at: float = 0.0
     pullup_ohms: float = DHT11["pullup_ohms"]
     supply_ohms: float = DHT11["supply_ohms"]
+    error_celsius: float = 0.0
+    error_humidity: float = 0.0
+    respond: bool = False
+    noise: bool = False
+    seed: int = 0
     min_volts = 3.0                                    # its datasheet's lowest VCC
     settle_seconds = 1.0                               # after power, and between two readings
     kind = "dht11"
@@ -1994,32 +2109,86 @@ class HumiditySensor(Part):
     fidelity = "simplified"
     assumptions = ("Simplified: a protocol-level one-wire device. It answers a read with five bytes: humidity and "
                    "temperature in whole numbers, rounded and kept in its range (20 to 90 % humidity, 0 to 50 °C), "
-                   "their tenths as 0, and the checksum. It reads exactly, with none of its error (up to 5 % "
-                   "humidity and 2 °C), and at once: a real one takes a while to follow a change. It does not answer "
-                   "in its first second of power, nor a second read within a second of the last. A read takes the "
-                   "board 23 ms of circuit time (an 18 ms start signal, then its answer). On the circuit: its standby "
-                   "draw (50 kilohms, 100 µA at 5 V) and, on a module, its 10 kilohm pull-up on DATA.")
+                   "their tenths as 0, and the checksum. It reads ``error_humidity`` and ``error_celsius`` off (its "
+                   "datasheet allows 5 % humidity and 2 °C). With ``noise``, each reading wanders by 1 % humidity and "
+                   "0.5 °C rms before rounding (typical; assumed), a fresh draw each read. With ``respond``, it "
+                   "follows a change with a time constant of 10 s for humidity (its datasheet's typical, in moving "
+                   "air) and 15 s for temperature (assumed, within its datasheet's 6 to 30 s); otherwise at once. It "
+                   "does not answer in its first second of power, nor a second read within a second of the last. A "
+                   "read takes the board 23 ms of circuit time (an 18 ms start signal, then its answer). On the "
+                   "circuit: its standby draw (50 kilohms, 100 µA at 5 V) and, on a module, its 10 kilohm pull-up on "
+                   "DATA.")
     units = {"celsius": ("°C", "temperature it feels"), "humidity": ("%", "relative humidity it feels"),
-             "module": ("", "on a module, with a pull-up on DATA"), "powered_at": ("s", "circuit time it was powered")}
+             "module": ("", "on a module, with a pull-up on DATA"), "powered_at": ("s", "circuit time it was powered"),
+             "error_celsius": ("°C", "how far off its temperature reads"),
+             "error_humidity": ("%", "how far off its humidity reads"),
+             "respond": ("", "follows a change slowly, as a real one"), "noise": ("", "its noise on every reading"),
+             "seed": ("", "where its noise starts")}
     sources = {"celsius": ("typical", "funground's default: a room"),
                "humidity": ("typical", "funground's default: a room"),
                "module": ("typical", "the three-pin module most kits have"),
-               "powered_at": ("ideal", "funground's default: from the start")}
+               "powered_at": ("ideal", "funground's default: from the start"),
+               "error_celsius": ("ideal", "funground's default: none (its datasheet allows 2 °C)"),
+               "error_humidity": ("ideal", "funground's default: none (its datasheet allows 5 %)"),
+               "respond": ("ideal", "funground's default: at once"),
+               "noise": ("ideal", "funground's default: no noise"),
+               "seed": ("ideal", "funground's default: 0")}
     model_values = (("humidity_min", 20, "%", 20.0), ("humidity_max", 90, "%", 90.0), ("celsius_min", 0, "°C", 0.0),
                     ("celsius_max", 50, "°C", 50.0), ("tenths", 0, "", 0.0), ("humidity_error", 5, "%", 5.0),
                     ("celsius_error", 2, "°C", 2.0), ("read_ms", 23, "ms", 0.023), ("start_ms", 18, "ms", 0.018),
                     ("supply_ohms", 50, "kΩ", DHT11["supply_ohms"]), ("standby", 100, "µA", 100e-6),
-                    ("supply", 5, "V", 5.0), ("pullup_ohms", 10, "kΩ", DHT11["pullup_ohms"]))
-    unknowns = ("Its own error, and how long it takes to follow a change, are not modelled: a real one reads a little "
-                "off and lags.",
+                    ("supply", 5, "V", 5.0), ("pullup_ohms", 10, "kΩ", DHT11["pullup_ohms"]),
+                    ("humidity_noise", 1, "%", 1.0), ("celsius_noise", 0.5, "°C", 0.5),
+                    ("humidity_time_constant", 10, "s", 10.0), ("celsius_time_constant", 15, "s", 15.0),
+                    ("celsius_time_constant_min", 6, "s", 6.0), ("celsius_time_constant_max", 30, "s", 30.0),
+                    ("settle", 1, "s", 1.0))
+    unknowns = ("How fast it follows a change depends on how the air moves round it; the figures are for one case.",
+                "How much its readings wander from one to the next is not given as a figure; the model's is a guess.",
                 "Some DHT11s send the temperature's tenths too; this one sends nothing there, as its datasheet says.")
+    FIGURES = {
+        "celsius_low": Figure(0.0, "°C", "datasheet", "DHT11: 0 to 50 °C"),
+        "celsius_high": Figure(50.0, "°C", "datasheet", "DHT11: 0 to 50 °C"),
+        "humidity_low": Figure(20.0, "%", "datasheet", "DHT11: 20 to 90 % RH"),
+        "humidity_high": Figure(90.0, "%", "datasheet", "DHT11: 20 to 90 % RH"),
+        "celsius_accuracy": Figure(2.0, "°C", "datasheet", "DHT11: within 2 °C"),
+        "humidity_accuracy": Figure(5.0, "%", "datasheet", "DHT11: within 5 % RH"),
+        "celsius_noise": Figure(0.5, "°C rms", "typical", "assumed: half its 1 °C resolution"),
+        "humidity_noise": Figure(1.0, "% rms", "typical", "assumed: its datasheet's repeatability, 1 % RH"),
+        "humidity_time_constant": Figure(10.0, "s", "datasheet", "DHT11: 1/e (63 %) at 25 °C in 1 m/s air, 6 to 15 s, typically 10"),
+        "celsius_time_constant": Figure(15.0, "s", "typical", "assumed, within the DHT11's 6 to 30 s"),
+        "sampling": Figure(1.0, "s", "datasheet", "DHT11: no more than one reading a second"),
+    }
 
     def __post_init__(self):
         self.last_read = None                          # the circuit time of its last answer
+        self._lag_c = Lag(self.FIGURES["celsius_time_constant"].value)
+        self._lag_h = Lag(self.FIGURES["humidity_time_constant"].value)
+        self._noise_c, self._noise_h = Noise(self.seed), Noise(self.seed + 1)
+        self._sensed = None                            # (°C, %) it reads now, while responding or noisy
 
     def params(self):
-        return {"celsius": self.celsius, "humidity": self.humidity, "module": self.module,
-                "powered_at": self.powered_at}
+        out = {"celsius": self.celsius, "humidity": self.humidity, "module": self.module,
+               "powered_at": self.powered_at}
+        if self.error_celsius or self.error_humidity or self.respond or self.noise or self.seed:
+            out.update(error_celsius=self.error_celsius, error_humidity=self.error_humidity, respond=self.respond,
+                       noise=self.noise, seed=self.seed)  # a document without them reads as before
+        return out
+
+    def sense_at(self, time):
+        """The circuit's time is ``time`` (the circuit calls this before each solve, the board before each read):
+        move its response on, and draw its noise for this moment."""
+        if not (self.respond or self.noise):
+            self._sensed = None
+            self._lag_c.reset()
+            self._lag_h.reset()
+            return
+        c, h = self.celsius + self.error_celsius, self.humidity + self.error_humidity
+        if self.respond:
+            c, h = self._lag_c.follow(c, time), self._lag_h.follow(h, time)
+        if self.noise:
+            c += self._noise_c.at(time, self.FIGURES["celsius_noise"].value)
+            h += self._noise_h.at(time, self.FIGURES["humidity_noise"].value)
+        self._sensed = (c, h)
 
     def resistors(self):
         """Its parts on the circuit, as (suffix, a, b, ohms): its draw, and the module's pull-up."""
@@ -2044,9 +2213,12 @@ class HumiditySensor(Part):
         return {"volts": v, "amps": i, "watts": v * i}
 
     def reading(self):
-        """The five bytes it sends now: humidity, 0, temperature, 0, checksum."""
-        h = int(round(min(90.0, max(20.0, self.humidity))))
-        c = int(round(min(50.0, max(0.0, self.celsius))))
+        """The five bytes it sends now: humidity, 0, temperature, 0, checksum. What it reads (with its error, and
+        while responding or noisy, where it has got to) is rounded and kept in its range."""
+        c, h = self._sensed or (self.celsius + self.error_celsius, self.humidity + self.error_humidity)
+        f = self.FIGURES
+        h = int(round(saturate(h, f["humidity_low"].value, f["humidity_high"].value)))
+        c = int(round(saturate(c, f["celsius_low"].value, f["celsius_high"].value)))
         return [h, 0, c, 0, (h + c) & 0xFF]
 
 
@@ -3088,7 +3260,13 @@ class TemperatureProbe(Part):
     The board asks every sensor on the wire to convert (``board.ds18b20_request``), waits up to 750 ms at 12 bits, then
     reads each one by its address (``board.ds18b20_read``). ``celsius`` is what it feels; ``converted`` is the last
     temperature it worked out, 85 °C from power-up until its first conversion. ``serial`` makes its address (none:
-    from its name). ``module=True``: on a breakout board with its own 4.7 kilohm pull-up."""
+    from its name). ``module=True``: on a breakout board with its own 4.7 kilohm pull-up.
+
+    Its range, error, noise and response (CIR-16, :data:`FIGURES`): it keeps to -55 to 125 °C; ``error_celsius``
+    reads that much off (its datasheet: within 0.5 °C from -10 to 85 °C); ``noise=True`` makes each conversion
+    wander by 0.03 °C rms before rounding (typical, from ``seed``); ``respond=True`` makes it follow the air with a
+    time constant of a minute (typical, its small package in still air). Its delay is its conversion time, already
+    modelled. Off by default: it measures exactly, at once."""
     celsius: float = DS18B20["celsius"]
     bits: int = DS18B20["bits"]
     converted: float = DS18B20["power_on_celsius"]
@@ -3096,15 +3274,22 @@ class TemperatureProbe(Part):
     module: bool = False
     pullup_ohms: float = DS18B20["pullup_ohms"]
     standby_ohms: float = DS18B20["standby_ohms"]
+    error_celsius: float = 0.0
+    respond: bool = False
+    noise: bool = False
+    seed: int = 0
     min_volts = DS18B20["min_volts"]
     kind = "ds18b20"
     terminals = ("vdd", "dq", "gnd")
     fidelity = "simplified"
     assumptions = ("Simplified: a protocol-level one-wire device, read at the level of whole commands, not bits. A "
                    "conversion takes its datasheet's longest time, 750 ms at 12 bits and half as long for each bit "
-                   "less, down to 93.75 ms at 9; it measures what it feels when asked, exactly, with none of its "
-                   "error (up to 0.5 °C), rounded to its step (0.0625 °C at 12 bits, 0.5 °C at 9) and kept in its "
-                   "range (-55 to 125 °C). Until its first conversion it reads 85 °C. A read by address takes the "
+                   "less, down to 93.75 ms at 9; it measures what it feels when asked, ``error_celsius`` off (its "
+                   "datasheet allows 0.5 °C from -10 to 85 °C, 2 °C beyond), rounded to its step (0.0625 °C at 12 "
+                   "bits, 0.5 °C at 9) and kept in its range (-55 to 125 °C). With ``noise``, each conversion "
+                   "wanders by 0.03 °C rms before rounding (typical; assumed). With ``respond``, what it feels "
+                   "follows the air with a 60 s time constant (typical for its small package in still air; "
+                   "assumed); otherwise at once. Until its first conversion it reads 85 °C. A read by address takes the "
                    "board 12 ms of circuit time (a reset, the address, nine bytes back, about 70 µs a bit). On the "
                    "circuit: its standby draw (5 megohms, 1 µA at 5 V; the 1 mA it draws converting is not on the "
                    "circuit) and, on a module, its 4.7 kilohm pull-up on DQ. Parasite power (VDD to GND) is not "
@@ -3113,14 +3298,21 @@ class TemperatureProbe(Part):
              "converted": ("°C", "the last temperature it worked out"),
              "serial": ("", "the 48 bits of its address after the family code"),
              "module": ("", "on a breakout board, with a pull-up on DQ"),
-             "pullup_ohms": ("Ω", "a module's pull-up on DQ"), "standby_ohms": ("Ω", "its standby draw, as a resistance")}
+             "pullup_ohms": ("Ω", "a module's pull-up on DQ"), "standby_ohms": ("Ω", "its standby draw, as a resistance"),
+             "error_celsius": ("°C", "how far off it reads"),
+             "respond": ("", "follows a change slowly, as a real one"), "noise": ("", "its noise on every reading"),
+             "seed": ("", "where its noise starts")}
     sources = {"celsius": ("typical", "funground's default: a room"),
                "bits": ("datasheet", "its resolution at power-up"),
                "converted": ("datasheet", "its temperature register at power-up"),
                "serial": ("ideal", "funground's default: made from its name"),
                "module": ("typical", "the bare sensor, or a waterproof probe, with a pull-up of your own"),
                "pullup_ohms": ("datasheet", "the pull-up its datasheet shows"),
-               "standby_ohms": ("datasheet", "its standby current, about 1 µA")}
+               "standby_ohms": ("datasheet", "its standby current, about 1 µA"),
+               "error_celsius": ("ideal", "funground's default: none (its datasheet allows 0.5 °C)"),
+               "respond": ("ideal", "funground's default: at once"),
+               "noise": ("ideal", "funground's default: no noise"),
+               "seed": ("ideal", "funground's default: 0")}
     model_values = (("convert_ms_12", 750, "ms", 0.75), ("bits_12", 12, "bits", 12), ("convert_ms_9", 93.75, "ms",
                     0.09375), ("bits_9", 9, "bits", 9), ("error_celsius", 0.5, "°C", 0.5),
                     ("step_12", 0.0625, "°C", 0.0625), ("step_9", 0.5, "°C", 0.5),
@@ -3128,22 +3320,54 @@ class TemperatureProbe(Part):
                     ("power_on_celsius", 85, "°C", 85.0), ("read_ms", 12, "ms", 0.012), ("bytes", 9, "", 9),
                     ("bit_us", 70, "µs", 70e-6), ("standby_ohms", 5, "MΩ", 5e6), ("standby", 1, "µA", 1e-6),
                     ("supply", 5, "V", 5.0), ("converting", 1, "mA", 1e-3), ("pullup_ohms", 4.7, "kΩ", 4700.0),
-                    ("min_volts", 3, "V", 3.0))
-    unknowns = ("Its own error, within its datasheet's limit, is not modelled: a real one reads a little off, and "
-                "each one by a different amount.",
-                "How long it takes to follow a change of temperature is not modelled: a real one, in a probe, lags.",
+                    ("min_volts", 3, "V", 3.0), ("accurate_low", -10, "°C", -10.0),
+                    ("accurate_high", 85, "°C", 85.0), ("error_beyond", 2, "°C", 2.0), ("noise", 0.03, "°C", 0.03),
+                    ("time_constant", 60, "s", 60.0))
+    unknowns = ("How far off a given one reads, within its datasheet's limit, is not known: each differs.",
+                "How fast it follows the air depends on how it is mounted (a steel probe, in water or in air); the "
+                "figure is a guess for one case.",
                 "The wire's length and the bits' timing are not modelled: a long wire with too weak a pull-up fails "
                 "on a real board and not here.")
+
+    FIGURES = {
+        "low": Figure(-55.0, "°C", "datasheet", "DS18B20: -55 to +125 °C"),
+        "high": Figure(125.0, "°C", "datasheet", "DS18B20: -55 to +125 °C"),
+        "accuracy": Figure(0.5, "°C", "datasheet", "DS18B20: within 0.5 °C from -10 to +85 °C"),
+        "convert_12": Figure(0.75, "s", "datasheet", "DS18B20: conversion at most 750 ms at 12 bits"),
+        "convert_9": Figure(0.09375, "s", "datasheet", "DS18B20: 93.75 ms at 9 bits"),
+        "power_on": Figure(85.0, "°C", "datasheet", "DS18B20: its temperature register at power-up"),
+        "noise": Figure(0.03, "°C rms", "typical", "assumed: about half its 12-bit step"),
+        "time_constant": Figure(60.0, "s", "typical", "its small package (TO-92) in still air (assumed; a probe in water is far quicker)"),
+    }
 
     def __post_init__(self):
         self.done_at = None                            # circuit time its conversion in progress ends
         self.pending = None                            # what that conversion will give
+        self._lag = Lag(self.FIGURES["time_constant"].value)
+        self._noise = Noise(self.seed)
+        self._sensed = None                            # what it feels now, while responding or noisy
 
     def params(self):
         out = {"celsius": self.celsius, "bits": self.bits, "converted": self.converted, "module": self.module}
         if self.serial is not None:
             out["serial"] = self.serial
+        if self.error_celsius or self.respond or self.noise or self.seed:    # a document without them reads as before
+            out.update(error_celsius=self.error_celsius, respond=self.respond, noise=self.noise, seed=self.seed)
         return out
+
+    def sense_at(self, time):
+        """The circuit's time is ``time`` (the circuit calls this before each solve, the board when it asks for a
+        conversion): move its response on, and draw its noise for this moment."""
+        if not (self.respond or self.noise):
+            self._sensed = None
+            self._lag.reset()
+            return
+        c = self.celsius + self.error_celsius
+        if self.respond:
+            c = self._lag.follow(c, time)
+        if self.noise:
+            c += self._noise.at(time, self.FIGURES["noise"].value)
+        self._sensed = c
 
     @property
     def address(self):
@@ -3167,8 +3391,10 @@ class TemperatureProbe(Part):
         return DS18B20["convert_seconds"][self.bits]
 
     def measure(self):
-        """What a conversion now gives: what it feels, kept in its range and rounded to its step."""
-        c = min(DS18B20["max_celsius"], max(DS18B20["min_celsius"], self.celsius))
+        """What a conversion now gives: what it feels (with its error, and while responding or noisy, where it has
+        got to), kept in its range and rounded to its step."""
+        c = self._sensed if self._sensed is not None else self.celsius + self.error_celsius
+        c = saturate(c, self.FIGURES["low"].value, self.FIGURES["high"].value)
         return round(c / self.step) * self.step
 
     def scratchpad(self):

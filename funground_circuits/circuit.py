@@ -150,11 +150,16 @@ class Circuit:
         return self.add(P.LcdBackpack(name or self._auto("LCD"), address=address, contrast=contrast),
                         vcc, gnd, sda, scl)
 
-    def dht11(self, vcc, data, gnd, celsius=22.0, humidity=45.0, module=True, name=None):
+    def dht11(self, vcc, data, gnd, celsius=22.0, humidity=45.0, module=True, error_celsius=0.0, error_humidity=0.0,
+              respond=False, noise=False, seed=0, name=None):
         """A DHT11 temperature and humidity sensor (``DHT1``, ...), on a module with a 10 kilohm pull-up on DATA
-        (``module=False``: the bare sensor). Read it with ``board.dht_read(pin)``; it is powered from now."""
+        (``module=False``: the bare sensor). Read it with ``board.dht_read(pin)``; it is powered from now.
+        ``error_celsius`` and ``error_humidity`` read that far off; ``noise`` makes each reading wander (from
+        ``seed``); ``respond`` follows a change with time constants of 15 s (temperature) and 10 s (humidity)."""
         return self.add(P.HumiditySensor(name or self._auto("DHT"), celsius=celsius, humidity=humidity, module=module,
-                                         powered_at=self.time), vcc, data, gnd)
+                                         powered_at=self.time, error_celsius=error_celsius,
+                                         error_humidity=error_humidity, respond=respond, noise=noise, seed=seed),
+                        vcc, data, gnd)
 
     def slot_sensor(self, vcc, gnd, out, slots=20, turns_per_second=0.0, name=None):
         """A slotted optical sensor module (``U1``, ...) with a wheel of ``slots`` slots turning in it at
@@ -250,13 +255,18 @@ class Circuit:
         goes on."""
         return self.add(P.Servo(name or self._auto("SERVO"), load=load, angle=angle), plus, gnd, signal)
 
-    def tmp36(self, vs, out, gnd, celsius=25.0, name=None):
-        """A TMP36 temperature sensor: ``out`` is 0.5 V plus 10 mV per degree Celsius."""
-        return self.add(P.TMP36(name or self._auto("TEMP"), celsius=celsius), vs, out, gnd)
+    def tmp36(self, vs, out, gnd, celsius=25.0, error_celsius=0.0, respond=False, noise=False, seed=0, name=None):
+        """A TMP36 temperature sensor: ``out`` is 0.5 V plus 10 mV per degree Celsius, from -40 to 125 °C.
+        ``error_celsius`` reads that far off; ``noise`` adds 0.5 mV (from ``seed``); ``respond`` follows the air with
+        a time constant of a minute."""
+        return self.add(P.TMP36(name or self._auto("TEMP"), celsius=celsius, error_celsius=error_celsius,
+                                respond=respond, noise=noise, seed=seed), vs, out, gnd)
 
-    def ultrasonic(self, vcc, trig, echo, gnd, distance_cm=100.0, name=None):
-        """An HC-SR04 ultrasonic distance sensor; time its echo with ``board.pulse_in(echo)``."""
-        return self.add(P.Ultrasonic(name or self._auto("US"), distance_cm=distance_cm), vcc, trig, echo, gnd)
+    def ultrasonic(self, vcc, trig, echo, gnd, distance_cm=100.0, noise=False, respond=False, seed=0, name=None):
+        """An HC-SR04 ultrasonic distance sensor; time its echo with ``board.pulse_in(echo)``. ``noise`` makes each
+        measurement wander by 3 mm (from ``seed``); ``respond`` adds its 200 µs burst before the echo rises."""
+        return self.add(P.Ultrasonic(name or self._auto("US"), distance_cm=distance_cm, noise=noise, respond=respond,
+                                     seed=seed), vcc, trig, echo, gnd)
 
     def i2c_lcd(self, vcc, gnd, sda, scl, address=0x27, pullups=True, name=None):
         """A 16x2 display with an I2C backpack at ``address``; on an Uno, ``sda`` is A4 and ``scl`` A5. A compiled
@@ -267,11 +277,15 @@ class Circuit:
         """A rotary encoder module: VCC, GND, and its CLK (A), DT (B) and SW (push) pins. ``.turn(clicks)`` turns it."""
         return self.add(P.RotaryEncoder(name or self._auto("K")), vcc, gnd, clk, dt, sw)
 
-    def ds18b20(self, vdd, dq, gnd, celsius=22.0, module=False, name=None):
+    def ds18b20(self, vdd, dq, gnd, celsius=22.0, module=False, error_celsius=0.0, respond=False, noise=False, seed=0,
+                name=None):
         """A DS18B20 temperature sensor (``T1``, ...). Many can share one DQ wire; it needs a 4.7 kilohm pull-up from DQ
         to VDD (``module=True``: on a breakout board that has one). Read it with ``board.ds18b20_request(pin)`` and
-        ``board.ds18b20_read(pin, which)``."""
-        return self.add(P.TemperatureProbe(name or self._auto("T"), celsius=celsius, module=module), vdd, dq, gnd)
+        ``board.ds18b20_read(pin, which)``. ``error_celsius`` reads that far off; ``noise`` makes each conversion
+        wander (from ``seed``); ``respond`` follows the air with a time constant of a minute."""
+        return self.add(P.TemperatureProbe(name or self._auto("T"), celsius=celsius, module=module,
+                                           error_celsius=error_celsius, respond=respond, noise=noise, seed=seed),
+                        vdd, dq, gnd)
 
     def touch_plate(self, plate, gnd="GND", touched=False, name=None):
         """A touch sensor made of foil (``F1``, ...) on net ``plate``: a small capacitor to ``gnd`` that grows when
@@ -409,6 +423,7 @@ class Circuit:
 
         With a switching pin (PWM) it is the average over one period, as a meter shows it.
         """
+        self._sense()
         problems = self._check_before_solving()
         if any(p.kind in ("short", "no_ground") for p in problems):
             return Result(self, None, problems)
@@ -460,6 +475,7 @@ class Circuit:
         """
         if not any(_remembers(p) for p in self.parts):
             return self.solve()
+        self._sense()
         problems = self._check_before_solving()
         if any(p.kind in ("short", "no_ground") for p in problems):
             return Result(self, None, problems)
@@ -484,7 +500,10 @@ class Circuit:
         (short while things change fast, long once they settle; docs/developer/Time_Steps.md). Give ``step`` to force
         equal steps of that size instead. With a switching pin (PWM) the run stops at every edge, and the Result is
         the average over the run, as a meter shows it.
+
+        A sensor responding to a change (``respond=True``, CIR-16) is moved on at the start of each run.
         """
+        self._sense()
         problems = self._check_before_solving()
         if any(p.kind in ("short", "no_ground") for p in problems):
             return Result(self, None, problems)
@@ -651,6 +670,12 @@ class Circuit:
         """A logic chip's outputs are its own choice, not its params: what it puts on the circuit now (its resistors),
         so outputs it changes on a solve start a new run instead of the old one going on with the outputs before."""
         return tuple(p.resistors()) if hasattr(p, "commit") and hasattr(p, "resistors") else None
+
+    def _sense(self):
+        """Tell each sensor the circuit's time, so it can answer as it would now (its response and noise, CIR-16)."""
+        for p in self.parts:
+            if hasattr(p, "sense_at"):                 # a sensor's time (CIR-16); a chip's sense(sol) is its inputs
+                p.sense_at(self.time)
 
     def _start_or_continue(self, caps):
         """The stepping state, kept between runs while nothing changes; started afresh when anything has changed."""
@@ -1188,8 +1213,11 @@ class Result:
         elif isinstance(p, P.Servo):
             text = _explain_servo(p, r, self.circuit)
         elif isinstance(p, P.TMP36):
-            text = ("%s is at %g °C, so its output is %s (0.5 V and 10 mV a degree); it draws %s from its %s supply."
-                    % (name, p.celsius, _si(r["volts"], "V"), _si(r["amps"], "A"), _si(r["supply_volts"], "V")))
+            reads = (p.out_volts - 0.5) / 0.010
+            at = ("is at %g °C" % p.celsius if abs(reads - p.celsius) < 0.05 else
+                  "is at %g °C and reads %.1f °C" % (p.celsius, reads))
+            text = ("%s %s, so its output is %s (0.5 V and 10 mV a degree); it draws %s from its %s supply."
+                    % (name, at, _si(r["volts"], "V"), _si(r["amps"], "A"), _si(r["supply_volts"], "V")))
         elif isinstance(p, P.Ultrasonic):
             seen = ("sees something %g cm away" % p.distance_cm if p.distance_cm is not None and
                     P.ULTRASONIC["range_cm"][0] <= p.distance_cm <= P.ULTRASONIC["range_cm"][1] else

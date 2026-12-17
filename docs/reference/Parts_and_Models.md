@@ -60,6 +60,17 @@ Maxim's datasheet:
 - On the circuit: its standby draw (1 µA), and with `module=True` a 4.7 kΩ pull-up on DQ.
 - A bus with no pull-up, a sensor with too little on VDD, and parasite power (VDD to GND, not simulated) each give
   −127 °C and a reason in `board.onewire_problem`.
+
+Its error, noise and response (CIR-16; each figure labelled, all off by default, so a plain DS18B20 measures exactly
+and at once):
+
+| Figure | Value | Label | Keyword |
+|---|---|---|---|
+| Range | −55 to 125 °C: beyond it, it gives the edge | datasheet | always |
+| Accuracy | within ±0.5 °C from −10 to 85 °C | datasheet | `error_celsius=` (how far off this one reads) |
+| Noise | 0.03 °C rms before rounding, a fresh draw each conversion | typical | `noise=True`, `seed=` |
+| Response | follows the air with a 60 s time constant (its small package in still air) | typical | `respond=True` |
+| Delay | its conversion, 93.75 to 750 ms; 85 °C until the first | datasheet | always |
 - It reads exactly: a real one can be 0.5 °C off, and lags. Checked against ngspice.
 ## Touch plate (foil) · `simplified`
 
@@ -111,7 +122,22 @@ the pin's pull-up, and advances the circuit 23 ms in all. The sensor answers fiv
 rounded to whole numbers and kept in its range (20 to 90 %, 0 to 50 °C), each followed by 0 for tenths, then the
 checksum (the four added, low byte). It does not answer within 1 s of `powered_at`, nor within 1 s of its last
 answer; nor with less than 3 V on VCC, with DATA still LOW after the start, or with another DHT11 on the same pin.
-Each is named in `board.dht_problem`. Not modelled: its error (±2 °C, ±5 %), its lag, and the bits as pulses.
+Each is named in `board.dht_problem`.
+
+Its range, error, noise and response (CIR-16; each figure labelled, all off by default, so a plain DHT11 reads
+exactly and at once):
+
+| Figure | Value | Label | Keyword |
+|---|---|---|---|
+| Range | 0 to 50 °C and 20 to 90 %: beyond them it sends the edge | datasheet | always |
+| Accuracy | within ±2 °C and ±5 % | datasheet | `error_celsius=`, `error_humidity=` (how far off this one reads) |
+| Noise | 0.5 °C and 1 % rms before rounding, a fresh draw each read | typical | `noise=True`, `seed=` |
+| Response, humidity | 10 s time constant (6 to 15 s, in 1 m/s air) | datasheet | `respond=True` |
+| Response, temperature | 15 s time constant (the datasheet gives 6 to 30 s) | typical | `respond=True` |
+| Sampling | at most one reading a second | datasheet | always |
+
+Not modelled: the bits as pulses.
+
 ## Slotted optical sensor (wheel speed) · `simplified`
 
 A module with a light and a light sensor facing each other across a gap, and a wheel with `slots` slots turning in
@@ -452,8 +478,20 @@ its torque, the load on its arm, its start-up surge, and the bursts a moving ser
 `c.tmp36(vs, out, gnd, celsius=25.0)`. Its output is 0.5 V + 10 mV per °C (the datasheet's line, −40 to 125 °C), so
 25 °C gives 0.75 V and `analog_read` 153. The output is held by an amplifier (Repath's `op_amp`) powered from `vs`, so
 what a load takes from `out` is drawn from `vs`, and the output cannot rise above `vs`; it draws 50 µA itself. A
-supply outside 2.7 to 5.5 V is reported (`unpowered` below, `over_rating` above). Not modelled: its accuracy (±1 to
-2 °C), self-heating, and how slowly it follows the air.
+supply outside 2.7 to 5.5 V is reported (`unpowered` below, `over_rating` above).
+
+Its range, error, noise and speed (CIR-16; each figure labelled, all off by default, so a plain TMP36 reads the air
+exactly and at once):
+
+| Figure | Value | Label | Keyword |
+|---|---|---|---|
+| Range | −40 to 125 °C: below it the output stays at 0.1 V, above it at 1.75 V | datasheet | always |
+| Accuracy | within ±2 °C | datasheet | `error_celsius=` (how far off this one reads) |
+| Noise | 0.5 mV rms on the output, a fresh draw each moment of circuit time | typical | `noise=True`, `seed=` |
+| Response | follows the air with a 60 s time constant (its small package in still air) | typical | `respond=True` |
+
+When it reads other than the air, `explain()` says both: "is at 25 °C and reads 26.5 °C". Not modelled: self-heating,
+and moving air, which makes it quicker.
 
 ## HC-SR04 ultrasonic distance sensor · `simplified` · Repath only
 
@@ -463,8 +501,17 @@ sound takes to reach the nearest thing and come back, at 343 m/s (air at 20 °C)
 in its 2 to 400 cm range (`distance_cm=None`, or outside it) the echo lasts 38 ms. It draws 15 mA; its trig input is
 10 kΩ to gnd (assumed); its echo is driven from its own supply by Repath's `op_amp`, so it must read HIGH on the pin.
 It needs 4.5 V or more. `pulse_in` returns the echo in microseconds, as Arduino's `pulseIn`, and moves the circuit's
-time on by it; with no trigger, a trigger under 10 µs or no supply, it waits `timeout` (1 s) and returns 0. Not
-modelled: the beam's spread, soft or angled things that send little back, and the speed of sound changing with the
+time on by it; with no trigger, a trigger under 10 µs or no supply, it waits `timeout` (1 s) and returns 0.
+
+Its range, noise and delay (CIR-16; off by default):
+
+| Figure | Value | Label | Keyword |
+|---|---|---|---|
+| Range | 2 to 400 cm; outside it no echo comes back (38 ms) | datasheet | always |
+| Noise | each measurement off by 0.3 cm rms (its datasheet's resolution is 3 mm) | typical | `noise=True`, `seed=` |
+| Burst | eight cycles of 40 kHz, 200 µs, sent before the echo starts | datasheet | `respond=True` |
+
+Not modelled: the beam's spread, soft or angled things that send little back, and the speed of sound changing with the
 temperature.
 
 ## 16×2 display on an I2C backpack · `simplified` · Repath only

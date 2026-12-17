@@ -342,8 +342,10 @@ class Nano:
                 high = self.digital_read(net) == 1
             finally:
                 s.echoing = False
-            seconds = s.echo_seconds()
+            seconds = s.echo_seconds(self.circuit.time)
             if high and seconds <= timeout:
+                if s.burst_seconds():                  # its burst first: the echo rises after it (CIR-16)
+                    self.advance(s.burst_seconds())
                 self.advance(seconds)
                 self._solve()
                 return round(seconds * 1e6)
@@ -568,6 +570,7 @@ class Nano:
         if self.dht_problem:
             return None
         sensors[0].last_read = asked
+        sensors[0].sense_at(self.circuit.time)            # where its response has got to, and this read's noise
         return sensors[0].reading()
 
     def _dht_problem(self, net, sensors, asked):
@@ -794,6 +797,7 @@ class Nano:
             return 0.0
         now = self.circuit.time
         for p in sensors:
+            p.sense_at(now)                             # where its response has got to, and this conversion's noise
             p.pending, p.done_at = p.measure(), now + p.convert_seconds
         seconds = max(p.convert_seconds for p in sensors)
         if wait:

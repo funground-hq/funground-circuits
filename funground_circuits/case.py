@@ -240,29 +240,30 @@ def make_solids(p):
     oL, oW, oH = p.outside
 
     # the tray: a box with the inside taken out, open at the top, and the USB slot through the end wall at x = 0
-    tray = solid.box(oL, oW, oH) - solid.box(L, W, H + 1).move(w, w, w)
+    tray = solid.box(oL, oW, oH) - solid.box(L, W, H + 1).translate(w, w, w)
     for h in p.holes:
         if h.face == "end":
-            tray = tray - solid.box(w + 2, h.width_mm, h.height_mm).move(-1, h.y_mm - h.width_mm / 2, w + h.z_mm)
+            tray = tray - solid.box(w + 2, h.width_mm, h.height_mm).translate(-1, h.y_mm - h.width_mm / 2, w + h.z_mm)
 
     # the lid, made upside down as it prints: its top on the bed, the lip standing up. Turned over about the x axis,
     # a point at y on the case is at oW - y on the bed.
     gap = c
     lid = (solid.box(oL, oW, w)
-           + (solid.box(L - 2 * gap, W - 2 * gap, LIP_MM).move(w + gap, w + gap, w)
-              - solid.box(L - 2 * gap - 2 * w, W - 2 * gap - 2 * w, LIP_MM + 1).move(2 * w + gap, 2 * w + gap, w)))
+           + (solid.box(L - 2 * gap, W - 2 * gap, LIP_MM).translate(w + gap, w + gap, w)
+              - solid.box(L - 2 * gap - 2 * w, W - 2 * gap - 2 * w, LIP_MM + 1).translate(2 * w + gap, 2 * w + gap, w)))
     for h in p.holes:
         if h.face == "lid":
-            lid = lid - solid.cylinder(w + LIP_MM + 2, h.width_mm / 2).move(h.x_mm, oW - h.y_mm, -1)
+            lid = lid - solid.cylinder(w + LIP_MM + 2, h.width_mm).translate(h.x_mm, oW - h.y_mm, -1)
 
     # the coupon: one row per lid hole, three clearances, and a notch on the left
     holes = _coupon_holes(p)
     rows = max((1 + int((y - 6.0) / 10.0) for _k, _c, _d, _x, y in holes), default=1)
-    coupon = solid.box(36.0, 2.0 + rows * 10.0, 2.0) - solid.box(3.0, 3.0, 4.0).move(-1.5, -1.5, -1)
+    coupon = solid.box(36.0, 2.0 + rows * 10.0, 2.0) - solid.box(3.0, 3.0, 4.0).translate(-1.5, -1.5, -1)
     for _kind, _clearance, d, x, y in holes:
-        coupon = coupon - solid.cylinder(4.0, d / 2).move(x, y, -1)
+        coupon = coupon - solid.cylinder(4.0, d).translate(x, y, -1)
 
     # the case put together, to look at: the lid turned back over (y becomes -y, z becomes -z) and set on the tray
-    closed = tray + lid.turn(x=180).move(0, oW, oH + w)
+    closed = tray + lid.rotate(x=180).translate(0, oW, oH + w)
 
-    return {"tray": tray, "lid": lid.move(0, oW + 10, 0), "coupon": coupon.move(oL + 10, 0, 0), "closed": closed}
+    return {"tray": tray, "lid": lid.translate(0, oW + 10, 0), "coupon": coupon.translate(oL + 10, 0, 0),
+            "closed": closed}

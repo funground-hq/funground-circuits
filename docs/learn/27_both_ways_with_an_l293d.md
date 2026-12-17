@@ -90,6 +90,8 @@ running. Change the motor to 5 Ω and the bench flags U1.
 - **Not modelled:** its clamp diodes (the "D" in L293D, which take a motor's kick when it's switched off), how hot
   it gets, and timing.
 - **The motor is a stand-in** here: a resistor has no speed and no kick.
+- **A known limit:** a capacitor in the outputs' loop (one across a motor, to quiet it) cannot be started yet:
+  the circuit is not solved, and the problem says Repath could not start it.
 
 ## Try this
 

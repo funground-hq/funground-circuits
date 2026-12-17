@@ -6,9 +6,12 @@ inputs are HIGH above 2.3 V and LOW below 1.5 V; it is rated 600 mA from each ou
 """
 from __future__ import annotations
 
+import pytest
+
 import funground_circuits as circuits
 from funground_circuits import parts as P
 from funground_circuits.circuit import Circuit
+from funground_circuits.engines import chosen
 
 EN, IN1, IN2 = 9, 7, 8
 
@@ -102,3 +105,13 @@ def test_its_record_and_document():
     d = u.to_dict()
     assert d["kind"] == "l293d" and d["nodes"]["en34"] == "GND" and d["nodes"]["y3"] == "U1.Y3"
     assert P.KINDS["l293d"] is P.MotorDriver
+
+
+@pytest.mark.skipif(chosen() == "native", reason="a limit of the repath engine's start")
+@pytest.mark.xfail(strict=True, reason="known limit: its let-go outputs are 1/GMIN resistors, and with a capacitor in "
+                                       "the outputs' loop Repath cannot start the circuit (singular); found by #45")
+def test_a_capacitor_in_its_outputs_loop_can_be_started():
+    c, uno, u = driver()
+    c.capacitor("m1", "m2", 100e-6, name="C1")                      # across the motor, to quiet it
+    drive(uno, 1, 1, 0)
+    assert uno.now().ok

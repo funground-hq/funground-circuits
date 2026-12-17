@@ -184,6 +184,9 @@ When the vendored Repath moves, run `python tools/repath/make_a00.py` and compar
 - **Time steps** are Repath's: its error control, not the native one's (FC-D-009). Answers agree within the tests'
   tolerances; step counts do not, so the two step-count tests are native-only. Its tolerances are fixed (reltol
   1e-3): one 1/60 s frame into a 10 ms RC is 11.8 mV off the exact curve at 5 V, the native engine's 5.1 mV.
+- **A logic chip's let-go output is a 1/GMIN resistor** (FC-S-048). With a capacitor in an L293D's output loop,
+  Repath finds the start singular and the circuit is not solved; a strict xfail in `tests/test_motor_driver.py`
+  records it (found by the integration check, #45). A let-go output with a real leak is the likely fix.
 - **A change rebuilds the live run.** Writing a pin costs a netlist compile and an operating point, not a cheap
   `retune`. This is measured in G-4; `retune` is the optimisation if it is needed.
 - **A diode gets a series resistance** of n·Vt, a few hundredths of an ohm. Without it, a diode straight across an

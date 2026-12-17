@@ -12,6 +12,7 @@ EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
 BENCH = sorted(p for p in EXAMPLES.glob("0*.py") if p.name not in ("01_first_circuit.py",
                                                                   "08_board_lesson_simulated.py"))
 BENCH += [EXAMPLES / "ladder" / "night_light_fade.py"]          # the learner ladder's one drawn sketch (FC-S-020)
+BENCH += [EXAMPLES / "15_smoothing_pwm.py"]                     # lesson 14: an RC filter, a scope time base (FC-S-028)
 
 
 def test_first_circuit_prints_explanations(capsys):
@@ -62,3 +63,18 @@ def test_bench_examples_draw(path):
     bench = namespace["bench"]
     assert bench.result is not None and bench.result.ok
     sys.modules.pop("serial", None)
+
+
+def test_find_the_fault_example_answers_one_case_and_saves_the_log(capsys, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    runpy.run_path(str(EXAMPLES / "17_find_the_fault.py"))
+    out = capsys.readouterr().out
+    assert "Right: LED1, backwards." in out and "me: 1 of 3 cases found and explained" in out
+    assert (tmp_path / "find_the_fault.json").exists()
+
+
+def test_battery_life_example_prints_hours_days_and_problems(capsys):
+    runpy.run_path(str(EXAMPLES / "16_battery_life.py"))
+    out = capsys.readouterr().out
+    assert "lasts about 29.6 hours" in out and "lasts about 5.71 days" in out
+    assert "capacity is not known" in out and "! B1 is shorted" in out and "No rating is known for B1" in out

@@ -53,10 +53,12 @@ class Bench:
     """Draws ``source`` (a Nano or a Circuit) as cards and a scope, and lets the mouse work its controls."""
 
     def __init__(self, source, scope=(), scope_seconds=5.0, x=0, y=0, columns=3, title=None, voltmeter=None,
-                 clock=None):
+                 clock=None, scope_time_base=None):
         self.nano = source if isinstance(source, Nano) else None
         self.circuit = source.circuit if self.nano else source
-        self.scope = Scope(scope, scope_seconds) if scope else None
+        # scope_time_base: seconds a division, ten across (overrides scope_seconds); with a clock, whole steps of it
+        self.scope = (Scope(scope, scope_seconds, time_base=scope_time_base, step=clock.h if clock else None)
+                      if scope else None)
         self.x, self.y, self.columns = x, y, columns
         self.title = title or self.circuit.name
         self.voltmeter = Voltmeter(*voltmeter) if voltmeter else None
@@ -478,6 +480,9 @@ class Bench:
         f.stroke(55, 62, 72)
         for k in range(1, 5):
             f.line(x + 8, y + h * k / 5, x + w - 8, y + h * k / 5)
+        for t in self.scope.divisions():                # the time base's grid: fixed times, scrolling left
+            gx = self._scope_x(t, x, w)
+            f.line(gx, y + 6, gx, y + h - 6)
         for k, n in enumerate(self.scope.nets):
             trace = self.scope.trace(n)
             if len(trace) < 2:
@@ -497,7 +502,7 @@ class Bench:
         f.fill(150, 155, 165)
         f.text_size(10)
         f.text_align("right", "baseline")
-        f.text("%g V top · last %g s" % (top, self.scope.seconds), x + w - 10, y + h - 6)
+        f.text("%g V top · %s" % (top, self.scope.label()), x + w - 10, y + h - 6)
         f.text_align("left", "baseline")
         self._scope_cursors(x, y, w, h)
 

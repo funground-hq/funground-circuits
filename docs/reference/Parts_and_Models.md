@@ -108,7 +108,14 @@ series resistance, no polarity (electrolytic capacitors are polarised in life; h
 
 V(plus) − V(minus) = volts, with `ohms` of internal resistance (0 by default: ideal). An ideal source shorted by wire
 or a closed switch is reported as a `short` and not solved: an ideal source would push an unlimited current. Give it
-some `ohms` (a 9 V battery is roughly 1 to 2 Ω) to see what a real short does.
+some `ohms` (a 9 V battery is roughly 1 to 2 Ω) to see what a real short does: it is solved, and reported as a
+`short` that names the current only its internal resistance limits.
+
+**Capacity** (`mah`, milliamp-hours): given, or typical for its voltage (`parts.TYPICAL_BATTERIES`: 1.5, 3, 4.5 and
+6 V are one to four AA alkaline cells, 2500 mAh; 9 V is a PP3 alkaline battery, 550 mAh; at a low steady draw, from
+makers' datasheets, rounded down). Any other voltage has no capacity until it is given. `Result.battery_life()`:
+hours = mAh × 0.8 (the usable share, an estimate) ÷ mA drawn, assuming a steady draw (a switching pin's average) and no
+loss on the shelf. The simulation itself never runs a battery down. No rating is known for a battery.
 
 ## NPN transistor · `typical` · Repath only
 

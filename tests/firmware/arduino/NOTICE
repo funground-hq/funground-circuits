@@ -1,0 +1,16 @@
+Test sketches for FC-S-026 (tests/test_arduino_sketch.py) and FC-S-038 (tests/test_i2c_lcd.py). Licence terms: proposed (coordination's default, 16 Dec 2026),
+until the maintainer confirms.
+
+blink_read.ino and hello_lcd.ino are part of funground-circuits (LGPL-2.1-only). hello_lcd.ino drives its display
+with a few lines of its own, not the LiquidCrystal_I2C library, so no other sketch library is in it.
+
+blink_read.hex and hello_lcd.hex are their sketches compiled and linked by tools/arduino/build_sketch.sh with:
+
+- ArduinoCore-avr, https://github.com/arduino/ArduinoCore-avr, commit 11b9130371e8447920edb65a75706a6c951e51fc
+  (1 Jul 2026; platform.txt version 1.8.8). GNU Lesser General Public License, version 2.1 or later: the same
+  licence as funground-circuits (its text is LICENSE at the top of this repository). The core's source is at that
+  commit; build_sketch.sh fetches it and rebuilds this file byte for byte, which also lets anyone relink the sketch
+  against a changed core, as the LGPL asks. hello_lcd.hex also links the core's Wire library (libraries/Wire:
+  Wire.cpp and utility/twi.c, LGPL-2.1-or-later, at the same commit).
+- avr-libc 2.0.0 (BSD-3-Clause; its copyright text is ../LICENSE.avr-libc).
+- avr-gcc 7.3.0's runtime library, libgcc (GPL with the GCC Runtime Library Exception, which allows this).

@@ -61,6 +61,10 @@ A knob on A0 of a Nano, as saved:
 | `led` | `anode`, `cathode` | `color`, `forward_volts` (at 10 mA) |
 | `capacitor` | `a`, `b` | `farads`, `start_volts` |
 | `inductor` | `a`, `b` | `henries`, `start_amps` |
+| `relay` | `coil_a`, `coil_b`, `com`, `no`, `nc` | `ohms`, `henries`, `pull_in`, `drop_out`, `contact_ohms` |
+| `pir` | `vcc`, `out`, `gnd` | `motion` |
+| `sound_sensor` | `vcc`, `out`, `gnd` | `loud`, `low_when_loud` |
+| `soil_probe` | `a`, `b` | `moisture`, `dry_ohms`, `wet_ohms` |
 | `dc_motor` | `plus`, `minus` | `ohms`, `henries`, `k`, `inertia`, `friction`, `load_torque`, `stalled` |
 | `npn` | `collector`, `base`, `emitter` | `saturation` (A), `beta`, `beta_reverse`, `early_volts` (V) |
 | `2n2222` | `collector`, `base`, `emitter` | as `npn` |

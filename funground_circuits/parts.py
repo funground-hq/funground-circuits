@@ -22,6 +22,11 @@ from dataclasses import dataclass, field
 THERMAL_VOLTAGE = 1.380649e-23 * 300.15 / 1.602176634e-19   # kT/q at 27 °C (25.865 mV), as SPICE uses
 GMIN = 1e-12                     # a tiny leak (siemens) across every junction and open gap, so no node is ever cut off
 
+SOIL = {"dry_ohms": 1e6, "wet_ohms": 5e3}                       # FC-S-042: typical, from readings people report
+PIR = {"out_volts": 3.3, "out_ohms": 1000.0, "supply_ohms": 100e3}   # HC-SR501 (FC-S-042)
+SOUND = {"pullup_ohms": 10e3, "on_ohms": 60.0, "supply_ohms": 1250.0}  # an LM393 sound module (FC-S-042)
+RELAY = {"ohms": 70.0, "henries": 0.2, "pull_in": 3.75, "drop_out": 0.5, "contact_ohms": 0.1}  # SRD-05VDC-SL-C
+
 # Forward voltage at 10 mA for each LED colour: typical 5 mm LEDs, rounded. Used to fit the LED's curve.
 LED_FORWARD_VOLTS = {"red": 2.0, "orange": 2.05, "yellow": 2.1, "green": 2.2, "blue": 3.0, "white": 3.0}
 
@@ -254,6 +259,170 @@ class LightSensor(Part):
         v = _voltage(sol, *self.nodes)
         i = v / self.ohms
         return {"volts": v, "amps": i, "watts": v * i, "ohms": self.ohms}
+
+
+@dataclass
+class SoilProbe(Part):
+    """A soil moisture probe: two bare prongs pushed into the soil (the YL-69 / FC-28 kind). Water carries current, so
+    the wetter the soil, the lower the resistance between them. Wire it like the light sensor: in a divider with a
+    10 kilohm resistor, into A0. FC-S-042 (CIR-5)."""
+    moisture: float = 0.5                              # 0: bone dry (or in the air), 1: standing in water
+    dry_ohms: float = SOIL["dry_ohms"]
+    wet_ohms: float = SOIL["wet_ohms"]
+    kind = "soil_probe"
+    terminals = ("a", "b")
+    fidelity = "typical"
+    assumptions = ("A resistance that falls with moisture, evenly on a log scale: 1 megohm dry, 5 kilohms standing "
+                   "in water. Numbers typical of the readings people report with a 10 kilohm divider at 5 V (assumed, "
+                   "not one maker's). Soil is not a resistor: it also polarises and corrodes the prongs, which a "
+                   "steady current makes worse; none of that is modelled.")
+    units = {"moisture": ("", "how wet, 0 dry to 1 in water"), "dry_ohms": ("Ω", "resistance dry"),
+             "wet_ohms": ("Ω", "resistance in water")}
+    sources = {"moisture": ("typical", "funground's default: halfway"),
+               "dry_ohms": ("typical", "readings people report with a 10 kΩ divider (assumed)"),
+               "wet_ohms": ("typical", "readings people report with a 10 kΩ divider (assumed)")}
+    model_values = (("dry_ohms", 1, "MΩ", SOIL["dry_ohms"]), ("wet_ohms", 5, "kΩ", SOIL["wet_ohms"]),
+                    ("divider", 10, "kΩ", 10000.0), ("supply", 5, "V", 5.0))
+    unknowns = ("This probe's own curve and this soil's are not known: both differ a good deal.",
+                "Corrosion of its prongs is not modelled: a probe left powered all the time wears away.")
+
+    def params(self):
+        return {"moisture": self.moisture, "dry_ohms": self.dry_ohms, "wet_ohms": self.wet_ohms}
+
+    @property
+    def ohms(self):
+        m = min(1.0, max(0.0, self.moisture))
+        return self.dry_ohms * (self.wet_ohms / self.dry_ohms) ** m
+
+    def stamp(self, s, x, t):
+        s.conductance(self.nodes[0], self.nodes[1], 1.0 / self.ohms)
+
+    def dc_paths(self):
+        return [self.nodes]
+
+    def report(self, sol):
+        v = _voltage(sol, *self.nodes)
+        i = v / self.ohms
+        return {"volts": v, "amps": i, "watts": v * i, "ohms": self.ohms}
+
+
+class _Module(Part):
+    """A sensor module with three pins, VCC, OUT and GND, whose output is digital: its own draw between VCC and GND
+    (``supply_ohms``), and an output stage between OUT and GND. ``_stage()`` gives (volts, ohms) to drive OUT behind,
+    each from GND, plus the pull-up to VCC (ohms or None)."""
+    terminals = ("vcc", "out", "gnd")
+
+    def _stage(self):
+        raise NotImplementedError
+
+    @property
+    def active(self):
+        raise NotImplementedError
+
+    def stamp(self, s, x, t):
+        vcc, out, gnd = self.nodes
+        s.conductance(vcc, gnd, 1.0 / self.supply_ohms)
+        volts, ohms, pullup = self._stage()
+        s.conductance(out, gnd, 1.0 / ohms)
+        if volts:
+            s.current(gnd, out, volts * s.source_scale / ohms)
+        if pullup:
+            s.conductance(vcc, out, 1.0 / pullup)
+
+    def dc_paths(self):
+        vcc, out, gnd = self.nodes
+        return [(vcc, gnd), (out, gnd)]
+
+    def report(self, sol):
+        """``volts``: VCC to GND; ``amps``: what it draws from VCC; ``out``: OUT to GND; ``active``: sensing."""
+        vcc, out, gnd = self.nodes
+        v, vo = _voltage(sol, vcc, gnd), _voltage(sol, out, gnd)
+        volts, ohms, pullup = self._stage()
+        i = v / self.supply_ohms + ((v - vo) / pullup if pullup else 0.0)
+        return {"volts": v, "amps": i, "watts": v * i, "out": vo, "active": self.active}
+
+
+@dataclass
+class MotionSensor(_Module):
+    """A PIR motion sensor module (HC-SR501): it sees the warmth of a body moving across it, and its OUT pin goes to
+    3.3 V while it does. ``motion``: whether something is moving in front of it now. FC-S-042 (CIR-5)."""
+    motion: bool = False
+    out_volts: float = PIR["out_volts"]
+    out_ohms: float = PIR["out_ohms"]
+    supply_ohms: float = PIR["supply_ohms"]
+    kind = "pir"
+    model_name = "HC-SR501"
+    fidelity = "simplified"
+    assumptions = ("Simplified: OUT is 3.3 V while ``motion`` is set and 0 V otherwise, behind 1 kilohm, at once. A "
+                   "real HC-SR501 keeps OUT high for its hold time after the motion (set by a knob, a few seconds and "
+                   "up), then ignores motion for about 2.5 s, and needs up to a minute to settle after power-up. Its "
+                   "own draw is a 100 kilohm resistor, 50 microamps at 5 V.")
+    units = {"motion": ("", "something moving in front of it"), "out_volts": ("V", "OUT when it sees motion"),
+             "out_ohms": ("Ω", "resistance behind OUT"), "supply_ohms": ("Ω", "its own draw, as a resistance")}
+    sources = {"motion": ("ideal", "funground's default: nothing moving"),
+               "out_volts": ("datasheet", "HC-SR501 datasheet: 3.3 V high, 0 V low"),
+               "out_ohms": ("typical", "a small module's output (assumed)"),
+               "supply_ohms": ("datasheet", "HC-SR501 datasheet: under 50 µA standing, at 5 V")}
+    model_values = (("out_volts", 3.3, "V", PIR["out_volts"]), ("low", 0, "V", 0.0),
+                    ("out_ohms", 1, "kΩ", PIR["out_ohms"]), ("supply_ohms", 100, "kΩ", PIR["supply_ohms"]),
+                    ("standing", 50, "µA", 50e-6), ("supply", 5, "V", 5.0), ("blocking", 2.5, "s", 2.5))
+    unknowns = ("Its hold time is not modelled: OUT follows ``motion`` exactly, so a program that waits for OUT to "
+                "fall sees it fall the moment the motion stops.",
+                "How far and how wide it sees is not modelled: there is no room, only ``motion``.")
+
+    def params(self):
+        return {"motion": self.motion}
+
+    @property
+    def active(self):
+        return bool(self.motion)
+
+    def _stage(self):
+        return (self.out_volts if self.motion else 0.0), self.out_ohms, None
+
+
+@dataclass
+class SoundSensor(_Module):
+    """A sound sensor module (a microphone, an LM393 comparator and a knob to set how loud is loud). Its digital OUT
+    changes while the sound is louder than the knob's setting: a clap. ``loud``: whether it hears that now. Modules
+    differ in which way OUT goes; this one goes LOW on a sound (``low_when_loud``). FC-S-042 (CIR-5)."""
+    loud: bool = False
+    low_when_loud: bool = True
+    pullup_ohms: float = SOUND["pullup_ohms"]
+    on_ohms: float = SOUND["on_ohms"]
+    supply_ohms: float = SOUND["supply_ohms"]
+    kind = "sound_sensor"
+    model_name = "LM393 sound module"
+    fidelity = "simplified"
+    assumptions = ("Simplified: OUT is the LM393's open-collector output with the module's 10 kilohm pull-up to VCC; "
+                   "pulled down behind 60 ohms while it signals, at once. ``loud`` stands for a sound over the knob's "
+                   "setting: there is no microphone, no knob and no level, and a real clap is a burst of a few tens of "
+                   "milliseconds that makes OUT flicker. Its own draw (comparator and power light) is a 1.25 kilohm "
+                   "resistor, 4 mA at 5 V.")
+    units = {"loud": ("", "hearing a sound over its setting"), "low_when_loud": ("", "OUT goes LOW on a sound"),
+             "pullup_ohms": ("Ω", "pull-up on OUT"), "on_ohms": ("Ω", "comparator's output, pulling down"),
+             "supply_ohms": ("Ω", "its own draw, as a resistance")}
+    sources = {"loud": ("ideal", "funground's default: quiet"),
+               "low_when_loud": ("typical", "the common three-pin LM393 module (others go HIGH)"),
+               "pullup_ohms": ("typical", "the module's pull-up resistor (assumed)"),
+               "on_ohms": ("datasheet", "LM393 datasheet: 250 mV at 4 mA, about 60 Ω"),
+               "supply_ohms": ("typical", "comparator and power light (assumed)")}
+    model_values = (("pullup_ohms", 10, "kΩ", SOUND["pullup_ohms"]), ("on_ohms", 60, "Ω", SOUND["on_ohms"]),
+                    ("supply_ohms", 1.25, "kΩ", SOUND["supply_ohms"]), ("draw", 4, "mA", 4e-3),
+                    ("supply", 5, "V", 5.0), ("saturation", 250, "mV", 0.25), ("at", 4, "mA", 4e-3))
+    unknowns = ("How loud counts as loud is not modelled: the knob on a real module sets it, and it drifts.",
+                "Which way this module's OUT goes is not known for sure: check it, and set ``low_when_loud``.")
+
+    def params(self):
+        return {"loud": self.loud, "low_when_loud": self.low_when_loud}
+
+    @property
+    def active(self):
+        return bool(self.loud)
+
+    def _stage(self):
+        pulling_down = self.loud == self.low_when_loud
+        return 0.0, (self.on_ohms if pulling_down else 1.0 / GMIN), self.pullup_ohms
 
 
 @dataclass
@@ -616,6 +785,73 @@ class Motor(_RepathOnly):
 
 
 @dataclass
+class Relay(_RepathOnly):
+    """A relay (SRD-05VDC-SL-C, the blue cube on a relay module): a coil and a switch it throws. Current in the coil
+    pulls a lever over, joining COM to NO (normally open) and parting it from NC (normally closed). Its contacts are a
+    separate circuit, so a 5 V coil can switch a lamp on its own supply. It needs about 71 mA, far more than a pin
+    gives, so a transistor drives it, and like any coil it kicks when switched off. FC-S-042 (CIR-5)."""
+    ohms: float = RELAY["ohms"]
+    henries: float = RELAY["henries"]
+    pull_in: float = RELAY["pull_in"]
+    drop_out: float = RELAY["drop_out"]
+    contact_ohms: float = RELAY["contact_ohms"]
+    kind = "relay"
+    model_name = "SRD-05VDC-SL-C"
+    terminals = ("coil_a", "coil_b", "com", "no", "nc")
+    fidelity = "simplified"
+    assumptions = ("Simplified: its coil is 0.2 H and 70 ohms; its contacts are switches thrown by the coil's current. "
+                   "They close once the coil's current times 70 ohms reaches 3.75 V and open again only when it falls "
+                   "to 0.5 V (its pull-in and drop-out), so between the two they stay as they were. A contact is 0.1 "
+                   "ohm closed. The lever's own travel (a few milliseconds) and the contacts bouncing are not "
+                   "modelled: the contacts move the moment the current says so.")
+    units = {"ohms": ("Ω", "coil resistance"), "henries": ("H", "coil inductance"),
+             "pull_in": ("V", "coil voltage that throws it"), "drop_out": ("V", "coil voltage that lets it go"),
+             "contact_ohms": ("Ω", "a closed contact")}
+    sources = {"ohms": ("datasheet", "SRD-05VDC-SL-C datasheet: 70 Ω, 71.4 mA at 5 V"),
+               "henries": ("typical", "a small relay's coil (assumed; the datasheet gives none)"),
+               "pull_in": ("datasheet", "SRD-05VDC-SL-C datasheet: 75 % of 5 V at most"),
+               "drop_out": ("datasheet", "SRD-05VDC-SL-C datasheet: 10 % of 5 V at least"),
+               "contact_ohms": ("datasheet", "SRD-05VDC-SL-C datasheet: 100 mΩ at most")}
+    model_values = (("ohms", 70, "Ω", RELAY["ohms"]), ("henries", 0.2, "H", RELAY["henries"]),
+                    ("pull_in", 3.75, "V", RELAY["pull_in"]), ("drop_out", 0.5, "V", RELAY["drop_out"]),
+                    ("contact_ohms", 0.1, "ohm", RELAY["contact_ohms"]), ("coil_amps", 71, "mA", 5.0 / RELAY["ohms"]),
+                    ("coil_volts", 5, "V", 5.0), ("lever", 10, "ms", 0.01), ("pull_in_share", 75, "%", 0.75),
+                    ("drop_out_share", 10, "%", 0.1), ("contact_most", 100, "mΩ", 0.1), ("datasheet_amps", 71.4, "mA", 0.0714))
+    unknowns = ("Its coil's inductance is not known: the datasheet gives none, so the model's is assumed.",
+                "The current through its contacts is not checked against their rating.")
+
+    def __post_init__(self):
+        self.amps = 0.0                                # the coil's current (coil_a to coil_b) at the last step
+        self.energised = False                         # its contacts thrown: COM to NO
+
+    def params(self):
+        return {"ohms": self.ohms, "henries": self.henries, "pull_in": self.pull_in, "drop_out": self.drop_out,
+                "contact_ohms": self.contact_ohms}
+
+    def dc_paths(self):
+        a, b, com, no, nc = self.nodes
+        return [(a, b), (com, no), (com, nc)]
+
+    def sense_net(self):
+        """The net inside it between the coil's inductance and its resistance: from there to coil_b is current x ohms."""
+        return "%s~x" % self.name
+
+    def throws(self, coil_volts, was):
+        """Whether its contacts are thrown, at this current x ohms, if they were (``was``) a moment ago."""
+        return coil_volts >= self.pull_in or (was and coil_volts > self.drop_out)
+
+    def report(self, sol):
+        """``volts`` and ``amps`` of the coil (coil_a to coil_b), ``energised`` (COM joined to NO) and ``contact_amps``
+        (into COM, through whichever contact is closed)."""
+        a, b, com, no, nc = self.nodes
+        v = _voltage(sol, a, b)
+        i = self._measured(sol)
+        thrown = self.throws(sol.v(self.sense_net()) - sol.v(b), self.energised)
+        contact = _voltage(sol, com, no if thrown else nc) / self.contact_ohms
+        return {"volts": v, "amps": i, "watts": v * i, "energised": thrown, "contact_amps": contact}
+
+
+@dataclass
 class NPN(_RepathOnly):
     """An NPN transistor (2N3904-like): a small current into the base lets a current up to ``beta`` times larger flow
     from collector to emitter. Gummel-Poon's simplest case (Ebers-Moll with the Early effect), as Repath solves it."""
@@ -824,10 +1060,11 @@ class Regulator(_RepathOnly):
         return {"volts": vout, "amps": iout, "in_volts": vin, "in_amps": iin, "watts": vin * iin - vout * iout}
 
 
-COILS = (Inductor, Motor)       # parts that carry a current from one moment to the next (FC-S-040, FC-S-041)
+COILS = (Inductor, Motor, Relay)  # parts that carry a current from one moment to the next (FC-S-040 to 042)
 
-KINDS = {cls.kind: cls for cls in (Resistor, Switch, Potentiometer, LightSensor, VoltageSource, Diode, Rectifier, LED,
-                                   Capacitor, Inductor, Motor, NPN, NPN2N2222, Darlington, NMOS, Regulator)}
+KINDS = {cls.kind: cls for cls in (Resistor, Switch, Potentiometer, LightSensor, SoilProbe, MotionSensor, SoundSensor,
+                                   VoltageSource, Diode, Rectifier, LED, Capacitor, Inductor, Motor, Relay, NPN,
+                                   NPN2N2222, Darlington, NMOS, Regulator)}
 
 
 NPN_MODELS = {"2N3904": NPN, "2N2222": NPN2N2222, "TIP120": Darlington}   # c.npn(..., model=...)

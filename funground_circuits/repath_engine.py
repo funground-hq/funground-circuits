@@ -196,6 +196,25 @@ def _motor(p, held):
     return out
 
 
+def _relay(p, held):
+    """A relay as Repath's parts: its coil, an inductor ``~l`` from coil_a to ``~x`` and a resistor ``~r`` from there to
+    coil_b, so ``~x`` to coil_b is the coil's current times its resistance; and two latched switches reading that, ``~no``
+    (COM to NO, closing at pull-in) and ``~nc`` (COM to NC, the same curve mirrored), each starting as it was left."""
+    a, b, com, no, nc = (_net(n) for n in p.nodes)
+    x = p.sense_net()
+    coil = {"type": "inductor", "name": _inner(p, "l"), "a": a, "b": x, "inductance": p.henries}
+    if held:
+        coil["initial_current"] = p.amps
+
+    def contact(name, to, on, off, closed):
+        return {"type": "switch", "name": _inner(p, name), "a": com, "b": to, "control_plus": x, "control_minus": b,
+                "model": {"v_on": on, "v_off": off, "r_on": p.contact_ohms, "r_off": 1.0 / P.GMIN, "latch": True,
+                          "closed": closed}}
+    return [coil, _resistor(_inner(p, "r"), x, b, p.ohms),
+            contact("no", no, p.pull_in, p.drop_out, p.energised),
+            contact("nc", nc, p.drop_out, p.pull_in, not p.energised)]
+
+
 def netlist(circuit, capacitors_held, pins_switch):
     """The circuit as Repath's netlist (a dict), and the names of the Repath parts that carry each part's current.
 
@@ -266,7 +285,21 @@ def netlist(circuit, capacitors_held, pins_switch):
             out += [_resistor(_inner(p, "upper"), a, w, upper), _resistor(_inner(p, "lower"), w, b, lower)]
         elif isinstance(p, P.Switch):
             out.append(_resistor(p.name, *p.nodes, p.on_ohms if p.closed else 1.0 / P.GMIN))
-        elif isinstance(p, (P.Resistor, P.LightSensor)):
+        elif isinstance(p, P._Module):                 # a sensor module: its own draw, its output, any pull-up
+            vcc, o, g = (_net(n) for n in p.nodes)
+            volts, ohms, pullup = p._stage()
+            out.append(_resistor(_inner(p, "supply"), vcc, g, p.supply_ohms))
+            if volts:
+                out += [_source(_inner(p, "src"), _inner(p, "level"), g, _dc(volts)),
+                        _resistor(_inner(p, "out"), _inner(p, "level"), o, ohms)]
+            else:
+                out.append(_resistor(_inner(p, "out"), o, g, ohms))
+            if pullup:
+                out.append(_resistor(_inner(p, "pullup"), vcc, o, pullup))
+        elif isinstance(p, P.Relay):
+            out += _relay(p, capacitors_held)
+            carriers[p.name] = ("element", _inner(p, "l"))
+        elif isinstance(p, (P.Resistor, P.LightSensor, P.SoilProbe)):
             out.append(_resistor(p.name, *p.nodes, p.ohms))
         elif isinstance(p, P.Darlington):              # two transistors, two resistors and a diode, as its datasheet
             c, b, e = (_net(n) for n in p.nodes)
@@ -549,6 +582,7 @@ class RepathEngine:
             live["sim"].set_live_max_step(max_step)
             live["max_step"] = max_step
         end = circuit.time + seconds
+        edge = []
         if live["coils"] and live["last"].time - live["start"] < COIL_WINDOW:
             live["sim"].set_live_max_step(COIL_STEP)  # the run's first 2 µs, finely: see COIL_WINDOW
             edge = self._advance(live, min(COIL_WINDOW, end - live["start"]))
@@ -561,6 +595,7 @@ class RepathEngine:
         last = samples[-1]
         live["last"] = last
         circuit.time = end
+        passed = edge[1:] + samples[1:]                # every step this run took, for parts that remember their path
         for c in live["caps"]:                         # the parts carry their state, for the document and the bench
             c.volts = P._voltage(last, *c.nodes)
             c.amps = last.part_amps(c.name)
@@ -568,6 +603,10 @@ class RepathEngine:
             c.amps = last.part_amps(c.name)
             if isinstance(c, P.Motor):
                 c.speed = 0.0 if c.stalled else last.v(c.speed_net())
+            elif isinstance(c, P.Relay):               # its contacts, as Repath's latch moved them step by step
+                b = c.nodes[1]
+                for sample in passed:
+                    c.energised = c.throws(sample.v(c.sense_net()) - sample.v(b), c.energised)
         if not switching or len(samples) < 2:
             return last
         # The average over the run: trapezoids between samples, so each sample weighs half of the steps either side.

@@ -59,8 +59,26 @@ def netlist(circuit, analysis):
                           "R%d %s x%d %.12g" % (k, nm(p.nodes[0]), k, p.ohms)]
             else:
                 lines.append("V%d %s %s DC %.12g" % (k, nm(p.nodes[0]), nm(p.nodes[1]), p.volts))
-        elif isinstance(p, P.LightSensor):
+        elif isinstance(p, (P.LightSensor, P.SoilProbe)):
             lines.append("R%d %s %s %.12g" % (k, nm(p.nodes[0]), nm(p.nodes[1]), p.ohms))
+        elif isinstance(p, P._Module):                 # its own draw, its output stage, any pull-up
+            vcc, o, g = (nm(n) for n in p.nodes)
+            volts, ohms, pullup = p._stage()
+            lines += ["R%ds %s %s %.12g" % (k, vcc, g, p.supply_ohms),
+                      "V%d x%d %s DC %.12g" % (k, k, g, volts), "R%do x%d %s %.12g" % (k, k, o, ohms)]
+            if pullup:
+                lines.append("R%dp %s %s %.12g" % (k, vcc, o, pullup))
+        elif isinstance(p, P.Relay):                   # its coil, and two hysteresis switches reading current x ohms
+            a, b, com, no, nc = (nm(n) for n in p.nodes)
+            x = "k%d_x" % k
+            mid, half = (p.pull_in + p.drop_out) / 2, (p.pull_in - p.drop_out) / 2
+            models["swk%d" % k] = ".model swk%d SW(VT=%.12g VH=%.12g RON=%.12g ROFF=%.12g)" % (
+                k, mid, half, p.contact_ohms, 1 / P.GMIN)
+            models["swn%d" % k] = ".model swn%d SW(VT=%.12g VH=%.12g RON=%.12g ROFF=%.12g)" % (
+                k, -mid, half, p.contact_ohms, 1 / P.GMIN)
+            lines += ["L%d %s %s %.12g IC=%.12g" % (k, a, x, p.henries, p.amps), "R%dc %s %s %.12g" % (k, x, b, p.ohms),
+                      "S%dn %s %s %s %s swk%d %s" % (k, com, no, x, b, k, "ON" if p.energised else "OFF"),
+                      "S%dc %s %s %s %s swn%d %s" % (k, com, nc, b, x, k, "OFF" if p.energised else "ON")]
         elif isinstance(p, P.Resistor):
             lines.append("R%d %s %s %.12g" % (k, nm(p.nodes[0]), nm(p.nodes[1]), p.ohms))
         elif isinstance(p, P.Switch):

@@ -51,6 +51,19 @@ def test_the_motor_example_starts_stalls_and_kicks(capsys):
     assert "Q1's collector reached 6.8 V." in out
 
 
+def test_the_modules_example_runs_a_fan_a_light_and_a_probe(capsys):
+    if chosen() == "native":
+        return                                         # the relay is solved by the repath engine only
+    runpy.run_path(str(EXAMPLES / "24_modules.py"))
+    out = capsys.readouterr().out
+    assert "3 ms after motion:           PIR 1  relay off" in out          # its coil still charging
+    assert "half a second of motion:     PIR 1  relay on" in out
+    assert "3 ms after it stops:         PIR 0  relay on" in out           # held by the current its diode keeps going
+    assert "30 ms later:                 PIR 0  relay off" in out
+    assert "LED on" in out.split("after a clap:")[1].splitlines()[0]
+    assert "A0 reads   28  (water it)" in out and "A0 reads  682" in out
+
+
 @pytest.mark.parametrize("path", BENCH, ids=lambda p: p.name)
 def test_bench_examples_draw(path):
     funground = pytest.importorskip("funground")

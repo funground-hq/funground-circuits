@@ -33,7 +33,7 @@ class NativeBackend:
         """From the circuit as it stands (capacitors at their present voltage), on a copy: the circuit is not moved."""
         work = copy.deepcopy(circuit)
         times, traces = [0.0], {n: [] for n in nets}
-        first = work.run(step * 1e-6, step * 1e-6) if any(hasattr(p, "accept") or p.kind in ("inductor", "dc_motor") for p in work.parts) else work.solve()
+        first = work.run(step * 1e-6, step * 1e-6) if any(hasattr(p, "accept") or p.kind in ("inductor", "dc_motor", "relay") for p in work.parts) else work.solve()
         for n in nets:
             traces[n].append(first.v(n))
         for k in range(1, int(round(stop / step)) + 1):

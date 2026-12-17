@@ -28,6 +28,11 @@ before the values are the nets its ends join, in order.
 | `c.capacitor(a, b, farads, start_volts=0.0, name=None)` | a, b | `farads`; `start_volts` its charge at the start |
 | `c.inductor(a, b, henries, start_amps=0.0, name=None)` | a, b | a coil (`L1`, ...): a wire when steady; over time its current (`part.amps`) is carried from run to run; Repath only |
 | `c.motor(plus, minus, load_torque=0.0, stalled=False, name=None)` | plus, minus | a 130 DC motor (`M1`, ...), simplified: its speed (`part.speed`, rad/s) and current (`part.amps`) carried from run to run; `load_torque` in N·m; `stalled=True` holds the shaft; reads `rpm` and `back_emf`; Repath only |
+| `c.relay(coil_a, coil_b, com, no, nc, name=None)` | coil a, coil b, COM, NO, NC | a 5 V relay (`K1`, ...), SRD-05VDC-SL-C: 70 Ω coil; COM joins NO from 3.75 V across the coil until it falls to 0.5 V, else NC; `part.energised`; reads `energised` and `contact_amps`; Repath only |
+| `c.relay_module(vcc, gnd, signal, com, no, nc, name=None)` | VCC, GND, IN, COM, NO, NC | a one-channel relay module: the relay `K1` with `QK1` (2N3904), `RK1` (1 kΩ) and `DK1` (1N4148) across its coil, on nets `K1_coil` and `K1_base`; HIGH on IN throws it; returns the relay; Repath only |
+| `c.motion_sensor(vcc, out, gnd, motion=False, name=None)` | VCC, OUT, GND | a PIR module (`PIR1`, ...), HC-SR501: OUT 3.3 V while `motion`, else 0 V, behind 1 kΩ; reads `out` and `active` |
+| `c.sound_sensor(vcc, out, gnd, loud=False, low_when_loud=True, name=None)` | VCC, OUT, GND | an LM393 sound module (`MIC1`, ...): a 10 kΩ pull-up on OUT, pulled to GND while `loud` (or while quiet, with `low_when_loud=False`) |
+| `c.soil_probe(a, b, moisture=0.5, name=None)` | a, b | a soil moisture probe (`S1`, ...): 1 MΩ dry (`moisture` 0) to 5 kΩ in water (1), even on a log scale |
 | `c.npn(collector, base, emitter, model="2N3904", name=None)` | collector, base, emitter | an NPN transistor (`Q1`, ...): `"2N3904"` (200 mA), `"2N2222"` (600 mA) or `"TIP120"`, a Darlington (5 A); Repath only |
 | `c.nmos(drain, gate, source, threshold=2.1, name=None)` | drain, gate, source | a 2N7000-like N-channel MOSFET (`M1`, ...); Repath only |
 | `c.regulator(inp, gnd, out, volts=5.0, name=None)` | in, gnd, out | a 7805-like linear regulator (`U1`, ...); Repath only |

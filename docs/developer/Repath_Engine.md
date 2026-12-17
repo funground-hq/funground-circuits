@@ -181,6 +181,12 @@ the wheel is installed, or when Play provides the WebAssembly.
   10 ns capture of the same moment found 853 V. Inside the window the step is held to a twenty-fifth of the pin's
   250 ns edge, then goes back to the run's usual step. Now the two agree within a few per cent (874 V and 853 V; the
   capture's samples fall either side of the top).
+- **A relay's contacts are Repath's latched switches** (`_relay`, FC-S-042), reading its coil's current times its
+  resistance. Repath keeps a latched switch's state inside a run but starts each new run from the model's `closed`,
+  so after each run the engine replays the pull-in and drop-out over every step the run took (`Relay.throws`) and keeps
+  the answer in `part.energised`, for the next run's `closed`. Repath's switch reports its current from the unlatched
+  curve, which is wrong between the two thresholds, so the relay's report works out its contact current from the
+  voltage across the closed contact instead.
 - **A motor is built from Repath's parts** (`_motor`): an inductor, a resistor, a 0 V source to sense its current,
   a vcvs for the back-EMF from its speed net, a cccs for its torque into that net, a capacitor for its inertia and a
   resistor for its friction. A load torque is a plain `current_source` (Repath's `supply_current` follows tanh(v /

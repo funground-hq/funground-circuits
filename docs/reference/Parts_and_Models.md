@@ -133,6 +133,37 @@ inner net at 0 V. Steady (`solve()`) gives the speed it ends at; over time, its 
 run to run (`part.amps`, `part.speed`). Not modelled: brushes and their sparks, cogging, a changing load, heating,
 and saturation. Switched off, it is a coil like any other (above).
 
+## Relay · `simplified` · Repath only
+
+`c.relay(coil_a, coil_b, com, no, nc)`: an SRD-05VDC-SL-C, the relay on the blue modules. Its coil is an inductor
+(0.2 H, assumed: the datasheet gives none) and a resistor (70 Ω, datasheet: 71.4 mA at 5 V). Its contacts are two of
+Repath's **latched** switches reading the coil's current times its resistance (the net `K1~x` to coil_b): COM to NO
+closes at 3.75 V (the datasheet's pull-in, 75 % of 5 V at most) and opens again only at 0.5 V (its drop-out, 10 % at
+least); COM to NC is the same curve mirrored. Between the two it keeps its place, so a relay holds while its coil's
+current decays through a flyback diode, and throws about 4 ms after its coil is switched on (L / R is 2.9 ms). A
+closed contact is 0.1 Ω (at most 100 mΩ). After each run the engine replays Repath's latch over every step the run
+took, so `part.energised` is where the contacts were left, and the next run starts from there. Not modelled: the
+lever's travel and the contacts bouncing; the contacts' 10 A rating is not checked. An unused NO or NC is not an open
+circuit. `c.relay_module(...)` adds the module's own transistor, base resistor and diode.
+
+## Sensor modules
+
+**PIR motion sensor** · `simplified` · `c.motion_sensor(vcc, out, gnd)`: an HC-SR501. OUT is 3.3 V (datasheet) while
+`motion` is set and 0 V otherwise, behind 1 kΩ (assumed), at once. Its own draw is 100 kΩ, 50 µA at 5 V (datasheet:
+under 50 µA). Not modelled: its hold time after the motion (a knob, a few seconds and up), its 2.5 s blind time, the
+minute it needs to settle at power-up, and how far it sees.
+
+**Sound sensor** · `simplified` · `c.sound_sensor(vcc, out, gnd)`: an LM393 comparator module. OUT is open collector
+with the module's 10 kΩ pull-up to VCC; while it signals, the comparator pulls OUT down behind 60 Ω (LM393 datasheet:
+250 mV at 4 mA). `low_when_loud` (default True, the common three-pin module) says which way it signals; some modules
+go the other way. Its own draw is 1.25 kΩ, 4 mA at 5 V (assumed). Not modelled: the microphone, the level, the knob.
+
+**Soil moisture probe** · `typical` · `c.soil_probe(a, b, moisture)`: a resistance from 1 MΩ dry to 5 kΩ standing in
+water, even on a log scale (typical of readings people report with a 10 kΩ divider at 5 V; assumed). Not modelled:
+polarisation and the prongs corroding.
+
+All three work on both engines.
+
 **Voltage ratings** (`Rating.max_volts`, from each datasheet): 2N3904 and 2N2222 40 V, TIP120 and 2N7000 60 V,
 1N4148 100 V, 1N4007 1000 V. A part past its rating steadily (a diode backwards on too high a supply) is an
 `over_voltage` problem too.

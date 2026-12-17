@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Modules** (FC-S-042, CIR-5): the parts the catalogue's three biggest abilities still lacked. `c.relay(...)` (an
+  SRD-05VDC-SL-C: a coil and latched contacts with its datasheet's pull-in and drop-out, Repath only) and
+  `c.relay_module(...)` (with its transistor, resistor and diode); `c.motion_sensor(...)` (an HC-SR501 PIR, 3.3 V out);
+  `c.sound_sensor(...)` (an LM393 module, open collector with a 10 kΩ pull-up); `c.soil_probe(...)`. Each has an honest
+  record, an explanation, a bench card (hold to wave, hold to clap, a moisture slider) and an ngspice form. A relay's
+  unused contact is not an open circuit. Lesson 21, "Modules"; `examples/24_modules.py`.
 - **A DC motor** (FC-S-041, CIR-26): `c.motor(plus, minus)`, a simplified 130 motor (winding, back-EMF, inertia and
   friction), Repath only, its speed and current carried from run to run; `load_torque=` and `stalled=`. `explain()`
   gives its speed, back-EMF and stall current. In a circuit with a coil, a run's first 2 µs are stepped finely so a

@@ -62,6 +62,10 @@ def everything():
 
     c.shift_register("V+", "GND", "w", "b", "a", ["a"])
     c.motor_driver("V+", "V+", "GND", "w", "b", "a", "a", "b")
+
+
+    c.uln2003("GND", "V+", ["w"], ["a"])
+    c.stepper("V+", "a", "b", "w", "GND")
     uno, nano = Uno(), Nano()
     for board in (uno, nano):
         pwm = board.pin("D9")

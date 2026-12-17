@@ -68,6 +68,10 @@
   datasheet's drops at 0.6 A and 600 mA rating, and PWM on an enable followed piece by piece, so `analog_write` sets
   the share. Repath's steady answers now record each PWM pin's state, as the native solver's do. Lesson 27, "Both
   ways, and how fast: an L293D"; `examples/30_motor_driver.py`.
+- **Turning by steps** (FC-S-049, CIR-5): `c.uln2003(...)`, a ULN2003's seven switches to GND, and `c.stepper(...)`,
+  a 28BYJ-48 whose rotor follows its coils a half step at a time on the logic hook: 4096 half steps a shaft turn,
+  2 ms between steps, and steps it misses counted when it is rushed. Bench cards show the ULN2003's LEDs and the
+  rotor. Lesson 28, "Turning by steps"; `examples/31_stepper.py`.
 - **Eight LEDs from three pins** (FC-S-047, CIR-5): `c.shift_register(...)`, a 74HC595 with its logic (shift, latch,
   output enable, clear, Q7S for chaining), and `board.shift_out(data, clock, value, bit_order)` as Arduino's
   `shiftOut`. Logic chips act on each solve, all together, so two chained chips shift as one. Each output is a switch

@@ -120,6 +120,21 @@ resistive load; both engines). It does nothing below 4.5 V on VCC1 or VCC2. Its 
 Rated 600 mA from each output, 1.2 A peak; its report's `amps` is the largest output's. Outputs let go and the
 second pair's unwired outputs are not reported as floating or open. Not modelled: its clamp diodes, heating, timing,
 and drops that are nearly constant with current (with a light load it loses too little).
+## Darlington array (ULN2003) · `simplified`
+
+`c.uln2003(gnd, com, inputs, outputs)`: seven switches to GND, on the logic hook. An input is on above 2.4 V and off
+below 1 V, keeping its level between; each input is a resistance to GND drawing its datasheet's 0.93 mA at 3.85 V.
+An output that is on is a 9 Ω resistance to GND (0.9 V at 0.1 A, typical); off, it lets go (not reported floating).
+Rated 500 mA from each output. Not modelled: its clamp diodes to COM, and a drop that varies with current.
+
+## Stepper motor (28BYJ-48) · `simplified`
+
+`c.stepper(common, a, b, c, d)`: four 50 Ω coils (its datasheet) from the common wire. On each solve a coil with more
+than 20 mA is on; the coils that are on point to one of eight half steps (A, AB, B, ... DA); the rotor turns to it if
+it is at most two half steps away and 2 ms of circuit time have passed since it last moved, and waits otherwise. If
+the coils jump further ahead, or straight across, it does not follow and `missed` counts it. 4096 half steps turn its
+shaft once (64 inside, geared down 64 times). Not modelled: inductance, torque, a load, and the real gear ratio
+(a little under 64).
 
 ## Shift register (74HC595) · `simplified`
 

@@ -2465,8 +2465,180 @@ class MotorDriver(Part):
         self._levels = self._next
 
 
+ULN2003 = {"input_ohms": 3.85 / 0.93e-3, "on_ohms": 0.9 / 0.1, "high_above": 2.4, "low_below": 1.0}   # FC-S-049
+
+
+@dataclass
+class DarlingtonArray(Part):
+    """A ULN2003: seven switches to GND, each turned on by an input. FC-S-049 (CIR-5).
+
+    An input HIGH (from a board pin) turns its output on: the output joins GND, so whatever hangs from a supply to it,
+    a relay, a lamp or a stepper's coil, gets current. LOW turns it off: the output lets go. It takes the current to
+    GND, never gives any. COM is where its clamp diodes join, to the load's supply."""
+    input_ohms: float = ULN2003["input_ohms"]
+    on_ohms: float = ULN2003["on_ohms"]
+    kind = "uln2003"
+    terminals = ("gnd", "com") + tuple("in%d" % k for k in range(1, 8)) + tuple("out%d" % k for k in range(1, 8))
+    outputs_may_be_unused = tuple("out%d" % k for k in range(1, 8)) + ("com",)
+    fidelity = "simplified"
+    assumptions = ("Simplified: seven switches, each at each solve. An input is on above 2.4 V and off below 1 V, and "
+                   "between the two keeps what it was. An input is a resistance to GND that draws its datasheet's "
+                   "0.93 mA at 3.85 V. An output that is on is a resistance to GND that drops 0.9 V at 0.1 A, its "
+                   "datasheet's typical; one that is off lets go. Its clamp diodes, to COM, are not modelled.")
+    rating: Rating = field(default_factory=lambda: Rating(
+        max_current=0.5, source="ULN2003 datasheet: 500 mA from each output", label="datasheet"))
+    units = {"input_ohms": ("Ω", "each input's resistance to GND"),
+             "on_ohms": ("Ω", "an output's resistance to GND when on")}
+    sources = {"input_ohms": ("typical", "its datasheet: 0.93 mA at 3.85 V, typical"),
+               "on_ohms": ("typical", "its datasheet: 0.9 V at 0.1 A, typical")}
+    model_values = (("high_above", 2.4, "V", 2.4), ("low_below", 1, "V", 1.0), ("input_amps", 0.93, "mA", 0.93e-3),
+                    ("input_volts", 3.85, "V", 3.85), ("drop", 0.9, "V", 0.9), ("at_amps", 0.1, "A", 0.1))
+    unknowns = ("Its clamp diodes, which take a coil's kick when it is switched off, are not modelled.",
+                "How its drop changes with current and temperature is not modelled.")
+
+    def __post_init__(self):
+        self._levels = None
+        self._next = None
+
+    def params(self):
+        return {"input_ohms": self.input_ohms, "on_ohms": self.on_ohms}
+
+    def on(self):
+        """Which outputs are on now, OUT1 first."""
+        return [bool(self._levels and self._levels[k]) for k in range(7)]
+
+    def resistors(self):
+        gnd = self.nodes[0]
+        out = [("in%d" % (k + 1), self.nodes[2 + k], gnd, self.input_ohms) for k in range(7)]
+        out += [("out%d" % (k + 1), self.nodes[9 + k], gnd, self.on_ohms if on else 1.0 / GMIN)
+                for k, on in enumerate(self.on())]
+        return out
+
+    def stamp(self, s, x, t):
+        for _, a, b, ohms in self.resistors():
+            s.conductance(a, b, 1.0 / ohms)
+
+    def dc_paths(self):
+        """Its inputs to GND, and every output to GND whether on or not: an output let go is the chip's choice."""
+        gnd = self.nodes[0]
+        return [(n, gnd) for n in self.nodes[2:16]]
+
+    def report(self, sol):
+        """``amps``: the most any one output takes, which its rating is for; ``out1_amps`` ... each one's."""
+        gnd = self.nodes[0]
+        each = [_voltage(sol, self.nodes[9 + k], gnd) / self.on_ohms if on else 0.0 for k, on in enumerate(self.on())]
+        out = {"volts": max(_voltage(sol, n, gnd) for n in self.nodes[9:16]), "amps": max(each),
+               "watts": sum(_voltage(sol, self.nodes[9 + k], gnd) * a for k, a in enumerate(each))}
+        out.update({"out%d_amps" % (k + 1): a for k, a in enumerate(each)})
+        return out
+
+    def sense(self, sol):
+        gnd = self.nodes[0]
+        last = self._levels or [False] * 7
+        levels = []
+        for k in range(7):
+            v = _voltage(sol, self.nodes[2 + k], gnd)
+            levels.append(True if v >= ULN2003["high_above"] else False if v <= ULN2003["low_below"] else last[k])
+        self._next = levels
+        return levels != last or self._levels is None
+
+    def commit(self):
+        self._levels = self._next
+
+
+STEPPER = {"coil_ohms": 50.0, "half_steps_per_turn": 64 * 64, "min_step_seconds": 0.002, "held_amps": 0.02}
+
+
+@dataclass
+class Stepper(Part):
+    """A 28BYJ-48 stepper motor: four coils from one common wire (red, to 5 V), and a gearbox. FC-S-049 (CIR-5).
+
+    Its rotor turns to face whichever coils have current, A, B, C and D in turn round the circle: A alone, then A and B
+    together, then B, ..., then D and A, each a half step. 4096 half steps (64 inside, geared down 64 times) turn its
+    shaft once. It follows only a change of at most two half steps, and only if 2 ms have passed since its last step:
+    faster, and it misses the step (``missed`` counts them). With no coil on, it holds nothing."""
+    coil_ohms: float = STEPPER["coil_ohms"]
+    kind = "28byj48"
+    terminals = ("common", "a", "b", "c", "d")
+    fidelity = "simplified"
+    assumptions = ("Simplified: each coil a resistance (50 ohms); a coil with more than 20 mA is on. Its rotor turns "
+                   "to the half step that the coils that are on point to, if that is at most two half steps away "
+                   "and 2 ms of circuit time have passed since it last moved; otherwise it misses. 4096 half steps "
+                   "a turn of its shaft (64 inside, geared down 64 times). Its coils' inductance, its torque and a load on "
+                   "its shaft are not modelled.")
+    units = {"coil_ohms": ("Ω", "each coil's resistance")}
+    sources = {"coil_ohms": ("datasheet", "28BYJ-48 datasheet: 50 Ω a phase")}
+    model_values = (("on_amps", 20, "mA", 0.02), ("reach", 2, "", 2.0), ("min_step", 2, "ms", 0.002),
+                    ("half_steps", 4096, "", 4096.0), ("inside", 64, "", 64.0), ("gears", 64, "", 64.0),
+                    ("coil_ohms", 50, "Ω", 50.0))
+    unknowns = ("Its true gears are a little less than the datasheet's ratio, so a real turn takes a few half steps "
+                "fewer than modelled.",
+                "How fast it can really step depends on its load and supply; the time between steps here is a common "
+                "safe figure, not this motor's.")
+
+    def __post_init__(self):
+        self.position = 0                              # half steps from where it started, + one way
+        self.missed = 0
+        self._moved_at = None
+        self._target = None                            # the half step its coils last pointed to
+        self._next = None
+
+    def params(self):
+        return {"coil_ohms": self.coil_ohms}
+
+    @property
+    def degrees(self):
+        """Its shaft's angle from where it started."""
+        return self.position * 360.0 / STEPPER["half_steps_per_turn"]
+
+    def coils(self, sol):
+        """Which coils, A to D, have current in ``sol``."""
+        common = self.nodes[0]
+        return [_voltage(sol, common, n) / self.coil_ohms > STEPPER["held_amps"] for n in self.nodes[1:]]
+
+    def stamp(self, s, x, t):
+        for n in self.nodes[1:]:
+            s.conductance(self.nodes[0], n, 1.0 / self.coil_ohms)
+
+    def dc_paths(self):
+        return [(self.nodes[0], n) for n in self.nodes[1:]]
+
+    def resistors(self):
+        return [(what, self.nodes[0], n, self.coil_ohms) for what, n in zip("abcd", self.nodes[1:])]
+
+    def report(self, sol):
+        common = self.nodes[0]
+        each = [_voltage(sol, common, n) / self.coil_ohms for n in self.nodes[1:]]
+        v = max(_voltage(sol, common, n) for n in self.nodes[1:])
+        return {"volts": v, "amps": sum(each), "watts": sum(_voltage(sol, common, n) * i
+                                                             for n, i in zip(self.nodes[1:], each))}
+
+    def sense(self, sol):
+        """Turn to where its coils point, if it can (its moving changes nothing on the circuit: False)."""
+        on = self.coils(sol)
+        x = sum(math.cos(math.pi / 2 * k) for k in range(4) if on[k])
+        y = sum(math.sin(math.pi / 2 * k) for k in range(4) if on[k])
+        position, missed, moved, target = self.position, self.missed, self._moved_at, None
+        if abs(x) > 1e-9 or abs(y) > 1e-9:
+            target = round(math.atan2(y, x) / (math.pi / 4)) % 8
+            delta = (target - position) % 8
+            delta = delta - 8 if delta > 4 else delta
+            now = getattr(sol, "time", 0.0)
+            soon = moved is not None and now - moved < STEPPER["min_step_seconds"] - 1e-12
+            if abs(delta) > 2:                         # too far ahead (or straight across): it cannot follow
+                missed += target != self._target
+            elif delta and not soon:                   # within reach: it turns, now or once 2 ms have passed
+                position, moved = position + delta, now
+        self._next = (position, missed, moved, target)
+        return False
+
+    def commit(self):
+        self.position, self.missed, self._moved_at, self._target = self._next
+
+
 KINDS = {cls.kind: cls for cls in (Resistor, Switch, Potentiometer, LightSensor, VoltageSource, Diode, LED,
                                    Capacitor, NPN, NMOS, Regulator, Piezo, Servo, TMP36, Ultrasonic, SoilProbe,
                                    MotionSensor, SoundSensor, Rectifier, Inductor, Motor, Relay, NPN2N2222,
                                    Darlington, RealTimeClock, MotionSensor6050, OledDisplay, LcdBackpack,
-                                   HumiditySensor, SlotSensor, LineSensor, ShiftRegister, MotorDriver)}
+                                   HumiditySensor, SlotSensor, LineSensor, ShiftRegister, MotorDriver,
+                                   DarlingtonArray, Stepper)}

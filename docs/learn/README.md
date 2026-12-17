@@ -71,6 +71,7 @@ Short of time, or want a goal? [The learner ladder](ladder/README.md) takes one 
 | 30 | [Following a line](30_following_a_line.md) | A line sensor's AO and DO, setting its knob, and two sensors steering a robot | 20 |
 | 26 | [Eight LEDs from three pins](26_eight_leds_from_three_pins.md) | A 74HC595: shifting, latching, chaining, and the chip's total current | 25 |
 | 27 | [Both ways, and how fast: an L293D](27_both_ways_with_an_l293d.md) | An H-bridge: direction, brake and coast, PWM speed, and the chip's drop | 25 |
+| 28 | [Turning by steps](28_turning_by_steps.md) | A stepper through a ULN2003: coil patterns, half steps, counting, and missed steps | 25 |
 
 ## Words you will meet
 

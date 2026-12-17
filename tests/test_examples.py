@@ -192,3 +192,11 @@ def test_the_motor_driver_example_runs_both_ways_and_at_a_share(capsys):
     assert "forward (1A H, 2A L)    +7.38 V across the motor,   369 mA  FWD" in out
     assert "reverse (1A L, 2A H)    -7.38 V across the motor,   369 mA  REV" in out
     assert "coast (EN L)            +0.00 V" in out and "forward, EN at 128/255  +3.70 V" in out
+
+
+def test_the_stepper_example_turns_by_half_steps_and_misses_when_rushed(capsys):
+    runpy.run_path(str(EXAMPLES / "31_stepper.py"))
+    out = capsys.readouterr().out
+    assert "8 half steps, 2 ms apart:      8 half steps, shaft at 0.703°, missed 0" in out
+    assert "512 half steps, shaft at 45.0° (an eighth of a turn)" in out and "256 half steps, shaft at 22.5°" in out
+    assert "64 more with no delay:      moved 1, missed 24" in out

@@ -12,7 +12,7 @@ from funground_circuits import parts as P
 from funground_circuits.sensing import Figure, Lag, Noise, saturate
 
 
-# --- the shared arithmetic ---------------------------------------------------------------------------------------------
+# --- the shared arithmetic --------------------------------------------------------------------------------------------
 
 def test_a_figure_is_datasheet_or_typical():
     f = Figure(20e-3, "s", "datasheet", "GL5528: rise time")
@@ -47,7 +47,7 @@ def test_noise_is_one_draw_a_moment_and_repeats_from_its_seed():
     assert abs(mean) < 0.1 and rms == pytest.approx(1.0, rel=0.1)
 
 
-# --- the LDR -----------------------------------------------------------------------------------------------------------
+# --- the LDR ----------------------------------------------------------------------------------------------------------
 
 def divider(lux=10.0, **kw):
     c = Circuit()

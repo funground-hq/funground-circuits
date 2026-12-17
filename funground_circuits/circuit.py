@@ -137,6 +137,13 @@ class Circuit:
         SDA and SCL go to the board's A4 and A5; read and set it with ``board.i2c_read`` and ``board.i2c_write``."""
         return self.add(P.RealTimeClock(name or self._auto("RTC"), time=time, set_at=self.time), vcc, gnd, sda, scl)
 
+    def lcd_backpack(self, vcc, gnd, sda, scl, address=0x27, contrast=0.85, name=None):
+        """A 16x2 LCD with an I2C backpack (a PCF8574) at ``address`` (0x27, or 0x3F for the PCF8574A kind). SDA and
+        SCL go to the board's A4 and A5; drive it with ``LiquidCrystal_I2C`` (funground_circuits.liquid_crystal_i2c).
+        ``contrast`` is the backpack's trimmer, the share of VCC on the glass."""
+        return self.add(P.LcdBackpack(name or self._auto("LCD"), address=address, contrast=contrast),
+                        vcc, gnd, sda, scl)
+
     def potentiometer(self, a, wiper, b, ohms=10000, turn=0.5, name=None):
         return self.add(P.Potentiometer(name or self._auto("POT"), ohms=ohms, turn=turn), a, wiper, b)
 
@@ -795,6 +802,28 @@ class Result:
                 if not (p.mirror_x and p.mirror_y):
                     text += (" It is not mirrored both ways (0xA1 and 0xC8), so its picture is %s."
                              % ("upside down" if not (p.mirror_x or p.mirror_y) else "mirrored"))
+
+        elif isinstance(p, P.LcdBackpack):
+            shade = p.shade(r["volts"])
+            text = ("%s, a 16x2 LCD with an I2C backpack at address 0x%02X, has %s on VCC and its backlight %s."
+                    % (name, p.address, _si(r["volts"], "V"), "on" if p.backlight else "off"))
+            if r["volts"] < p.min_volts:
+                text += " That is too little to work: it needs %g V." % p.min_volts
+            elif shade < 0.5:
+                text += (" Its contrast trimmer gives the glass too little (%s), so nothing shows: turn the trimmer "
+                         "on its back." % _si(r["volts"] * p.contrast, "V"))
+            elif p.screen().overdriven:
+                text += (" Its LCD has not been started (it is in the 1-line mode it powers up in), so the first line "
+                         "shows a row of dark boxes: init() or begin() has not run.")
+            elif not p.controller.display_on:
+                text += " Its display is switched off."
+            else:
+                shown = [line.rstrip() for line in p.controller.text()]
+                text += (" It shows %s." % " and ".join('"%s"' % line for line in shown if line) if any(shown)
+                         else " It shows nothing: it has been started but nothing written.")
+            if p.controller.ignored:
+                text += (" %d instruction%s or character%s arrived while it was still busy and were lost."
+                         % (p.controller.ignored, "s" * (p.controller.ignored > 1), "s" * (p.controller.ignored > 1)))
             if tuple(p.nodes[2:4]) != ("A4", "A5"):
                 text += (" Its SDA is on %s and its SCL on %s, so a board cannot reach it: they go to A4 and A5."
                          % tuple(p.nodes[2:4]))

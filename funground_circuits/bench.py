@@ -275,6 +275,9 @@ class Bench:
         f.text(_kind_label(p, self.nano.TITLE if self.nano else "board"), x + 12, y + 35)
         if isinstance(p, P.OledDisplay):
             return self._oled(p, x, y, w, h)
+
+        if isinstance(p, P.LcdBackpack):
+            return self._backpack_card(p, x, y, w, h)
         self._symbol(p, x + 40, y + 74)
         if self.arrows:
             self._arrow(p, x + 40, y + 98)
@@ -316,6 +319,32 @@ class Bench:
         f.text_size(10)
         f.text("dark: display off" if not p.on else "dark: charge pump off" if not p.pump else _value_label(p),
                x + 12, y + h - 8)
+
+    def _backpack_card(self, p, x, y, w, h):
+        """The LCD's glass as it looks: white dots on its blue backlight (dark with the backlight off)."""
+        r = P.report(p, self.result.solution) if self.result and self.result.ok else None
+        shade = p.shade(r["volts"]) if r else 0.0
+        back = (40, 90, 220) if p.backlight and r and r["volts"] >= p.min_volts else (25, 30, 45)
+        f.no_stroke()
+        f.fill(*back)
+        f.rect(x + 10, y + 42, w - 20, 50, 4)
+        screen = p.screen()
+        for cell, rows in enumerate(screen.cells):
+            line, column = divmod(cell, 16)
+            rows = list(rows)
+            if cell == screen.cursor:
+                rows[7] = 0x1F
+            left, top = x + 15 + column * 10.5, y + 48 + line * 19
+            for row in range(8):
+                for dot in range(5):
+                    on = rows[row] >> (4 - dot) & 1 or (screen.overdriven and line == 0 and row < 7)
+                    if on and shade > 0:
+                        f.fill(*(round(c + (245 - c) * shade) for c in back))
+                        f.rect(left + dot * 1.8, top + row * 1.8, 1.5, 1.5)
+        f.fill(*INK)
+        f.text_size(12)
+        f.text("0x%02X   V  %s   I  %s" % (p.address, _si(r["volts"], "V"), _si(r["amps"], "A")) if r else
+               "not solved", x + 12, y + 110)
 
     def _readings(self, p):
         if not self.result or not self.result.ok:
@@ -707,7 +736,8 @@ def _kind_label(p, board="Nano"):
             "2n2222": "NPN transistor", "tip120": "Darlington transistor", "1n4007": "rectifier diode",
             "inductor": "inductor (coil)", "dc_motor": "DC motor", "relay": "relay", "pir": "PIR motion sensor",
             "sound_sensor": "sound sensor", "soil_probe": "soil moisture probe", "ds3231": "clock (DS3231, I2C)",
-            "mpu6050": "motion sensor (MPU-6050, I2C)", "ssd1306": "OLED display (SSD1306, I2C)"}.get(p.kind, p.kind.replace("_", " "))
+            "mpu6050": "motion sensor (MPU-6050, I2C)", "ssd1306": "OLED display (SSD1306, I2C)",
+            "lcd_i2c": "16x2 LCD, I2C backpack"}.get(p.kind, p.kind.replace("_", " "))
 
 
 def _value_label(p):

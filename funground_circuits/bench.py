@@ -180,7 +180,7 @@ class Bench:
                         p.closed = pressed
                     elif clicked:
                         p.closed = not p.closed
-                elif isinstance(p, (P.Potentiometer, P.LightSensor)) and clicked and slider:
+                elif isinstance(p, (P.Potentiometer, P.LightSensor, P.SlotSensor)) and clicked and slider:
                     self._dragging = (p, x, w)
         self._scope_mouse(mx, my, clicked)
         for p in self.cards():                          # a button let go of outside its card opens again
@@ -194,6 +194,8 @@ class Bench:
                 t = min(1.0, max(0.0, (mx - x - 10) / (w - 20)))
                 if isinstance(p, P.Potentiometer):
                     p.turn = round(t, 3)
+                elif isinstance(p, P.SlotSensor):
+                    p.turns_per_second = round(10 * t, 1)     # 0 to 10 turns a second
                 else:
                     p.lux = round(10 ** (t * 4), 1)          # 1 to 10,000 lux, on a log scale
 
@@ -273,6 +275,8 @@ class Bench:
             self._slider(x, y, w, h, p.turn, "turn %d%%" % round(100 * p.turn))
         elif isinstance(p, P.LightSensor):
             self._slider(x, y, w, h, math.log10(max(p.lux, 1)) / 4, "%g lux" % p.lux)
+        elif isinstance(p, P.SlotSensor):
+            self._slider(x, y, w, h, min(1.0, max(0.0, p.turns_per_second / 10)), "%g turns/s" % p.turns_per_second)
         elif isinstance(p, P.Switch):
             f.fill(*FAINT)
             f.text_size(10)
@@ -291,6 +295,8 @@ class Bench:
             else:
                 lines[0] = "%s · %s" % (p.mode.replace("_", " "), ("HIGH" if p.level else "LOW") if p.mode ==
                                         "output" else "reads %d" % self.nano._last_read.get(p.nodes[0], 0))
+        elif isinstance(p, P.SlotSensor):
+            lines.append("%s · %g/s" % ("blocked" if p.blocked else "open", abs(p.rate)))
         else:
             lines.append("P  " + _si(r["watts"], "W"))
         if hasattr(self.result.solution, "pieces"):   # a pin is doing PWM: every meter shows the average, as a real one
@@ -379,6 +385,17 @@ class Bench:
             f.line(cx + 12, cy - 10, cx + 20, cy - 18)
         elif isinstance(p, P.Diode):
             _diode(cx, cy)
+        elif isinstance(p, P.SlotSensor):                # its wheel, turned as it is: a spoke for each slot's edge
+            f.circle(cx, cy, 30)
+            for k in range(min(p.slots, 24)):
+                turn = 2 * math.pi * (k + p.phase) / min(p.slots, 24)
+                f.line(cx + 6 * math.cos(turn), cy + 6 * math.sin(turn), cx + 14 * math.cos(turn),
+                       cy + 14 * math.sin(turn))
+            f.fill(*((235, 50, 40) if not p.blocked else (215, 210, 200)))
+            f.no_stroke()
+            f.circle(cx + 20, cy, 6)                     # its light: red while the beam gets through
+            f.stroke(*INK)
+            f.no_fill()
         elif isinstance(p, P.LightSensor):
             f.rect(cx - 16, cy - 7, 32, 14)
             f.line(cx - 22, cy - 24, cx - 10, cy - 12)
@@ -562,7 +579,7 @@ def _kind_label(p, board="Nano"):
         return "on the board"
     if isinstance(p, P.Switch) and p.momentary:
         return "push button"
-    return {"led": "LED", "light_sensor": "light sensor (LDR)"}.get(p.kind, p.kind.replace("_", " "))
+    return {"led": "LED", "light_sensor": "light sensor (LDR)", "slot_sensor": "slotted optical sensor"}.get(p.kind, p.kind.replace("_", " "))
 
 
 def _value_label(p):
@@ -578,4 +595,6 @@ def _value_label(p):
         return _si(p.volts, "V")
     if isinstance(p, P.Switch):
         return "closed" if p.closed else "open"
+    if isinstance(p, P.SlotSensor):
+        return "%d slots" % p.slots
     return ""

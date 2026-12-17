@@ -25,6 +25,7 @@ before the values are the nets its ends join, in order.
 | `c.button(a, b, name=None)` | a, b | a switch that is closed only while held on the bench |
 | `c.potentiometer(a, wiper, b, ohms=10000, turn=0.5, name=None)` | end a, wiper, end b | `turn`: 0 puts the wiper at b, 1 at a |
 | `c.light_sensor(a, b, lux=300.0, name=None)` | a, b | `lux`: the light on it |
+| `c.slot_sensor(vcc, gnd, out, slots=20, turns_per_second=0.0, name=None)` | vcc, gnd, out | `turns_per_second` (negative turns backwards), `phase`, `blocked`: OUT is HIGH while the beam is blocked, LOW through a slot |
 | `c.capacitor(a, b, farads, start_volts=0.0, name=None)` | a, b | `farads`; `start_volts` its charge at the start |
 | `c.add(part, *nets)` *(developer)* | | any `Part` object |
 
@@ -104,6 +105,9 @@ with `onboard_led`, the L light on D13.
 | `nano.mode(pin, mode)` | `"input"`, `"input_pullup"` or `"output"` |
 | `nano.digital_read(pin)` | 1 or 0 from the pin's voltage (thresholds 3.0 V and 1.5 V; in between, the last reading) |
 | `nano.analog_read(pin)` | 0 to 1023 from the pin's voltage (10 bits, 5 V reference) |
+| `nano.count_pulses(pin, edge="FALLING")` | like `attachInterrupt`: count every `"FALLING"`, `"RISING"` or `"CHANGE"` edge on pin 2 or 3 from now on, however fast (a slotted sensor's edges are exact between steps) |
+| `nano.pulses(pin)` | the count so far |
+| `nano.stop_counting(pin)` | like `detachInterrupt`; returns the count |
 | `nano.volts(net)` | the voltage at any net now |
 | `nano.advance(seconds)` | move the circuit's time on (capacitors charge) |
 | `nano.now()` | solve for this moment without moving time; returns the Result (also `nano.result`) |

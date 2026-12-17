@@ -448,5 +448,111 @@ class Capacitor(Part):
         return {"volts": v, "amps": i, "watts": v * i}
 
 
+SLOT = {"pullup_ohms": 10000.0, "on_ohms": 60.0, "supply_ohms": 330.0, "open_share": 0.5, "min_volts": 3.0}  # FC-S-050
+
+
+@dataclass
+class SlotSensor(Part):
+    """A slotted optical sensor module (an FC-03 or HC-020K kind): an infrared light shining across a slot onto a
+    sensor, and a comparator that says whether the beam gets through. Blocked, its OUT is HIGH (its pull-up); open, LOW.
+    FC-S-050 (CIR-5).
+
+    A wheel with ``slots`` slots turns in the slot at ``turns_per_second``: each slot lets the beam through for half
+    of its share of the turn, so OUT goes LOW and HIGH ``slots`` times a turn. ``phase`` is where the wheel is within a
+    slot (0 to 1; under ``open_share`` the beam gets through). With the wheel still, ``blocked`` sets it."""
+    slots: int = 20
+    turns_per_second: float = 0.0
+    phase: float = 0.75                                # a spoke in the beam: blocked
+    pullup_ohms: float = SLOT["pullup_ohms"]
+    on_ohms: float = SLOT["on_ohms"]
+    supply_ohms: float = SLOT["supply_ohms"]
+    min_volts = SLOT["min_volts"]
+    kind = "slot_sensor"
+    terminals = ("vcc", "gnd", "out")
+    fidelity = "simplified"
+    assumptions = ("Simplified: a wheel that turns at a steady speed in the circuit's own time, its beam through for "
+                   "half of each slot's share of a turn. OUT is the comparator's: open, it joins GND through 60 ohms; "
+                   "blocked, it lets go and the module's 10 kilohm pull-up holds it HIGH. A change of speed counts from "
+                   "the last time the board looked (each solve or advance). On the circuit, OUT is as the wheel is at "
+                   "that instant: it does not switch during a solve. Its infrared light and comparator draw 330 ohms "
+                   "from VCC (15 mA at 5 V). It does nothing below 3 V.")
+    units = {"slots": ("", "slots in its wheel"), "turns_per_second": ("turns/s", "how fast its wheel turns"),
+             "phase": ("", "where the wheel is within a slot (under 0.5: the beam gets through)"),
+             "pullup_ohms": ("Ω", "OUT's pull-up"), "on_ohms": ("Ω", "OUT to GND when the beam gets through"),
+             "supply_ohms": ("Ω", "its light and comparator's draw, as a resistance")}
+    sources = {"slots": ("typical", "the 20-slot encoder wheel most kits have"),
+               "turns_per_second": ("ideal", "funground's default: still"),
+               "phase": ("ideal", "funground's default: a spoke in the beam"),
+               "pullup_ohms": ("typical", "an FC-03 module's pull-up (assumed)"),
+               "on_ohms": ("typical", "an LM393's output when low (assumed)"),
+               "supply_ohms": ("typical", "about 15 mA at 5 V for its light and comparator (assumed)")}
+    model_values = (("open_share", 0.5, "", 0.5), ("on_ohms", 60, "Ω", 60.0), ("pullup_ohms", 10, "kΩ", 10000.0),
+                    ("supply_ohms", 330, "Ω", 330.0), ("draw", 15, "mA", 0.015), ("supply", 5, "V", 5.0),
+                    ("min_volts", 3, "V", 3.0))
+    unknowns = ("How fast its comparator can follow is not modelled: a real module may miss very short slots.",
+                "A wobbly wheel, dust, and the edge of the beam (where a slot is half in it) are not modelled.")
+
+    def __post_init__(self):
+        self.powered = True                            # set from each solve by the board
+
+    def params(self):
+        return {"slots": self.slots, "turns_per_second": self.turns_per_second, "phase": self.phase}
+
+    @property
+    def rate(self):
+        """Slots a second past the beam (negative: the other way)."""
+        return self.slots * self.turns_per_second
+
+    @property
+    def blocked(self):
+        return (self.phase % 1.0) >= SLOT["open_share"]
+
+    @blocked.setter
+    def blocked(self, value):
+        self.phase = 0.75 if value else 0.25
+
+    def move(self, seconds):
+        """Turn the wheel on by ``seconds`` at its speed."""
+        self.phase = (self.phase + self.rate * seconds) % 1.0
+
+    def edges(self, seconds):
+        """(falling, rising) edges of OUT while the wheel turns on by ``seconds`` from where it is now (not moving it).
+        Falling: the beam gets through (blocked to open); rising: it is blocked again."""
+        if not self.powered or seconds <= 0 or self.rate == 0:
+            return 0, 0
+        a = self.phase
+        b = a + self.rate * seconds
+        lo, hi = min(a, b), max(a, b)
+
+        def crossings(at):                             # how many of at, at + 1, at + 2 ... lie between a and b
+            if b > a:
+                return math.floor(hi - at) - math.floor(lo - at)
+            return math.ceil(hi - at) - math.ceil(lo - at)
+        at_zero, at_half = crossings(0.0), crossings(SLOT["open_share"])
+        # forward, passing 0 is blocked -> open (falling) and passing a half is open -> blocked; backward, the other way
+        return (at_zero, at_half) if b > a else (at_half, at_zero)
+
+    # --- what it is on the circuit ---------------------------------------------------------------------------------
+    def resistors(self):
+        vcc, gnd, out = self.nodes
+        parts = [("supply", vcc, gnd, self.supply_ohms), ("pullup", vcc, out, self.pullup_ohms)]
+        if not self.blocked:
+            parts.append(("low", out, gnd, self.on_ohms))
+        return parts
+
+    def stamp(self, s, x, t):
+        for _, a, b, ohms in self.resistors():
+            s.conductance(a, b, 1.0 / ohms)
+
+    def dc_paths(self):
+        return [(a, b) for _, a, b, _ in self.resistors()]
+
+    def report(self, sol):
+        vcc, gnd, out = self.nodes
+        v = _voltage(sol, vcc, gnd)
+        i = v / self.supply_ohms + _voltage(sol, vcc, out) / self.pullup_ohms
+        return {"volts": v, "amps": i, "watts": v * i}
+
+
 KINDS = {cls.kind: cls for cls in (Resistor, Switch, Potentiometer, LightSensor, VoltageSource, Diode, LED,
-                                   Capacitor)}
+                                   Capacitor, SlotSensor)}

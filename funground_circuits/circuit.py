@@ -79,6 +79,13 @@ class Circuit:
     def light_sensor(self, a, b, lux=300.0, name=None):
         return self.add(P.LightSensor(name or self._auto("LDR"), lux=lux), a, b)
 
+    def slot_sensor(self, vcc, gnd, out, slots=20, turns_per_second=0.0, name=None):
+        """A slotted optical sensor module (``U1``, ...) with a wheel of ``slots`` slots turning in it at
+        ``turns_per_second`` (with a board, it turns as the board's time goes on). OUT is LOW while the beam gets
+        through a slot, HIGH while it is blocked. Count its pulses with ``board.count_pulses(pin)``."""
+        return self.add(P.SlotSensor(name or self._auto("U"), slots=slots, turns_per_second=turns_per_second),
+                        vcc, gnd, out)
+
     def potentiometer(self, a, wiper, b, ohms=10000, turn=0.5, name=None):
         return self.add(P.Potentiometer(name or self._auto("POT"), ohms=ohms, turn=turn), a, wiper, b)
 
@@ -528,6 +535,14 @@ class Result:
                 name, _si(r["volts"], "V"), _si(r["amps"], "A"), round(100 * p.brightness(self.solution))))
         elif isinstance(p, P.VoltageSource):
             text = "%s gives %s into the circuit at %s." % (name, _si(r["amps"], "A"), _si(r["volts"], "V"))
+        elif isinstance(p, P.SlotSensor):
+            text = ("%s, a slotted optical sensor, has its beam %s, so OUT is %s. Its wheel of %d slots %s."
+                    % (name, "blocked" if p.blocked else "getting through a slot", "HIGH" if p.blocked else "LOW",
+                       p.slots, ("turns %g times a second%s: %g pulses a second on OUT"
+                                 % (abs(p.turns_per_second), " backwards" * (p.turns_per_second < 0), abs(p.rate)))
+                       if p.turns_per_second else "is still"))
+            if r["volts"] < p.min_volts:
+                text += " It has %s on VCC, too little to work: it needs %g V." % (_si(r["volts"], "V"), p.min_volts)
         elif isinstance(p, P.LightSensor):
             text = ("%s sees %g lux, so its resistance is %s; %s flows through it with %s across it."
                     % (name, p.lux, _si(p.ohms, "Ω"), _si(r["amps"], "A"), _si(r["volts"], "V")))

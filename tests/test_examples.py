@@ -36,3 +36,14 @@ def test_bench_examples_draw(path):
     bench = namespace["bench"]
     assert bench.result is not None and bench.result.ok
     sys.modules.pop("serial", None)
+
+
+def test_wheel_speed_counts_what_polling_misses(capsys):
+    """FC-S-050: the interrupt counts every slot; slow polling sees none or a few (aliasing)."""
+    runpy.run_path(str(EXAMPLES / "32_wheel_speed.py"))
+    out = capsys.readouterr().out
+    assert "turning 5.0 turns/s: interrupt counted 100 pulses ->   5.0 turns/s,  300 RPM" in out
+    assert "polling   50 times a second saw   0 of 100 pulses" in out
+    assert "polling   70 times a second saw  30 of 100 pulses" in out
+    assert "polling 1000 times a second saw 100 of 100 pulses" in out
+    assert "100 pulses a second on OUT" in out

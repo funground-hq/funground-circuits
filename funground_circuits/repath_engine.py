@@ -196,6 +196,8 @@ def netlist(circuit, capacitors_held, pins_switch):
             out.append(_resistor(p.name, *p.nodes, p.on_ohms if p.closed else 1.0 / P.GMIN))
         elif isinstance(p, (P.Resistor, P.LightSensor)):
             out.append(_resistor(p.name, *p.nodes, p.ohms))
+        elif isinstance(p, P.SlotSensor):             # its draw, OUT's pull-up, and OUT to GND while the beam is through
+            out += [_resistor(_inner(p, what), a, b, ohms) for what, a, b, ohms in p.resistors()]
         else:
             raise ValueError("the repath engine cannot represent %s %r yet" % (p.kind, p.name))
     for part, (how, name) in list(carriers.items()):

@@ -184,6 +184,7 @@ class Nano:
         self.circuit = circuit or Circuit(self.TYPE)
         self.step = step
         self._last_read = {}
+        self._counters = {}                            # net -> what counts its edges (count_pulses)
         c = self.circuit
         c.add(Supply("5V supply", volts=5.0, ohms=0.05,
                      rating=P.Rating(max_current=0.5, source="the USB supply's 500 mA fuse")), "5V", "GND")
@@ -299,15 +300,80 @@ class Nano:
         top = 2 ** PIN_MODEL["adc_bits"]
         return min(top - 1, max(0, int(v * top / PIN_MODEL["supply_volts"])))
 
+    COUNT_PINS = ("D2", "D3")                         # attachInterrupt's pins on an ATmega328P
+
+    def count_pulses(self, name, edge="FALLING"):
+        """Count edges on pin ``name`` from now, as ``attachInterrupt(digitalPinToInterrupt(pin), isr, edge)`` with an
+        ISR that adds one does: every edge, however fast, even between two of the program's reads. ``edge``:
+        "FALLING", "RISING" or "CHANGE". Only pins 2 and 3 can. ``pulses(name)`` reads the count."""
+        net = self._check(name)
+        if net not in self.COUNT_PINS:
+            raise ValueError("%s cannot count pulses: on a%s %s only pins 2 and 3 have an interrupt"
+                             % (net, "n" if self.TITLE[0] in "AEIOU" else "", self.TITLE))
+        if edge not in ("FALLING", "RISING", "CHANGE"):
+            raise ValueError("edge is FALLING, RISING or CHANGE, not %r" % (edge,))
+        self.pin(net)
+        self._solve()
+        self._counters[net] = {"edge": edge, "count": 0, "level": self._level(net)}
+
+    def pulses(self, name):
+        """How many edges ``count_pulses`` has counted on pin ``name`` so far."""
+        net = self._check(name)
+        if net not in self._counters:
+            raise ValueError("%s is not counting: call count_pulses(%r) first" % (net, name))
+        return self._counters[net]["count"]
+
+    def stop_counting(self, name):
+        """As ``detachInterrupt``: stop counting on pin ``name``; returns its count (0 if it was not counting)."""
+        return self._counters.pop(self._check(name), {}).get("count", 0)
+
+    def _level(self, net):
+        v = self.result.v(net) if self.result.ok else 0.0
+        return 1 if v >= PIN_MODEL["high_above"] else 0
+
+    def _count_changes(self):
+        """After a solve: a counted pin whose level changed since the counter last looked (a button, a wheel moved by
+        hand) adds one if that is its edge."""
+        for net, counter in self._counters.items():
+            level = self._level(net)
+            if level != counter["level"]:
+                wanted = {"FALLING": level == 0, "RISING": level == 1, "CHANGE": True}[counter["edge"]]
+                counter["count"] += wanted
+                counter["level"] = level
+
+    def _turn_wheels(self, seconds):
+        """Turn every slotted sensor's wheel on by ``seconds``, counting the edges each makes on a counted pin."""
+        for p in self.circuit.parts:
+            if not isinstance(p, P.SlotSensor):
+                continue
+            counter = self._counters.get(p.nodes[2])
+            if counter is not None:
+                falling, rising = p.edges(seconds)
+                counter["count"] += {"FALLING": falling, "RISING": rising, "CHANGE": falling + rising}[counter["edge"]]
+            p.move(seconds)
+
     def volts(self, net):
         """The voltage at a net now: the circuit is solved again first, so a knob turned since is seen."""
         self._solve()
         return self.result.v(net) if self.result.ok else 0.0
 
     def advance(self, seconds):
-        """Move the circuit's own time on (capacitors charge); the sketch's frame rate never sets the step."""
+        """Move the circuit's own time on (capacitors charge, slotted sensors' wheels turn); the sketch's frame rate
+        never sets the step."""
         if seconds > 0:
+            wheels = any(isinstance(p, P.SlotSensor) for p in self.circuit.parts)
+            if wheels and self._counters:
+                self._solve()                          # a flag moved by hand since the last solve is counted first
             self.result = self.circuit.run(seconds, self.step)
+            if wheels:
+                self._turn_wheels(seconds)
+                counters, self._counters = self._counters, {}
+                try:
+                    self._solve()                      # the wheels where they are now: their edges are counted
+                finally:
+                    self._counters = counters
+                for net, counter in counters.items():
+                    counter["level"] = self._level(net)
 
     def now(self):
         """Solve for this moment, without moving time, and return the Result (also kept as ``nano.result``)."""
@@ -327,6 +393,17 @@ class Nano:
         """Solve for this moment. Capacitors keep their charge: a 1 ns step holds each one at its voltage."""
         self.sync()
         self.result = self.circuit.now()
+        self._after_solve()
+
+    def _after_solve(self):
+        if not self.result.ok:
+            return
+        for p in self.circuit.parts:
+            if isinstance(p, P.SlotSensor):
+                vcc, gnd = p.nodes[:2]
+                p.powered = self.result.v(vcc) - self.result.v(gnd) >= p.min_volts
+        if self._counters:
+            self._count_changes()
 
 
 class Uno(Nano):
@@ -377,6 +454,7 @@ class Uno(Nano):
             first = self.circuit.now()
             self.circuit["L buffer"].drive_volts = first.v("D13") if first.ok else 0.0
         self.result = self.circuit.now()
+        self._after_solve()
 
     def advance(self, seconds):
         self._follow_13()

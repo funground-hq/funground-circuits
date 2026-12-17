@@ -2,6 +2,7 @@
 funground-solid is installed (the optional ``case`` extra), and skipped without it."""
 from __future__ import annotations
 
+import math
 import sys
 from pathlib import Path
 
@@ -125,16 +126,39 @@ def test_every_part_prints(solids):
 
 def test_each_lid_hole_takes_the_biggest_part_the_source_allows_and_no_more(plan, solids):
     solid = _solid()
-    lid = solids["lid"].move(0, -(plan.outside[1] + 10), 0)          # back to where make_solids made it
+    lid = solids["lid"].translate(0, -(plan.outside[1] + 10), 0)          # back to where make_solids made it
     oW = plan.outside[1]
     for h in plan.holes:
         if h.face != "lid":
             continue
         across, tol, _ = plan.sizes[h.kind]
-        part = solid.cylinder(20, (across + tol) / 2).move(h.x_mm, oW - h.y_mm, -5)
-        too_big = solid.cylinder(20, h.width_mm / 2 + 0.2).move(h.x_mm, oW - h.y_mm, -5)
+        part = solid.cylinder(20, across + tol).translate(h.x_mm, oW - h.y_mm, -5)
+        too_big = solid.cylinder(20, h.width_mm + 0.4).translate(h.x_mm, oW - h.y_mm, -5)
         assert (lid & part).volume == pytest.approx(0, abs=1e-6), h.name
         assert (lid & too_big).volume > 0.1, h.name
+
+
+def _hole_across(plate, x, y, z0, thick, size):
+    """The diameter of a round hole through ``plate`` at (x, y), from its area alone: a square ``size`` across around
+    it, the plate's volume within it taken away, over the plate's thickness (z0 to z0 + thick). Boxes only, so the
+    measure does not depend on how ``cylinder`` reads its numbers (D-222: a radius read as a diameter halves every
+    hole, and a probe made with ``cylinder`` would shrink with it and still pass)."""
+    solid = _solid()
+    square = solid.box(size, size, thick).translate(x - size / 2, y - size / 2, z0)
+    area = size * size - (plate & square).volume / thick
+    return math.sqrt(4 * area / math.pi)
+
+
+def test_each_hole_measures_its_planned_diameter(plan, solids):
+    oL, oW, _ = plan.outside
+    w = plan.wall_mm
+    for h in plan.holes:                                               # the lid, as make_solids placed it on the bed
+        if h.face == "lid":
+            across = _hole_across(solids["lid"], h.x_mm, oW - h.y_mm + oW + 10, 0.0, w, h.width_mm + 2)
+            assert across == pytest.approx(h.width_mm, rel=0.01), h.name
+    for kind, _c, d, x, y in case._coupon_holes(plan):                  # the coupon, 2 mm thick, holes 10 mm apart
+        across = _hole_across(solids["coupon"], x + oL + 10, y, 0.0, 2.0, min(d + 2, 9.0))
+        assert across == pytest.approx(d, rel=0.01), (kind, d)
 
 
 def test_the_usb_plug_passes_the_end_wall(plan, solids):
@@ -142,18 +166,18 @@ def test_the_usb_plug_passes_the_end_wall(plan, solids):
     h = plan.hole("USB")
     usb = bodies.NOMINAL["usb"]
     a, t = usb.across_mm + usb.tolerance_mm, usb.depth_mm + usb.tolerance_mm
-    plug = solid.box(10, a, t).move(-5, h.y_mm - a / 2, plan.wall_mm + h.z_mm + (h.height_mm - t) / 2)
+    plug = solid.box(10, a, t).translate(-5, h.y_mm - a / 2, plan.wall_mm + h.z_mm + (h.height_mm - t) / 2)
     assert (solids["tray"] & plug).volume == pytest.approx(0, abs=1e-6)
 
 
 def test_the_lid_closes_on_the_tray_without_touching_it(plan, solids):
     solid = _solid()
     oL, oW, oH = plan.outside
-    lid = solids["lid"].move(0, -(oW + 10), 0).turn(x=180).move(0, oW, oH + plan.wall_mm)
+    lid = solids["lid"].translate(0, -(oW + 10), 0).rotate(x=180).translate(0, oW, oH + plan.wall_mm)
     assert (solids["tray"] & lid).volume == pytest.approx(0, abs=1e-6)
     assert [round(n, 3) for n in solids["closed"].size] == [round(oL, 3), round(oW, 3), round(oH + plan.wall_mm, 3)]
     # the lip reaches inside: a lid shifted by more than the clearance would hit the wall
-    assert (solids["tray"] & lid.move(plan.clearance_mm + 0.2, 0, 0)).volume > 0
+    assert (solids["tray"] & lid.translate(plan.clearance_mm + 0.2, 0, 0)).volume > 0
     del solid
 
 
@@ -179,6 +203,8 @@ def test_only_the_bench_imports_funground_and_only_case_s_one_importer_imports_i
                 if not (name == "funground" or name.startswith("funground.") or name.startswith("funground_solid")):
                     continue
                 if path.name == "bench.py" and "solid" not in name:
+                    continue
+                if name.startswith("funground.core_contracts"):    # optional: records use core's honest model if installed (#21)
                     continue
                 fn = node
                 while fn in parents and not isinstance(fn, ast.FunctionDef):

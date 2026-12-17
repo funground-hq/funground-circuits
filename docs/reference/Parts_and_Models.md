@@ -262,17 +262,17 @@ each turning, as a real chip's does (by its datasheet, up to ±20 °/s before ca
 accelerometer's offset; drift as it warms; force from moving it; the filters' delay, the sample rate, interrupts,
 FIFO and motion processor (their registers keep what is written).
 
-**Riding on a servo's load** (CIR-30): `c.mpu6050(..., on="ANKLE", at_mm=95.3)`. Its z axis is along the load and
-its y axis along the shaft. In each of the servo's 1 ms steps it is given the load's lean (its `pitch`), its turning
+**Riding on a servo's load** (CIR-30): `c.mpu6050(..., on="ANKLE", at_mm=95.3)`. Its z axis is along the load and its
+y axis along the shaft. In each of the servo's 1 ms steps it is given the load's lean (its `pitch`), its turning
 (`turn_y`, the servo's speed less `upright_turn`) and how fast that changes. Its accelerometer then feels gravity and
 the load's swing: `r·α` across it and `r·ω²` along it, inwards, with the shaft taken as still. At 95 mm, an SG90
-snapping the body 10° feels up to 3.5 g across (past its ±2 g power-up scale, so it clips): the accelerometer's
-pitch swings by tens of degrees, which is why the filter leans on the gyroscope. Everything it reads passes through its low-pass filter, taken as one
-first-order lag at the bandwidth CONFIG sets (`lag()`: 16 ms at 10 Hz, 3.6 ms at 44 Hz; the datasheet gives each
-setting's bandwidth and delay, 13.8 ms at 10 Hz, not the filter's shape). The first step settles it. Not modelled
-riding: roll, the foot's own motion, and the sample rate (a read gives the filtered value at that moment). A snap of
-the ankle passes 250 °/s, the gyroscope's power-up full scale, and clips at 32767: a sketch sets ±500 °/s (GYRO_CONFIG
-`1 << 3`, 65.5 counts per °/s).
+snapping the body 10° feels up to 3.5 g across (past its ±2 g power-up scale, so it clips): the accelerometer's pitch
+swings by tens of degrees, which is why the filter leans on the gyroscope. Everything it reads passes through its
+low-pass filter, taken as one first-order lag at the bandwidth CONFIG sets (`lag()`: 16 ms at 10 Hz, 3.6 ms at 44 Hz;
+the datasheet gives each setting's bandwidth and delay, 13.8 ms at 10 Hz, not the filter's shape). The first step
+settles it. Not modelled riding: roll, the foot's own motion, and the sample rate (a read gives the filtered value at
+that moment). A snap of the ankle passes 250 °/s, the gyroscope's power-up full scale, and clips at 32767: a sketch
+sets ±500 °/s (GYRO_CONFIG `1 << 3`, 65.5 counts per °/s).
 
 **Lean from both sensors**: `funground_circuits.lean` is a sketch's side, not a part: `counts(bytes)` turns the
 fourteen bytes into seven numbers, `pitch_from_accel(ax, ay, az)` gives the pitch gravity says, and `LeanFilter` is

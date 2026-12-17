@@ -80,7 +80,7 @@ def sketch_decide():
     uno.servo_write(9, ankle_angle)
 
 
-# --- the world: the foot under the servo, a stand-in --------------------------------------------------------------------
+# --- the world: the foot under the servo, a stand-in ------------------------------------------------------------------
 clock = {"t": 0.0, "rocking": False}
 
 

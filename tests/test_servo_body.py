@@ -23,12 +23,12 @@ repath = pytest.mark.skipif(os.environ.get("FUNGROUND_CIRCUITS_ENGINE") == "nati
 EXAMPLE = Path(__file__).resolve().parent.parent / "examples" / "44_stand_on_a_servo.py"
 
 
-# --- a body from its pieces --------------------------------------------------------------------------------------------
+# --- a body from its pieces -------------------------------------------------------------------------------------------
 
 def test_physics_body_adds_up():
     b = STAND_IN
     assert b.mass_g == pytest.approx(50.9) and b.centre_mm == pytest.approx(95.3)
-    own = 48.9 * (30 ** 2 + 220 ** 2) / 12 / 100                    # the block's own, g·cm²: the sensor sits at its centre
+    own = 48.9 * (30 ** 2 + 220 ** 2) / 12 / 100                    # the block's own, g·cm²
     assert b.inertia_g_cm2 == pytest.approx(own)
     assert b.about_shaft_g_cm2 == pytest.approx(own + 50.9 * 9.53 ** 2)
     assert b.about_shaft_g_cm2 / (50.9 * 9.53 ** 2) == pytest.approx(1.43, abs=0.01)   # 43 % harder than a point
@@ -73,7 +73,7 @@ def test_held_still_the_body_leans_as_the_foot_tilts():
     assert s.angle == 90 and s.upright == pytest.approx(85) and s.lean == pytest.approx(5)
 
 
-# --- the MPU-6050 riding on the body -----------------------------------------------------------------------------------
+# --- the MPU-6050 riding on the body ----------------------------------------------------------------------------------
 
 def standing(dlpf=3, gyro_fs=1, angle=80.0, noise=False):
     c = Circuit()

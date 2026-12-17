@@ -63,6 +63,8 @@ flowchart TB
 | `scope.py` | `(time, volts)` histories | drawing |
 | `instruments.py` | reading a solved answer: current direction, a voltmeter's leads, whether a rating is known ([Instruments.md](Instruments.md)) | drawing, solving |
 | `faults.py` | find-the-fault cases: broken circuits, a meters-only probe, answers checked for a quoted reading, a log | drawing |
+| `power.py` | how long a battery lasts at a result's draw, as honest sentences | drawing, solving |
+| `records.py`, `_honest.py` | each part's record: its values, their sources, what is not known, as funground's honest model ([Part_Records.md](Part_Records.md)) | drawing, solving |
 | `domain.py` | a circuit as a domain of the shared clock: `advance_to(t)`, `publish()` ([Simulation_Clock.md](Simulation_Clock.md)) | funground, the clock itself |
 | `bench.py` | funground's drawing calls and the mouse | how anything is solved |
 | `backends.py`, `ngspice.py` | the document and an external engine | drawing, the board's protocol |
@@ -71,6 +73,8 @@ flowchart TB
 
 **The import rule:** only `bench.py` imports funground, and only `case.make_solids()` imports funground-solid, inside
 the function (the optional `case` extra; `tests/test_case.py` checks both); and `funground_circuits.Bench` is loaded lazily
+**The import rule:** only `bench.py` imports funground (and `records.py`, for funground's honest model, only when a
+record is asked for and only if funground is installed), and `funground_circuits.Bench` is loaded lazily
 (`__getattr__` in `__init__.py`). `import funground_circuits` itself needs nothing; making a `Circuit` needs Repath:
 on a computer the `funground-circuits-repath` wheel (`rust/`), in Play Repath's WebAssembly (333 KB gzipped) beside
 the package's own source (about 80 KB). Without Repath, `Circuit()` fails at once and says how to get it, or to choose

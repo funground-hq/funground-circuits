@@ -57,6 +57,7 @@ Short of time, or want a goal? [The learner ladder](ladder/README.md) takes one 
 | 13 | [Is my program right?](13_is_my_program_right.md) | Checks the simulator runs: which failed, and when | 15 |
 | 14 | [Smoothing PWM](14_smoothing_pwm.md) | An RC filter: an average from a fast switch; τ = R × C on the scope's time base | 20 |
 | 16 | [Find the fault](16_find_the_fault.md) | Diagnose three broken circuits with meters, and say why | 25 |
+| 15 | [Power and safety](15_power_and_safety.md) | How long a battery lasts; shorts, too much current, unknown ratings | 15 |
 
 ## Words you will meet
 

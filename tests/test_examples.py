@@ -45,3 +45,10 @@ def test_find_the_fault_example_answers_one_case_and_saves_the_log(capsys, tmp_p
     out = capsys.readouterr().out
     assert "Right: LED1, backwards." in out and "me: 1 of 3 cases found and explained" in out
     assert (tmp_path / "find_the_fault.json").exists()
+
+
+def test_battery_life_example_prints_hours_days_and_problems(capsys):
+    runpy.run_path(str(EXAMPLES / "16_battery_life.py"))
+    out = capsys.readouterr().out
+    assert "lasts about 29.6 hours" in out and "lasts about 5.71 days" in out
+    assert "capacity is not known" in out and "! B1 is shorted" in out and "No rating is known for B1" in out

@@ -27,6 +27,50 @@ led (simplified): Shockley's law with n = 2, fitted so the LED drops its colour'
 No series resistance, no reverse breakdown, no heating. Brightness is taken as proportional to current.
 ```
 
+## Every part's record
+
+The assumptions say how each kind of part is simplified. A part's **record** goes further: every value it has, where
+that value came from, and what is not known about the real part. Print the records of the same circuit:
+
+```python
+print(c.card())
+```
+
+```
+B1 (battery, ideal)
+  voltage: 9 V, set in this circuit
+  internal resistance: 0 Ω, funground's default: none, an ideal source (ideal)
+  ? No rating is known for it, so nothing here warns if it is pushed too far; check its datasheet.
+  ? How much charge it holds is not known, so it never runs down.
+
+R1 (resistor, ideal)
+  resistance: 470 Ω, set in this circuit
+  model (typical): rated at most 0.25 W (a common 1/4 W resistor)
+  ? Its tolerance is not known: the model takes the resistance as exact.
+  ? It does not warm up: its resistance stays the same however much heat it makes.
+
+LED1 (led, simplified)
+  colour: green, set in this circuit
+  forward voltage at 10 mA: 2.2 V, a typical 5 mm LED of its colour (typical)
+  model (simplified): Shockley's law with n = 2, fitted so the LED drops ...
+  model (typical): rated at most 20 mA for long; damage likely beyond 30 mA (a typical 5 mm LED)
+  ? How bright it is in light units is not known: only its share of the rated current.
+  ? This LED's own forward voltage is not known: LEDs of one colour differ.
+```
+
+Read it in three parts:
+
+| Line | Tells you |
+|---|---|
+| `resistance: 470 Ω, set in this circuit` | a value **you** chose |
+| `forward voltage ...: 2.2 V, a typical 5 mm LED ... (typical)` | a value you left out, so funground **assumed** one, and says where from |
+| `? ...` | something **nobody knows** here. The model goes on without it, and tells you so |
+
+A rating labelled `datasheet` comes from that part's own datasheet (the light sensor's); one labelled `typical` is
+a common part's (the resistor's). To check a real part, look up its datasheet and compare.
+
+`c.card(board=True)` adds the board's own parts (its pins, its 5V supply, its L light).
+
 ## What a model is
 
 A **model** is a simplified description of a part: a few numbers and a rule. A real resistor is a little tube of

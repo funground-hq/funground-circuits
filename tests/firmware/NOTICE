@@ -1,0 +1,10 @@
+Test firmware for FC-S-025 (tests/test_avr_serial.py)
+
+blink_and_echo.c and thermometer.c are part of funground-circuits (LGPL-2.1-only).
+
+The .hex files are those sources compiled by build.sh with avr-gcc 7.3.0 and linked with avr-libc 2.0.0
+(Ubuntu packages gcc-avr 1:7.3.0+Atmel3.7.0-1 and avr-libc 1:2.0.0+Atmel3.7.0-1). They contain avr-libc's start-up
+code and delay routines. avr-libc is under the BSD-3-Clause licence, which allows redistribution in binary form
+with its copyright notice: LICENSE.avr-libc, beside this file, is the Debian package's copyright file, verbatim.
+
+No Arduino core code is in these files.

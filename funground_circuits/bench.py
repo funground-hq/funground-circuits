@@ -71,6 +71,7 @@ class Bench:
         self._was_pressed = False
         self._was_space = False
         self.result = self.nano.result if self.nano else self.circuit.solve()
+        self._revision = self.circuit.revision
         # The shared simulation clock (FC-S-017, ADR-P2), if one is given: it decides how many fixed steps run each
         # frame, and the bench's circuit is one of its domains. Without one, the bench moves on by each frame's time.
         self.clock = clock
@@ -102,6 +103,17 @@ class Bench:
         col, row = k % self.columns, k // self.columns
         return (self.x + 16 + col * (CARD_W + GAP), self.y + 56 + row * (CARD_H + GAP), CARD_W, CARD_H)
 
+    def _catch_up(self):
+        """Take the answer for the circuit as it is now, if the sketch changed it after ``update()``: a pin written for
+        the first time adds a part, and the answer ``update()`` kept has no net for it (FC-S-057). The board's own
+        answer is fresh (each write solves again); a circuit with no board is solved for now, keeping its charges."""
+        if self.nano is not None:
+            if self.nano.result is not self.result:
+                self.result = self.nano.result
+        elif self.result is not None and self._revision != self.circuit.revision:
+            self.result = self.circuit.now()
+        self._revision = self.circuit.revision
+
     # --- time and the mouse ----------------------------------------------------------------------------------------
     def update(self, seconds=None):
         """Work the controls with the mouse, then move the circuit on by ``seconds`` (default: the last frame's)."""
@@ -125,6 +137,7 @@ class Bench:
             self.result = self.nano.result
         else:
             self.result = self.circuit.run(dt) if dt > 0 else self.circuit.solve()
+        self._revision = self.circuit.revision
         if self.scope:
             self.scope.sample(self.result)
         return self.result
@@ -211,6 +224,7 @@ class Bench:
 
     # --- drawing -------------------------------------------------------------------------------------------------
     def draw(self):
+        self._catch_up()
         f.push()
         f.background(*PAPER)
         f.text_style("normal")

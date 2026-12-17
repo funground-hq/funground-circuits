@@ -50,7 +50,7 @@ def flow(part, solution):
     amps = P.report(part, solution).get("amps", 0.0)
     if abs(amps) < STILL_AMPS:
         return Flow(part.name, abs(amps), None, None)
-    if part.kind == "pin":
+    if len(part.nodes) == 1:                          # a pin, or the Uno's L-light buffer: out of the board
         ends = (BOARD, part.nodes[0])
     elif isinstance(part, P.VoltageSource):
         ends = (part.nodes[1], part.nodes[0])          # inside a battery the current goes from minus to plus

@@ -36,3 +36,11 @@ def test_bench_examples_draw(path):
     bench = namespace["bench"]
     assert bench.result is not None and bench.result.ok
     sys.modules.pop("serial", None)
+
+
+def test_the_weather_example_waits_reads_and_checks(capsys):
+    runpy.run_path(str(EXAMPLES / "28_weather.py"))
+    out = capsys.readouterr().out
+    assert "straight after power: no answer: DHT1 was powered only 0.00 s ago" in out
+    assert "a second later:       bytes [45, 0, 22, 0, 67] -> 22 C, 45 % humidity, checksum good" in out
+    assert "needs 1 s between readings" in out and "bytes [72, 0, 31, 0, 103]" in out

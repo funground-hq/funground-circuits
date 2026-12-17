@@ -25,6 +25,7 @@ before the values are the nets its ends join, in order.
 | `c.button(a, b, name=None)` | a, b | a switch that is closed only while held on the bench |
 | `c.potentiometer(a, wiper, b, ohms=10000, turn=0.5, name=None)` | end a, wiper, end b | `turn`: 0 puts the wiper at b, 1 at a |
 | `c.light_sensor(a, b, lux=300.0, name=None)` | a, b | `lux`: the light on it |
+| `c.dht11(vcc, data, gnd, celsius=22.0, humidity=45.0, module=True, name=None)` | VCC, DATA, GND | a DHT11 temperature and humidity sensor (`DHT1`, ...), on a module with a 10 kΩ pull-up on DATA (`module=False`: the bare sensor); powered from the circuit's time now. Read it with `board.dht_read(pin)` |
 | `c.capacitor(a, b, farads, start_volts=0.0, name=None)` | a, b | `farads`; `start_volts` its charge at the start |
 | `c.add(part, *nets)` *(developer)* | | any `Part` object |
 
@@ -104,6 +105,7 @@ with `onboard_led`, the L light on D13.
 | `nano.mode(pin, mode)` | `"input"`, `"input_pullup"` or `"output"` |
 | `nano.digital_read(pin)` | 1 or 0 from the pin's voltage (thresholds 3.0 V and 1.5 V; in between, the last reading) |
 | `nano.analog_read(pin)` | 0 to 1023 from the pin's voltage (10 bits, 5 V reference) |
+| `nano.dht_read(pin)` | read a DHT11 whose DATA is on `pin`, as Arduino's DHT libraries do (18 ms start signal, then its answer; 23 ms of circuit time): five numbers, humidity, 0, temperature, 0, checksum, or None with the reason in `nano.dht_problem`. The pin is left an input with its pull-up |
 | `nano.volts(net)` | the voltage at any net now |
 | `nano.advance(seconds)` | move the circuit's time on (capacitors charge) |
 | `nano.now()` | solve for this moment without moving time; returns the Result (also `nano.result`) |

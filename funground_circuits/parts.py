@@ -448,5 +448,86 @@ class Capacitor(Part):
         return {"volts": v, "amps": i, "watts": v * i}
 
 
+DHT11 = {"pullup_ohms": 10000.0, "supply_ohms": 50000.0, "celsius": 22.0, "humidity": 45.0}  # FC-S-046, at 5 V
+
+
+@dataclass
+class HumiditySensor(Part):
+    """A DHT11 temperature and humidity sensor, on a three-pin module (VCC, DATA, GND) with its own 10 kilohm pull-up
+    on DATA (``module=False``: the bare four-pin sensor, with none). It talks on one wire, DATA, in its own way: the
+    board pulls DATA LOW for 18 ms to ask, and it answers with 40 bits, five bytes: humidity (whole %, then tenths),
+    temperature (whole °C, then tenths), and a checksum, the low byte of the other four added up. FC-S-046 (CIR-5).
+
+    ``celsius`` and ``humidity`` are what it feels. It answers once it has been powered a second (``powered_at`` is
+    when that began, in the circuit's time), and at most once a second."""
+    celsius: float = DHT11["celsius"]
+    humidity: float = DHT11["humidity"]
+    module: bool = True
+    powered_at: float = 0.0
+    pullup_ohms: float = DHT11["pullup_ohms"]
+    supply_ohms: float = DHT11["supply_ohms"]
+    min_volts = 3.0                                    # its datasheet's lowest VCC
+    settle_seconds = 1.0                               # after power, and between two readings
+    kind = "dht11"
+    terminals = ("vcc", "data", "gnd")
+    fidelity = "simplified"
+    assumptions = ("Simplified: a protocol-level one-wire device. It answers a read with five bytes: humidity and "
+                   "temperature in whole numbers, rounded and kept in its range (20 to 90 % humidity, 0 to 50 °C), "
+                   "their tenths as 0, and the checksum. It reads exactly, with none of its error (up to 5 % "
+                   "humidity and 2 °C), and at once: a real one takes a while to follow a change. It does not answer "
+                   "in its first second of power, nor a second read within a second of the last. A read takes the "
+                   "board 23 ms of circuit time (an 18 ms start signal, then its answer). On the circuit: its standby "
+                   "draw (50 kilohms, 100 µA at 5 V) and, on a module, its 10 kilohm pull-up on DATA.")
+    units = {"celsius": ("°C", "temperature it feels"), "humidity": ("%", "relative humidity it feels"),
+             "module": ("", "on a module, with a pull-up on DATA"), "powered_at": ("s", "circuit time it was powered")}
+    sources = {"celsius": ("typical", "funground's default: a room"),
+               "humidity": ("typical", "funground's default: a room"),
+               "module": ("typical", "the three-pin module most kits have"),
+               "powered_at": ("ideal", "funground's default: from the start")}
+    model_values = (("humidity_min", 20, "%", 20.0), ("humidity_max", 90, "%", 90.0), ("celsius_min", 0, "°C", 0.0),
+                    ("celsius_max", 50, "°C", 50.0), ("tenths", 0, "", 0.0), ("humidity_error", 5, "%", 5.0),
+                    ("celsius_error", 2, "°C", 2.0), ("read_ms", 23, "ms", 0.023), ("start_ms", 18, "ms", 0.018),
+                    ("supply_ohms", 50, "kΩ", DHT11["supply_ohms"]), ("standby", 100, "µA", 100e-6),
+                    ("supply", 5, "V", 5.0), ("pullup_ohms", 10, "kΩ", DHT11["pullup_ohms"]))
+    unknowns = ("Its own error, and how long it takes to follow a change, are not modelled: a real one reads a little "
+                "off and lags.",
+                "Some DHT11s send the temperature's tenths too; this one sends nothing there, as its datasheet says.")
+
+    def __post_init__(self):
+        self.last_read = None                          # the circuit time of its last answer
+
+    def params(self):
+        return {"celsius": self.celsius, "humidity": self.humidity, "module": self.module,
+                "powered_at": self.powered_at}
+
+    def resistors(self):
+        """Its parts on the circuit, as (suffix, a, b, ohms): its draw, and the module's pull-up."""
+        vcc, data, gnd = self.nodes
+        out = [("supply", vcc, gnd, self.supply_ohms)]
+        if self.module:
+            out.append(("pullup", vcc, data, self.pullup_ohms))
+        return out
+
+    def stamp(self, s, x, t):
+        for _, a, b, ohms in self.resistors():
+            s.conductance(a, b, 1.0 / ohms)
+
+    def dc_paths(self):
+        return [(a, b) for _, a, b, _ in self.resistors()]
+
+    def report(self, sol):
+        """``volts``: VCC to GND; ``amps``: what it draws, its pull-up included, from VCC."""
+        vcc, data, gnd = self.nodes
+        v = _voltage(sol, vcc, gnd)
+        i = v / self.supply_ohms + (_voltage(sol, vcc, data) / self.pullup_ohms if self.module else 0.0)
+        return {"volts": v, "amps": i, "watts": v * i}
+
+    def reading(self):
+        """The five bytes it sends now: humidity, 0, temperature, 0, checksum."""
+        h = int(round(min(90.0, max(20.0, self.humidity))))
+        c = int(round(min(50.0, max(0.0, self.celsius))))
+        return [h, 0, c, 0, (h + c) & 0xFF]
+
+
 KINDS = {cls.kind: cls for cls in (Resistor, Switch, Potentiometer, LightSensor, VoltageSource, Diode, LED,
-                                   Capacitor)}
+                                   Capacitor, HumiditySensor)}

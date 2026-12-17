@@ -184,6 +184,7 @@ class Nano:
         self.circuit = circuit or Circuit(self.TYPE)
         self.step = step
         self._last_read = {}
+        self.dht_problem = ""
         c = self.circuit
         c.add(Supply("5V supply", volts=5.0, ohms=0.05,
                      rating=P.Rating(max_current=0.5, source="the USB supply's 500 mA fuse")), "5V", "GND")
@@ -298,6 +299,50 @@ class Nano:
         v = self.volts(name)
         top = 2 ** PIN_MODEL["adc_bits"]
         return min(top - 1, max(0, int(v * top / PIN_MODEL["supply_volts"])))
+
+    def dht_read(self, name):
+        """Read a DHT11 on pin ``name``, as Arduino's DHT libraries do: the pin is pulled LOW for 18 ms to ask, then
+        becomes an input with its pull-up, and the sensor answers with five bytes: humidity, 0, temperature, 0 and a
+        checksum. This takes 23 ms of circuit time. A list of five numbers, or None if nothing answered, with the reason
+        in words in ``dht_problem``."""
+        net = self._check(name)
+        if net not in DIGITAL and net not in self.ANALOG_PINS:
+            raise ValueError("%s is not one of the %s's pins" % (net, self.TITLE))
+        asked = self.circuit.time
+        self.write(net, 0)                             # the start signal
+        self.advance(0.018)
+        self.mode(net, "input_pullup")                 # let go: the pull-ups bring DATA back HIGH
+        sensors = [p for p in self.circuit.parts if isinstance(p, P.HumiditySensor) and p.nodes[1] == net]
+        self.dht_problem = self._dht_problem(net, sensors, asked)
+        self.advance(0.005)                            # its answer: 40 bits, about 5 ms
+        if self.dht_problem:
+            return None
+        sensors[0].last_read = asked
+        return sensors[0].reading()
+
+    def _dht_problem(self, net, sensors, asked):
+        if not sensors:
+            return "nothing answers on %s: no DHT11's DATA is joined to it" % net
+        if len(sensors) > 1:
+            return ("%s all have DATA on %s and answer at once, so their bits collide: give each its own pin"
+                    % (" and ".join(p.name for p in sensors), net))
+        s = sensors[0]
+        if not self.result.ok:
+            return "the circuit could not be solved, so %s could not be read" % s.name
+        vcc, data, gnd = s.nodes
+        volts = self.result.v(vcc) - self.result.v(gnd)
+        if volts < s.min_volts:
+            return "%s does not answer: it has %.2f V between VCC and GND and needs %g V" % (s.name, volts, s.min_volts)
+        if self.result.v(net) < PIN_MODEL["high_above"]:
+            return ("%s stays LOW (%.2f V) after the start signal, so %s cannot answer: something holds DATA down"
+                    % (net, self.result.v(net), s.name))
+        if asked - s.powered_at < s.settle_seconds:
+            return ("%s was powered only %.2f s ago and does not answer yet: it needs %g s to settle first"
+                    % (s.name, asked - s.powered_at, s.settle_seconds))
+        if s.last_read is not None and asked - s.last_read < s.settle_seconds:
+            return ("%s was read only %.2f s ago and does not answer: it needs %g s between readings"
+                    % (s.name, asked - s.last_read, s.settle_seconds))
+        return ""
 
     def volts(self, net):
         """The voltage at a net now: the circuit is solved again first, so a knob turned since is seen."""

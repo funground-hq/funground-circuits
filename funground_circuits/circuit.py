@@ -79,6 +79,12 @@ class Circuit:
     def light_sensor(self, a, b, lux=300.0, name=None):
         return self.add(P.LightSensor(name or self._auto("LDR"), lux=lux), a, b)
 
+    def dht11(self, vcc, data, gnd, celsius=22.0, humidity=45.0, module=True, name=None):
+        """A DHT11 temperature and humidity sensor (``DHT1``, ...), on a module with a 10 kilohm pull-up on DATA
+        (``module=False``: the bare sensor). Read it with ``board.dht_read(pin)``; it is powered from now."""
+        return self.add(P.HumiditySensor(name or self._auto("DHT"), celsius=celsius, humidity=humidity, module=module,
+                                         powered_at=self.time), vcc, data, gnd)
+
     def potentiometer(self, a, wiper, b, ohms=10000, turn=0.5, name=None):
         return self.add(P.Potentiometer(name or self._auto("POT"), ohms=ohms, turn=turn), a, wiper, b)
 
@@ -528,6 +534,14 @@ class Result:
                 name, _si(r["volts"], "V"), _si(r["amps"], "A"), round(100 * p.brightness(self.solution))))
         elif isinstance(p, P.VoltageSource):
             text = "%s gives %s into the circuit at %s." % (name, _si(r["amps"], "A"), _si(r["volts"], "V"))
+        elif isinstance(p, P.HumiditySensor):
+            h, _, c, _, _ = p.reading()
+            text = ("%s, a DHT11 with DATA on %s, feels %g °C and %g %% humidity, so it would send %d °C and %d %%. It "
+                    "is powered with %s and draws %s%s." % (name, p.nodes[1], p.celsius, p.humidity, c, h,
+                                                           _si(r["volts"], "V"), _si(r["amps"], "A"),
+                                                           ", its pull-up included" if p.module else ""))
+            if r["volts"] < p.min_volts:
+                text += " That is too little to work: it needs %g V." % p.min_volts
         elif isinstance(p, P.LightSensor):
             text = ("%s sees %g lux, so its resistance is %s; %s flows through it with %s across it."
                     % (name, p.lux, _si(p.ohms, "Ω"), _si(r["amps"], "A"), _si(r["volts"], "V")))

@@ -180,6 +180,35 @@ registers start as a fixed pattern from its name. Rated: 70 mA through VCC or GN
 `amps` is the larger of the two). Not modelled: timing, and a single output's own 35 mA limit. An output left
 unwired is not reported as an open end.
 
+## Logic chips (74HC00, 08, 32, 86, 74, 393, 4511) · `simplified`
+
+`c.gates(...)`, `c.flip_flops(...)`, `c.counter(...)` and `c.decoder(...)` (CIR-14). Each is its datasheet's function
+table on the logic hook the 74HC595 uses (`Circuit._logic`), with what they share in one base class
+(`parts._LogicChip`):
+
+- **Inputs.** HIGH above 0.7 × VCC, LOW below 0.3 × VCC, kept as they were in between; each only leaks 1 pS.
+- **Outputs.** A switch to VCC or to GND behind 30 Ω (typical, rounded from a 74HC datasheet's 4 to 6 mA point).
+- **Power.** Below 2 V on VCC it drives nothing. Rated 50 mA through VCC or GND, absolute maximum (74HC datasheets);
+  its report's `amps` is the larger of the two. A single output's own limit is not checked.
+- **Timing.** None: each acts at a solve, and a clock's edge is one solve finding it HIGH after another found it LOW
+  (or the other way for the 74HC393). Gates wired into one another settle over several solves.
+- **Power-up.** What it holds is a fixed pattern from its name, as a real one's is anything.
+
+The four gate chips share one pinout and differ only in their rule: NAND, AND, OR, XOR. Two gates of one chip that would
+change back and forth together (a NAND latch let go from both inputs LOW at once) are settled by letting the faster
+change first; which is faster is fixed by the chip's name, as a real chip's is by how it was made. A gate wired to its
+own input has nothing to settle it, and the circuit says "logic_not_settling".
+
+The 74HC74 takes D at the rise of CP; S̄D LOW sets and R̄D LOW resets at once, whatever the clock does; both LOW make
+Q and Q̄ both HIGH, and when both go HIGH together Q stays HIGH (a real one may land either way; that is in its
+unknowns). The 74HC393 counts the falls of CP̄, 0 to 15 and round again; MR HIGH holds it at 0. The short wrong
+counts a real ripple counter shows while its bits change one after another are not modelled. The 74HC4511 holds D0 to
+D3 while LE is HIGH; L̄T LOW lights every segment, B̄L LOW none; 10 to 15 show nothing; its 6 has no top bar and its 9
+no bottom one. A real 74HC4511 drives its segments harder than other 74HC chips; this one is like the rest.
+
+A logic input that nothing drives is said to float, and the "floating" problem names it: a real one picks HIGH or LOW
+by itself.
+
 ## 16×2 LCD (HD44780) · `simplified`
 
 Its controller is vendored Repath's HD44780 model, ported to Python (`funground_circuits/hd44780.py`, MIT licence)

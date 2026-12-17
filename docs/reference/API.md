@@ -38,6 +38,10 @@ before the values are the nets its ends join, in order.
 | `c.uln2003(gnd, com, inputs, outputs, name=None)` | GND, COM, IN1–IN7, OUT1–OUT7 | a ULN2003 (`U1`, ...): an input HIGH joins its output to GND. `inputs` and `outputs` are lists of up to seven nets; inputs left out are tied to GND, outputs left out unwired. `part.on()` says which are on |
 | `c.stepper(common, a, b, c, d, name=None)` | red common, coils A–D | a 28BYJ-48 stepper (`M1`, ...). `part.position` counts half steps, `part.degrees` its shaft's angle (4096 half steps a turn), `part.missed` the steps it lost |
 | `c.shift_register(vcc, gnd, ser, srclk, rclk, q, oe="GND", srclr=None, q7s=None, name=None)` | VCC, GND, SER, SRCLK, RCLK, OE, SRCLR, Q0–Q7, Q7S | a 74HC595 (`U1`, ...); `q` is the nets of Q0 to Q7 (None or missing: left unwired); SRCLR is tied to VCC unless given. `part.outputs` is Q7 to Q0 as text (`-` while OE lets them go), `part.shift` and `part.storage` its two registers |
+| `c.gates(chip, vcc, gnd, gates, name=None)` | VCC, GND, 1A, 1B, 1Y … 4A, 4B, 4Y | a 74HC00 (NAND), 74HC08 (AND), 74HC32 (OR) or 74HC86 (XOR) (`U1`, ...), `chip` its name, e.g. `"74hc08"`; `gates` is up to four `(a, b, y)` nets, gate 1 first. A gate left out has its inputs tied to GND and its output unwired. `part.bit("1y")` is an output (1, 0, or None let go), `part.lines` all four as text, `part.gate` `"AND"` and so on (CIR-14) |
+| `c.flip_flops(vcc, gnd, flops, name=None)` | VCC, GND, 1D, 1CP, 1S̄D, 1R̄D, 2D … 2R̄D, 1Q, 1Q̄, 2Q, 2Q̄ | a 74HC74 (`U1`, ...): two D flip-flops; `flops` is up to two dicts of nets, `d`, `cp` (the clock), `q`, and if wanted `qn` (Q̄), `sd` (set, LOW sets), `rd` (reset, LOW resets). Set and reset are tied to VCC unless given; a flip-flop left out has D and CP tied to GND. `part.held(1)` is what flip-flop 1 holds (CIR-14) |
+| `c.counter(vcc, gnd, cp, q, mr=None, second=None, name=None)` | VCC, GND, 1CP̄, 1MR, 2CP̄, 2MR, 1Q0–1Q3, 2Q0–2Q3 | a 74HC393 (`U1`, ...): two 4-bit counters, each counting the falls of its clock. `q` is the first's Q0 (1s) to Q3 nets (None: unwired); `mr` its reset (HIGH holds it at 0), tied to GND unless given; `second` the other's `(cp, q, mr)`. `part.count(1)` is the first's count, 0 to 15 (CIR-14) |
+| `c.decoder(vcc, gnd, d, segments, le=None, bl=None, lt=None, name=None)` | VCC, GND, D0–D3, LE, B̄L, L̄T, a–g | a 74HC4511 (`U1`, ...): D0 (1s) to D3 in, segments a to g out (a dict or a list of seven nets). LE tied to GND (let the number through), B̄L and L̄T to VCC unless given. 10 to 15 show nothing; its 6 has no top bar and its 9 no bottom one. `part.number` is the number it holds, `part.lit` the segments it lights (CIR-14) |
 | `c.lcd(rs, e, data, vss="GND", vdd="5V", vo="GND", rw="GND", backlight=("5V", "GND"), name=None)` | VSS, VDD, VO, RS, RW, E, D0–D7 | a 16×2 character LCD (`LCD1`, ...). `data` is D4–D7's nets (4-bit) or D0–D7's (8-bit). `backlight` adds a blue LED behind 100 Ω (`LCD1 backlight`, `LCD1 R8`), or None. `part.text()` is its two lines as a person could read them, `part.screen()` its dots, `part.contrast()` (lit, unlit) from VDD − VO, `part.controller` the HD44780 (`ignored` counts what came while it was busy) |
 | `c.capacitor(a, b, farads, start_volts=0.0, name=None)` | a, b | `farads`; `start_volts` its charge at the start |
 | `c.inductor(a, b, henries, start_amps=0.0, name=None)` | a, b | a coil (`L1`, ...): a wire when steady; over time its current (`part.amps`) is carried from run to run; Repath only |
@@ -219,6 +223,13 @@ and `"<name> 1"` to `"<name> 4"` (digit pins), or the nets given in `pins`, e.g.
 time: `nano.advance(seconds)` tells it how long each state lasted, and between writes no time passes. Run a
 multiplexing program with `checks.run` (its `yield` is the delay) or call `nano.advance` between digits. On the bench
 it is one card, drawn as it glows, with its refresh rate under it.
+
+`circuits.OneDigitDisplay(circuit, name, common="cathode", color="red", pins=None)` is one digit: eight `Segment`
+parts on nine nets, `"<name> a"` to `"<name> dp"` and `"<name> common"`, or the nets in `pins`, e.g.
+`{"a": "U3 a", "common": "GND"}`. It reads as a four-digit display does (`text()`, `lit(1)`, `glow(1, "a")`, ...),
+and adds `display.number()`, the digit it shows, 0 to 9 (a 74HC4511's 6 and 9 included) or `None`, and
+`display.art()`, the digit drawn in three lines of `_` and `|`. `OneDigitDisplay.find(circuit, name)` gives it back
+from a document. Lesson 43 drives one from a 74HC4511 (CIR-14).
 ## Card reader (`funground_circuits.rfid`)
 
 `MFRC522(board, ss=10, rst=9)` is the Arduino MFRC522 library in Python: every call is register reads and writes over

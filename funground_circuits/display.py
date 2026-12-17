@@ -73,17 +73,21 @@ class FourDigitDisplay:
     segment pin HIGH lights it) or "anode" (a digit pin HIGH, a segment pin LOW). ``pins`` puts any of its pins on a
     net of yours, ``{"1": "D10", ...}``; the rest are nets named "<name> a", "<name> 1" and so on."""
 
+    count = 4                                              # its digits
+    what = "four-digit display"
+
     def __init__(self, circuit, name="display", common="cathode", color="red", pins=None, _add=True):
         self.circuit, self.name, self.common, self.color = circuit, name, common, color
         if common not in ("cathode", "anode"):
             raise ValueError("common is 'cathode' or 'anode' (which end each digit's segments share), not %r" % common)
-        given = {str(k): v for k, v in (pins or {}).items()}
-        unknown = sorted(set(given) - set(LETTERS + DIGITS))
+        given = {self._label(k): v for k, v in (pins or {}).items()}
+        digits = DIGITS[:self.count]
+        unknown = sorted(set(given) - set(LETTERS + digits))
         if unknown:
-            raise ValueError("a four-digit display has no pin %s: its pins are a to g, dp and 1 to 4"
-                             % ", ".join(unknown))
-        self.nets = {label: given.get(label, "%s %s" % (name, label)) for label in LETTERS + DIGITS}
-        self.order = [(d, s) for d in range(1, 5) for s in LETTERS]
+            raise ValueError("a %s has no pin %s: its pins are a to g, dp and %s"
+                             % (self.what, ", ".join(unknown), self._pin_words()))
+        self.nets = {label: given.get(label, "%s %s" % (name, self._pin_name(label))) for label in LETTERS + digits}
+        self.order = [(d, s) for d in range(1, self.count + 1) for s in LETTERS]
         if _add:
             for d, s in self.order:
                 seg = P.Segment(self._part_name(d, s), color=color, display=name, digit=d, segment=s, common=common)
@@ -93,13 +97,24 @@ class FourDigitDisplay:
         watchers = circuit.__dict__.setdefault("watchers", [])
         watchers.append(self)
 
+    @staticmethod
+    def _label(pin):
+        return str(pin)
+
+    @staticmethod
+    def _pin_name(label):
+        return label
+
+    def _pin_words(self):
+        return "1 to 4"
+
     @classmethod
     def find(cls, circuit, name="display"):
         """The display named ``name`` in a circuit loaded from a document (``Circuit.from_dict``): its segments are
         there, and this gives back the object that reads them."""
         segs = [p for p in circuit.parts if isinstance(p, P.Segment) and p.display == name]
-        if len(segs) != 32:
-            raise KeyError("no four-digit display named %r in this circuit" % name)
+        if len(segs) != 8 * cls.count:
+            raise KeyError("no %s named %r in this circuit" % (cls.what, name))
         first = segs[0]
         pins = {}
         for p in segs:
@@ -163,14 +178,14 @@ class FourDigitDisplay:
         return max(0.0, self.average_amps(digit, segment)) / part.rating.max_current
 
     def lit(self, digit):
-        """The segments of ``digit`` (1 to 4, from the left) that are seen lit, as a string in a-to-dp order."""
+        """The segments of ``digit`` (1 from the left) that are seen lit, as a string in a-to-dp order."""
         return "".join(s for s in LETTERS if self.average_amps(digit, s) >= DISPLAY["lit_amps"])
 
     def text(self):
         """What a person reads on it: one character a digit ("?" for a pattern no character has), and a "." after a
         digit whose dot is lit. "    " when it is dark."""
         out = []
-        for d in range(1, 5):
+        for d in range(1, self.count + 1):
             on = self.lit(d)
             out.append(_READ.get(_segments(on.replace("dp", "")), "?") + ("." if "dp" in on else ""))
         return "".join(out)
@@ -192,7 +207,7 @@ class FourDigitDisplay:
         """How many times a second the slowest lit digit comes on again; None when no digit switches (each lit one is
         held on, or all are dark), so nothing can flicker."""
         rates = []
-        for d in range(1, 5):
+        for d in range(1, self.count + 1):
             starts, ever_on, ever_off = self._starts(d)
             if not (ever_on and ever_off):
                 continue
@@ -229,4 +244,46 @@ class FourDigitDisplay:
         return said + ", each digit lit %.0f times a second: steady to the eye." % hz
 
     def __repr__(self):
-        return "FourDigitDisplay(%r, common=%r)" % (self.name, self.common)
+        return "%s(%r, common=%r)" % (type(self).__name__, self.name, self.common)
+
+
+class OneDigitDisplay(FourDigitDisplay):
+    """One seven-segment digit: eight segments (a to g and the dot, dp) and their common pin (CIR-14).
+
+    Common cathode: the common pin goes to GND and a segment pin HIGH lights its segment (each through its own
+    resistor). Common anode: the common pin to 5V, a segment pin LOW lights it. ``pins`` puts any of its pins on a
+    net of yours, ``{"a": "U2 a", "common": "GND"}``. ``text()`` is the character a person reads on it;
+    ``number()`` the digit, 0 to 9, counting a 74HC4511's 6 without its top bar and 9 without its bottom one;
+    ``art()`` draws it in three lines of text."""
+    count = 1
+    what = "one-digit display"
+
+    @staticmethod
+    def _label(pin):
+        return "1" if str(pin) == "common" else str(pin)
+
+    @staticmethod
+    def _pin_name(label):
+        return "common" if label == "1" else label
+
+    def _pin_words(self):
+        return "common"
+
+    def number(self):
+        """The digit it shows, 0 to 9, or None when it shows no digit (dark, or a letter)."""
+        on = _segments(self.lit(1).replace("dp", ""))
+        for n, letters in DIGIT_FORMS:
+            if on == _segments(letters):
+                return n
+        return None
+
+    def art(self):
+        """The digit as a person sees it, in three lines: ``_`` and ``|`` for each lit segment."""
+        on = self.lit(1).replace("dp", "")
+        bar = lambda s, ch: ch if s in on else " "
+        return "\n".join((" " + bar("a", "_") + " ",
+                          bar("f", "|") + bar("g", "_") + bar("b", "|"),
+                          bar("e", "|") + bar("d", "_") + bar("c", "|") + ("." if "dp" in self.lit(1) else "")))
+
+
+DIGIT_FORMS = [(int(k), v) for k, v in PATTERNS.items() if k.isdigit()] + [(6, "cdefg"), (9, "abcfg"), (7, "abcf")]

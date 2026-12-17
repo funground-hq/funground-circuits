@@ -524,6 +524,8 @@ class Bench:
 
         elif isinstance(p, P.ShiftRegister):
             lines.append("out " + p.outputs)
+        elif isinstance(p, P._LogicChip):                # its outputs, 1 HIGH, 0 LOW, - let go (CIR-14)
+            lines.append("out " + p.lines)
         elif isinstance(p, P.MotorDriver):
             lines.append("Y1-4 " + " ".join(p.outputs()))
 
@@ -569,7 +571,7 @@ class Bench:
         f.triangle(tip, cy, tip - 8 * sign, cy - 5, tip - 8 * sign, cy + 5)
 
     def _display_card(self, d, x, y, w, h):
-        """A four-digit display: each segment drawn as bright as its glow (its average current, the share of time it
+        """A seven-segment display, four digits or one: each segment drawn as bright as its glow (its average current, the share of time it
         is lit included), and under it the refresh rate, or that it flickers."""
         problems = d.problems(self.result)
         hz = d.refresh_hertz()
@@ -589,11 +591,11 @@ class Bench:
         f.text(d.name, x + 12, y + 20)
         f.fill(*FAINT)
         f.text_size(11)
-        f.text("4 digits · common %s" % d.common, x + 12, y + 35)
+        f.text("%d digit%s · common %s" % (d.count, "s" * (d.count > 1), d.common), x + 12, y + 35)
         f.fill(30, 30, 34)
         f.rect(x + 10, y + 42, w - 20, 58, 4)
         rgb = LED_COLORS.get(d.color, LED_COLORS["red"])
-        for k in range(4):
+        for k in range(d.count):                        # four, or one (OneDigitDisplay, CIR-14)
             self._digit(d, k + 1, x + 20 + k * 43, y + 48, rgb)
         f.text_size(11)
         if hz is None:
@@ -717,6 +719,16 @@ class Bench:
             f.circle(cx - 8, cy - 6, 9)                  # its indicator: lit while DO is LOW
             f.no_fill()
             f.circle(cx + 8, cy - 6, 9)
+            f.stroke(*INK)
+            f.no_fill()
+        elif isinstance(p, P._LogicChip):                # the chip, and a dot for each output: lit while HIGH (CIR-14)
+            f.rect(cx - 30, cy - 12, 60, 24, 3)
+            f.no_stroke()
+            bits = p.lines
+            gap = min(7.0, 52.0 / max(len(bits), 1))
+            for k, bit in enumerate(bits):
+                f.fill(*((235, 50, 40) if bit == "1" else (215, 210, 200)))
+                f.circle(cx - gap * (len(bits) - 1) / 2 + gap * k, cy, min(6.0, gap - 1))
             f.stroke(*INK)
             f.no_fill()
         elif isinstance(p, P.ShiftRegister):             # the chip, and a dot for each output, Q7 on the left
@@ -1065,7 +1077,9 @@ def _kind_label(p, board="Nano"):
             "touch_plate": "touch plate (foil)",
             "pixel_ring": "WS2812B pixel ring",
             "rc522": "RC522 card reader",
-            "vs1838b": "infrared receiver"}.get(p.kind, p.kind.replace("_", " "))
+            "vs1838b": "infrared receiver", "gates": "logic gates",
+            "74hc74": "flip-flops (74HC74)", "74hc393": "counter (74HC393)",
+            "74hc4511": "digit decoder (74HC4511)"}.get(p.kind, p.kind.replace("_", " "))
 
 
 def _value_label(p):
@@ -1132,6 +1146,14 @@ def _value_label(p):
 
     if isinstance(p, P.ShiftRegister):
         return "shift " + format(p.shift, "08b")
+    if isinstance(p, P.GateChip):                      # CIR-14
+        return "%s · %s" % (p.chip.upper(), p.gate)
+    if isinstance(p, P.FlipFlop):
+        return "holds %d%d" % (p.held(1), p.held(2))
+    if isinstance(p, P.Counter):
+        return "count %d · %d" % (p.count(1), p.count(2))
+    if isinstance(p, P.Decoder):
+        return "holds %d" % p.number
     if isinstance(p, P.MotorDriver):
         return "L293D"
 

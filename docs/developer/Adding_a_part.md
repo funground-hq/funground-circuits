@@ -89,3 +89,44 @@ What each method is for:
 - [ ] Helper, `KINDS`, export, explanation, ngspice form, bench symbol
 - [ ] Hand-worked test, ngspice test, round-trip test
 - [ ] API, models and document references updated
+
+## A logic chip (CIR-14)
+
+A 74HC chip whose outputs follow a rule of its inputs (a gate, a flip-flop, a counter, a decoder) subclasses
+`parts._LogicChip`. The base class does the electrical side: each output a switch to VCC or GND behind
+`output_ohms`, each input a 1 pS leak, its report (`source_amps`, `sink_amps`), the thresholds (0.7 and 0.3 of VCC,
+kept in between) and the 2 V below which it drives nothing. A subclass gives only its logic:
+
+```python
+@dataclass
+class Counter(_LogicChip):
+    kind = "74hc393"
+    inputs = ("1cp", "1mr", "2cp", "2mr")
+    outputs = ("1q0", "1q1", "1q2", "1q3", "2q0", "2q1", "2q2", "2q3")
+    outputs_may_be_unused = outputs
+    terminals = ("vcc", "gnd") + inputs + outputs
+
+    def power_up(self, noise):             # what it holds when first powered: anything, fixed by its name
+        return (noise.getrandbits(4), noise.getrandbits(4))
+
+    def step(self, levels, last, state):   # its next memory, from its inputs now (levels) and at the last solve
+        ...                                # an edge is levels[x] != last[x]; at the first solve last is levels
+
+    def drive(self, state, levels):        # {output: True HIGH, False LOW, None let go}
+        ...
+```
+
+How it runs: `Circuit._logic`, after each solve, calls `begin()` on every chip once, then each round `sense(sol)` on
+all of them (each works out its next memory from that one answer) and then `commit()` on all (they act together), and
+solves again until no output changes, or `LOGIC_ROUNDS` solves have all changed something ("logic_not_settling").
+Its memory is `part.memory`; `part.bit(output)` and `part.lines` read its outputs. Name the memory anything but
+`state`: `Part.state()` is a method the circuit's signature calls.
+
+A gate chip keeps its memories in this settling (`_seen`) so it can tell a race: outputs about to go back to what
+they were two solves ago. Then only its fastest changing gate changes (`_order`, fixed by its name), as in a real
+chip. The resistors' suffixes are `<output>h`, `<output>l` and `in_<input>`: the `in_` stops an input named like an
+output and a side (the 74HC4511's `bl`, blank) clashing with output `b`'s LOW switch in Repath's netlist.
+
+Then, as for any part: a helper in `circuit.py`, `KINDS`, the `isinstance` lists in `repath_engine.py` and
+`ngspice.py` (they take `resistors()`; `_LogicChip` covers every subclass), `_explain_logic` in `circuit.py`, a
+label in `bench.py`, a row in each reference, and a test in `tests/test_logic.py`.

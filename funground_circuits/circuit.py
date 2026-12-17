@@ -180,6 +180,67 @@ class Circuit:
         return self.add(P.ShiftRegister(name), vcc, gnd, ser, srclk, rclk, oe, srclr or vcc, *outs,
                         q7s or "%s.Q7S" % name)
 
+    def gates(self, chip, vcc, gnd, gates, name=None):
+        """A 74HC00 (NAND), 74HC08 (AND), 74HC32 (OR) or 74HC86 (XOR) (``U1``, ...): four gates of two inputs. ``gates``
+        is up to four (a, b, y) nets, gate 1 first; a gate left out has its inputs tied to GND, as a real circuit's
+        unused gates should, and its output unwired (CIR-14)."""
+        name = name or self._auto("U")
+        gates = list(gates)
+        if len(gates) > 4:
+            raise ValueError("a %s has four gates, not %d" % (chip.upper(), len(gates)))
+        nets = []
+        for k in range(4):
+            a, b, y = gates[k] if k < len(gates) else (gnd, gnd, None)
+            nets.append((a, b, y or "%s.%dY" % (name, k + 1)))
+        ins = [n for a, b, _ in nets for n in (a, b)]
+        return self.add(P.GateChip(name, chip=chip), vcc, gnd, *ins, *(y for _, _, y in nets))
+
+    def flip_flops(self, vcc, gnd, flops, name=None):
+        """A 74HC74 (``U1``, ...): two D flip-flops. ``flops`` is up to two dicts of nets, ``d``, ``cp`` (its clock),
+        ``q``, and if wanted ``qn`` (Q̄), ``sd`` (set, LOW to set) and ``rd`` (reset, LOW to reset). Set and reset are
+        tied to VCC unless given; a flip-flop left out has D and CP tied to GND (CIR-14)."""
+        name = name or self._auto("U")
+        flops = list(flops)
+        if len(flops) > 2:
+            raise ValueError("a 74HC74 has two flip-flops, not %d" % len(flops))
+        ins, outs = [], []
+        for k in range(2):
+            f = dict(flops[k]) if k < len(flops) else {"d": gnd, "cp": gnd}
+            unknown = sorted(set(f) - {"d", "cp", "sd", "rd", "q", "qn"})
+            if unknown:
+                raise ValueError("a 74HC74's flip-flop has no %s: give d, cp, q, qn, sd and rd" % ", ".join(unknown))
+            ins += [f["d"], f["cp"], f.get("sd") or vcc, f.get("rd") or vcc]
+            outs += [f.get("q") or "%s.%dQ" % (name, k + 1), f.get("qn") or "%s.%dQN" % (name, k + 1)]
+        return self.add(P.FlipFlop(name), vcc, gnd, *ins, *outs)
+
+    def counter(self, vcc, gnd, cp, q, mr=None, second=None, name=None):
+        """A 74HC393 (``U1``, ...): two 4-bit counters, each counting the falls of its clock. ``q`` is the first's four
+        nets, Q0 (the 1s) first, None for one left unwired; ``mr`` its reset (HIGH holds it at 0), tied to GND unless
+        given. ``second`` is the other counter's (cp, q, mr), or None to leave it with CP and MR tied to GND (CIR-14)."""
+        name = name or self._auto("U")
+
+        def nets(k, cp, q, mr):
+            q = list(q) + [None] * (4 - len(q))
+            return [cp, mr or gnd], [n or "%s.%dQ%d" % (name, k, b) for b, n in enumerate(q[:4])]
+
+        ins1, outs1 = nets(1, cp, q, mr)
+        ins2, outs2 = nets(2, *(second if second else (gnd, [], gnd)))
+        return self.add(P.Counter(name), vcc, gnd, *ins1, *ins2, *outs1, *outs2)
+
+    def decoder(self, vcc, gnd, d, segments, le=None, bl=None, lt=None, name=None):
+        """A 74HC4511 (``U1``, ...): a number in binary to a seven-segment digit. ``d`` is the four nets of D0 (the
+        1s) to D3; ``segments`` the nets of its outputs a to g, a dict or a list of seven (None for one left unwired).
+        LE is tied to GND (let the number through) and B̄L and L̄T to VCC (neither blank nor test) unless given
+        (CIR-14)."""
+        name = name or self._auto("U")
+        if len(d) != 4:
+            raise ValueError("a 74HC4511 takes four inputs, D0 to D3, not %d" % len(d))
+        if isinstance(segments, dict):
+            segments = [segments.get(s) for s in "abcdefg"]
+        segments = list(segments) + [None] * (7 - len(segments))
+        outs = [n or "%s.%s" % (name, s) for s, n in zip("abcdefg", segments)]
+        return self.add(P.Decoder(name), vcc, gnd, *d, le or gnd, bl or vcc, lt or vcc, *outs)
+
     def motor_driver(self, vcc1, vcc2, gnd, en12, a1, a2, y1, y2, en34="GND", a3="GND", a4="GND", y3=None, y4=None,
                      name=None):
         """An L293D (``U1``, ...): VCC1 its logic's 5 V, VCC2 the motors' supply; Y1 and Y2 follow A1 and A2 while EN12
@@ -428,6 +489,9 @@ class Circuit:
         if not chips or self._in_logic or not result.ok:
             return result
         self._in_logic = True
+        for p in chips:
+            if hasattr(p, "begin"):                    # a 74HC gate chip remembers its states in this settling
+                p.begin()
         try:
             if any([p.see(self) for p in chips if hasattr(p, "see")]):   # PWM pins on its inputs: solve with them
                 result = again()
@@ -859,8 +923,14 @@ class Result:
                                      "current can flow through %s (an open circuit)." % (t, p.name, n, p.name)))
         floating = set(self.circuit.floating_nets())
         for n in sorted(floating):
+            chips = ["%s's %s" % (p.name, t.upper()) for p, t in ends.get(n, ())
+                     if isinstance(p, P._LogicChip) and t in p.inputs]
             found.append(Problem("floating", n, "%s is not joined to anything that sets its voltage (an open "
-                                                "circuit). A meter there reads whatever it picks up." % n))
+                                                "circuit). A meter there reads whatever it picks up." % n + (
+                " It is %s, %s: a real one left like this reads HIGH or LOW by itself, and can change when a hand "
+                "comes near. Give the net a resistor to GND (or to 5V), so that it has a level when nothing else "
+                "drives it." % (", ".join(chips), "each a logic input" if len(chips) > 1 else "a logic input")
+                if chips else "")))
         switching = hasattr(self.solution, "pieces")
         for p in self.circuit.parts:
             r = P.report(p, self.solution)
@@ -1050,6 +1120,8 @@ class Result:
             else:
                 text += (" and shows %s on Q7 to Q0 (the last it latched). It puts out %s at VCC and takes %s at "
                          "GND." % (p.outputs, _si(r["source_amps"], "A"), _si(r["sink_amps"], "A")))
+        elif isinstance(p, P._LogicChip):
+            text = _explain_logic(p, r, name)
         elif isinstance(p, P.MotorDriver):
             outs = p.outputs()
             words = {"H": "HIGH (to VCC2)", "L": "LOW (to GND)", "-": "let go"}
@@ -1274,3 +1346,38 @@ def _error_ratio(history, t, volts):
         allowed = REL_TOL * max(abs(vs[-1]), abs(vs[-2])) + ABS_TOL
         worst = max(worst, error / allowed)
     return worst
+
+
+def _explain_logic(p, r, name):
+    """A 74HC gate chip, flip-flop, counter or decoder (CIR-14): what it holds and what its outputs drive."""
+    if p._levels is not None and not p._levels["powered"]:
+        return ("%s, a %s, has %s on its VCC: too little to work (it needs %g V), so its outputs drive nothing."
+                % (name, p.kind.upper() if p.kind != "gates" else p.chip.upper(), _si(r["volts"], "V"),
+                   P.HC["min_volts"]))
+    bits = lambda outs: "".join(str(p.bit(o)) if p.bit(o) is not None else "-" for o in outs)
+    if isinstance(p, P.GateChip):
+        rule = {"NAND": "LOW only when both inputs are HIGH", "AND": "HIGH only when both inputs are HIGH",
+                "OR": "HIGH when either input is HIGH", "XOR": "HIGH when its inputs differ"}[p.gate]
+        text = ("%s, a %s, has four %s gates: each output is %s. Outputs 1Y to 4Y are %s."
+                % (name, p.chip.upper(), p.gate, rule, bits(p.outputs)))
+    elif isinstance(p, P.FlipFlop):
+        each = []
+        for k in "12":
+            q, qn = p.bit(k + "q"), p.bit(k + "qn")
+            each.append("flip-flop %s's Q is %d and its Q-bar %d%s" % (
+                k, q, qn, " (set and reset both LOW: not a bit at all)" if q == qn == 1 else ""))
+        text = "%s, a 74HC74, holds two bits: %s." % (name, "; ".join(each))
+    elif isinstance(p, P.Counter):
+        text = ("%s, a 74HC393, has counted to %d on its first counter (Q3 to Q0 %s) and %d on its second (%s)."
+                % (name, p.count(1), bits(("1q3", "1q2", "1q1", "1q0")), p.count(2),
+                   bits(("2q3", "2q2", "2q1", "2q0"))))
+    else:
+        held = p.number
+        lit = p.lit
+        shows = ("every segment (lamp test: L-bar-T is LOW)" if lit == "abcdefg" and p._levels and not p._levels["lt"]
+                 else "nothing (blanked: B-bar-L is LOW)" if p._levels and not p._levels["bl"]
+                 else "nothing: %d is more than 9" % held if held > 9 else "segments %s, a %d" % (lit, held))
+        text = "%s, a 74HC4511, holds %d (binary %s) and lights %s." % (name, held, format(held, "04b"), shows)
+    flows = [what % _si(r[key], "A") for what, key in (("puts out %s at VCC", "source_amps"),
+                                                         ("takes %s at GND", "sink_amps")) if r[key] >= 1e-6]
+    return text + (" It %s." % " and ".join(flows) if flows else " Nothing draws current from its outputs.")

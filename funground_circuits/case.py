@@ -6,8 +6,10 @@ Two halves, kept apart on purpose:
 * :func:`plan` is plain numbers. It reads the circuit's parts list (:mod:`funground_circuits.bodies`), adds a
   clearance, and says where every hole goes and why. It needs nothing but this package, so it runs everywhere,
   Play included.
-* :func:`make_solids` is the **only** code that calls funground-solid. It turns a plan into solids to print. It needs
-  the optional extra: ``python -m pip install "funground-circuits[case]"``.
+* :func:`make_solids` turns a plan into solids to print, and :func:`board_parts`, :func:`standoff`, :func:`screw` and
+  :func:`on_standoffs` make a whole board (an Uno, a 16×2 LCD: :data:`bodies.BOARDS`) and the posts it screws to
+  (CIR-27). Only these call funground-solid, all through :func:`_solid`. They need the optional extra:
+  ``python -m pip install "funground-circuits[case]"``.
 
 Every size is **nominal** (a typical part, see :mod:`bodies`) unless you give your own measurement. Every hole is the
 part plus its tolerance plus the clearance, on each side, so that the biggest part the source allows still fits with
@@ -219,10 +221,19 @@ def _coupon_holes(p):
     return out
 
 
+def _solid():
+    """funground-solid, or an ImportError that says how to install it. The only place this package imports it."""
+    try:
+        from funground import solid
+    except ImportError as e:
+        raise ImportError('the case needs funground-solid: python -m pip install "funground-circuits[case]"') from e
+    return solid
+
+
 def make_solids(p):
     """Turn a plan into solids to print: the tray, the lid (turned over, ready for the bed) and a test coupon.
 
-    This is the only function that calls funground-solid (the optional ``case`` extra). The coupon is a thin plate
+    It needs funground-solid (the optional ``case`` extra). The coupon is a thin plate
     with each lid hole at three clearances, tightest on the left, and a notch at its left end to tell which way
     round it is: print it first (ten minutes) and choose the clearance whose hole the part fits.
 
@@ -230,11 +241,7 @@ def make_solids(p):
         {"tray": Solid, "lid": Solid, "coupon": Solid, "closed": Solid}, sizes in mm. The first three stand on the
         bed, side by side, ready to print; "closed" is the tray with the lid on, to look at, not to print.
     """
-    try:
-        from funground import solid
-    except ImportError as e:
-        raise ImportError('the case needs funground-solid: python -m pip install "funground-circuits[case]"') from e
-
+    solid = _solid()
     w, c = p.wall_mm, p.clearance_mm
     L, W, H = p.inside
     oL, oW, oH = p.outside
@@ -266,3 +273,356 @@ def make_solids(p):
     closed = tray + lid.turn(x=180).move(0, oW, oH + w)
 
     return {"tray": tray, "lid": lid.move(0, oW + 10, 0), "coupon": coupon.move(oL + 10, 0, 0), "closed": closed}
+
+
+# --- whole boards on standoffs (CIR-27) -----------------------------------------------------------------------------
+#
+# The same two helpers as funground-solid's board_tray example (funground #58), with today's names: a standoff is a
+# post with a pilot hole smaller than its screw, and clashes() lists every pair of parts that overlap. A screw must
+# bite into its own standoff; any other overlap is a mistake to fix before printing.
+
+SCREW_LONG_MM = 6.0         # the screws: 6 mm long, the head on the board (typical)
+FLOOR_MM = 2.0              # the floor the standoffs stand on
+MARGIN_MM = 3.0             # how far the floor reaches past the board, so a standoff by an edge still stands on it
+
+
+def board_parts(name):
+    """A board from :data:`bodies.BOARDS` as solids, in the board's own frame (its corner at the origin, its underside
+    at z = 0): ``{"<name> board": the board with its holes, "<name> <block>": each tall part, ...}``.
+
+    Move them together to place the board: ``{k: s.move(x, y, z) for k, s in board_parts("uno").items()}``."""
+    solid = _solid()
+    b = bodies.board(name)
+    pcb = solid.box(b.length_mm, b.width_mm, b.thick_mm)
+    for x, y in b.holes:
+        pcb = pcb - solid.cylinder(b.thick_mm + 2, b.hole_mm / 2).move(x, y, -1)
+    parts = {f"{name} board": pcb}
+    for k in b.blocks:
+        parts[f"{name} {k.name}"] = solid.box(k.length_mm, k.width_mm, k.tall_mm).move(k.x_mm, k.y_mm, k.z_mm)
+    return parts
+
+
+def standoff(x, y, tall=5.0, across=6.0, pilot=2.5, floor=FLOOR_MM):
+    """A post standing on the floor at (x, y), with a pilot hole down its middle that stops at the floor."""
+    solid = _solid()
+    post = solid.cylinder(tall, across / 2).move(x, y, floor)
+    hole = solid.cylinder(tall + 1, pilot / 2).move(x, y, floor)
+    return post - hole
+
+
+def screw(x, y, head, across=3.0, long=SCREW_LONG_MM, up=False):
+    """A screw's thread as a plain rod, its head (not drawn) resting at height ``head``. It reaches ``long`` below the
+    head, or above it with ``up=True``: a screw put in from underneath, as the LCD's are into the lid's posts."""
+    rod = _solid().cylinder(long, across / 2)
+    return rod.move(x, y, head) if up else rod.move(x, y, head - long)
+
+
+def clashes(parts):
+    """Every pair of parts that overlap, as (name, name, mm³), largest first. Parts that only touch do not count."""
+    import itertools
+    found = []
+    for (a, one), (b, other) in itertools.combinations(parts.items(), 2):
+        overlap = (one & other).volume
+        if overlap > 0.001:
+            found.append((a, b, overlap))
+    return sorted(found, key=lambda c: (-round(c[2], 1), c[0], c[1]))
+
+
+def screw_bite(name, long=SCREW_LONG_MM):
+    """How much one screw should overlap its standoff, in mm³: the ring between thread and pilot, over the length below
+    the board. Plain numbers: what :func:`clashes` should report for each screw and nothing more."""
+    import math
+    b = bodies.board(name)
+    return math.pi / 4 * (b.screw_mm ** 2 - b.pilot_mm ** 2) * (long - b.thick_mm)
+
+
+def mistakes(parts, name=None, long=SCREW_LONG_MM, within=0.05, bites=None):
+    """The overlaps in ``parts`` that are not meant, as (name, name, mm³, why).
+
+    Meant: a screw biting its own standoff by its expected bite, give or take ``within`` (5 %: the solids' round holes
+    are many-sided). For parts from :func:`on_standoffs`, give the board's ``name``: screw n bites standoff n by
+    :func:`screw_bite`. For anything else, give ``bites``: ``{(part, part): mm³}``, in either order (a case's plan
+    gives them: :meth:`BoardCase.bites`). A bigger bite means the standoff is off its hole and the screw cuts the
+    post's wall. A screw can be up to the gap between pilot and thread off, (thread − pilot) / 2, before it shows."""
+    if bites is None:
+        if name is None:
+            raise ValueError("mistakes() needs the board's name or a table of bites")
+        bites = {(f"standoff {n}", f"screw {n}"): screw_bite(name, long)
+                 for n in range(1, len(bodies.board(name).holes) + 1)}
+    out = []
+    for a, b, overlap in clashes(parts):
+        expected = bites.get((a, b), bites.get((b, a)))
+        if expected is not None and abs(overlap - expected) <= within * expected:
+            continue
+        why = (f"the screw bites {overlap:.1f} mm³, not {expected:.1f}: the standoff is off its hole"
+               if expected is not None else f"{a} and {b} overlap by {overlap:.1f} mm³")
+        out.append((a, b, overlap, why))
+    return out
+
+
+def standoff_across(name):
+    """A standoff wide enough round its screw: the thread plus 1.5 mm of wall each side, to the nearest half mm."""
+    return round((bodies.board(name).screw_mm + 3.0) * 2) / 2
+
+
+def on_standoffs(name, tall=5.0, floor=FLOOR_MM):
+    """A board screwed to printed standoffs on a floor, every piece named, ready for :func:`clashes`:
+    ``"floor"``, ``"standoff 1"``..., the board's parts (:func:`board_parts`), ``"screw 1"``....
+
+    The floor's corner is the origin; the board sits ``MARGIN_MM`` in from it, ``floor + tall`` up."""
+    solid = _solid()
+    b = bodies.board(name)
+    m = MARGIN_MM
+    parts = {"floor": solid.box(b.length_mm + 2 * m, b.width_mm + 2 * m, floor)}
+    across = standoff_across(name)
+    for n, (x, y) in enumerate(b.holes, 1):
+        parts[f"standoff {n}"] = standoff(m + x, m + y, tall, across, b.pilot_mm, floor)
+    up = floor + tall
+    for k, s in board_parts(name).items():
+        parts[k] = s.move(m, m, up)
+    for n, (x, y) in enumerate(b.holes, 1):
+        parts[f"screw {n}"] = screw(m + x, m + y, up + b.thick_mm, b.screw_mm)
+    return parts
+
+
+# --- a case for an Uno with a 16×2 LCD in its lid (CIR-28) ----------------------------------------------------------
+#
+# Two printed parts: a base the Uno screws to, on standoffs, with openings in its end wall for the USB-B socket and
+# the power jack; and a lid with a window the LCD's display stands up through, the LCD screwed to posts under it.
+# board_case_plan() is plain numbers, sized from bodies.BOARDS; make_board_case() turns it into solids.
+#
+# Side view (x along the case, the Uno's sockets at the left end wall):
+#
+#        window                                   lid top = the display's top (flush)
+#   ┌────┐▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓┌──────┐    lid, its lip inside the walls, posts down to the LCD
+#   │    │      LCD display        │      │
+#   │    ╞═════ LCD board ═════════╡      │    screws up from under the LCD into the posts
+#   │    │  ║ header pins ║        │      │
+#   │    │      room for wires             │    jumper wires plugged into the Uno's headers
+#   ▢USB ▬▬▬▬▬▬▬ Uno board ▬▬▬▬▬▬▬▬▬▬     │    screws down into standoffs
+#   │    ┃                         ┃      │
+#   └──────────────────────────────────────┘    floor
+
+MIN_WALL_MM = 1.6           # the thinnest a printed wall should be: four lines of a 0.4 mm nozzle
+BOARD_CASE_CLEARANCE_MM = 0.2   # the gap round every part and opening, each side, as funground-solid's fit test
+UNO_STANDOFF_MM = 5.0       # the Uno above the floor: room for its solder joints under it
+HEADER_MM = 8.5             # a female header on the Uno, tall (typical)
+WIRES_MM = 14.0             # a jumper wire's plug, standing in that header (typical: a Dupont housing)
+AIR_MM = 1.0                # between the tallest thing on the Uno and the tips of the LCD's pins
+PLUGS = {                   # what goes into each opening: the opening takes the bigger of plug and socket
+    "USB-B socket": (16.0, 11.0, "typical: a USB-B plug's moulding, about 16 × 11 mm"),
+    "power jack": (10.0, 10.0, "typical: a 2.1 mm barrel plug's moulding, about 10 mm across"),
+}
+
+
+@dataclass(frozen=True)
+class Opening:
+    """A hole through the end wall at x = 0, in the case's frame: y and z of its middle, its width and height."""
+    name: str
+    y_mm: float
+    z_mm: float
+    width_mm: float
+    height_mm: float
+    why: str
+
+    @property
+    def bottom(self):
+        return self.z_mm - self.height_mm / 2
+
+    @property
+    def top(self):
+        return self.z_mm + self.height_mm / 2
+
+    @property
+    def low(self):
+        return self.y_mm - self.width_mm / 2
+
+    @property
+    def high(self):
+        return self.y_mm + self.width_mm / 2
+
+
+@dataclass(frozen=True)
+class BoardCase:
+    """A case for an Uno with an LCD in its lid, as plain numbers in mm.
+
+    The frame: the base's outside corner at the origin, x along the case (the end wall with the openings at x = 0),
+    z up from the bed. A board's place is its own frame's origin (its corner, its underside) in the case's frame."""
+    clearance_mm: float
+    wall_mm: float
+    inside: tuple                       # (length, width, height) of the base's inside, floor to rim
+    outside: tuple                      # the base's outside: (length, width, height)
+    uno_at: tuple                       # (x, y, z)
+    lcd_at: tuple
+    post_mm: float                      # the lid's posts, from its underside down to the LCD's board
+    lip_mm: float
+    window: tuple                       # (x, y, length, width): the hole in the lid over the display
+    openings: tuple                     # Opening, ...
+    lines: tuple                        # every choice, one sentence each
+
+    @property
+    def closed_mm(self):
+        """The case closed: the base plus the lid."""
+        return self.outside[2] + self.wall_mm
+
+    def bites(self, long=SCREW_LONG_MM):
+        """The overlaps that are meant: each screw into its own standoff or post, in mm³ (for :func:`mistakes`)."""
+        out = {}
+        for name, post in (("uno", "standoff"), ("lcd1602", "post")):
+            for n in range(1, len(bodies.board(name).holes) + 1):
+                out[(f"{name} {post} {n}", f"{name} screw {n}")] = screw_bite(name, long)
+        return out
+
+    def thinnest(self):
+        """Every wall and web of plastic the plan makes, as (where, mm), thinnest first. Each should be at least
+        :data:`MIN_WALL_MM`."""
+        w = self.wall_mm
+        L, W, H = self.outside
+        out = [("the walls", w), ("the floor", w), ("the lid", w), ("the lid's lip", w)]
+        for o in self.openings:
+            out.append((f"under the {o.name} opening", o.bottom - w))
+            out.append((f"over the {o.name} opening", H - o.top))
+            out.append((f"beside the {o.name} opening", min(o.low, W - o.high)))
+        ops = sorted(self.openings, key=lambda o: o.low)
+        for one, other in zip(ops, ops[1:]):
+            if one.top > other.bottom and other.top > one.bottom:
+                out.append((f"between the {one.name} and {other.name} openings", other.low - one.high))
+        return sorted(((where, round(mm, 3)) for where, mm in out), key=lambda t: t[1])
+
+    def describe(self):
+        L, W, H = self.outside
+        out = [f"The base is {L:.1f} × {W:.1f} × {H:.1f} mm outside; closed, the case is {self.closed_mm:.1f} mm tall.",
+               f"The Uno sits {self.uno_at[2] - self.wall_mm:g} mm above the floor; the LCD hangs from the lid on "
+               f"{self.post_mm:g} mm posts, its display flush with the lid's top.",
+               f"The window is {self.window[2]:.1f} × {self.window[3]:.1f} mm."]
+        for o in self.openings:
+            out.append(f"The {o.name} opening is {o.width_mm:.1f} × {o.height_mm:.1f} mm: {o.why}.")
+        where, mm = self.thinnest()[0]
+        out.append(f"The thinnest plastic is {where}, {mm:g} mm (at least {MIN_WALL_MM:g} mm wanted).")
+        return out + list(self.lines)
+
+
+def board_case_plan(clearance=BOARD_CASE_CLEARANCE_MM, wall=WALL_MM, standoff_mm=UNO_STANDOFF_MM, wires=WIRES_MM):
+    """A two-part case for an Uno with a 16×2 LCD in its lid, sized from :data:`bodies.BOARDS`. Plain numbers.
+
+    ``clearance`` is the gap round every part, opening and fit, each side (default 0.2 mm, as funground-solid's fit
+    test); ``wall`` is the walls, floor and lid; ``standoff_mm`` how high the Uno stands; ``wires`` the room for
+    jumper wires plugged into the Uno's headers."""
+    for label, v in (("clearance", clearance), ("standoff_mm", standoff_mm), ("wires", wires)):
+        if not v >= 0:
+            raise ValueError(f"{label} must be 0 mm or more, not {v!r}")
+    if not wall > 0:
+        raise ValueError(f"wall must be more than 0 mm, not {wall!r}")
+    uno, lcd = bodies.board("uno"), bodies.board("lcd1602")
+    c, w = clearance, wall
+
+    # how far the Uno reaches, round its own corner: its sockets stand past its end, its standoffs past its edges
+    r = standoff_across("uno") / 2
+    over = -min(0.0, *(k.x_mm for k in uno.blocks))
+    x_hi = max(uno.length_mm, *(x + r for x, _y in uno.holes))
+    y_lo = min(0.0, *(y - r for _x, y in uno.holes), *(k.y_mm for k in uno.blocks))
+    y_hi = max(uno.width_mm, *(y + r for _x, y in uno.holes), *(k.y_mm + k.width_mm for k in uno.blocks))
+
+    # the inside: the Uno with its sockets a clearance from the end wall, and the LCD inside the lid's lip
+    lip_room = 2 * (c + w + c)
+    L = max(c + over + x_hi + c, lcd.length_mm + lip_room)
+    W = max(c + (y_hi - y_lo) + c, lcd.width_mm + lip_room)
+
+    # heights, from the floor up: the Uno, the wires on it, the LCD's pin tips above them, the display flush on top
+    zu = w + standoff_mm
+    uno_top = zu + max(k.z_mm + k.tall_mm for k in uno.blocks)
+    wired = zu + uno.thick_mm + HEADER_MM + wires
+    tips = max(uno_top, wired) + AIR_MM
+    zl = tips - min(k.z_mm for k in lcd.blocks)
+    display = next(k for k in lcd.blocks if k.name == "display")
+    lid_top = zl + display.z_mm + display.tall_mm
+    H = lid_top - w                    # the base's rim, where the lid sits
+    post = H - (zl + lcd.thick_mm)
+    if post < SCREW_LONG_MM - lcd.thick_mm:
+        raise ValueError(f"the lid's posts would be {post:.1f} mm: too short for a {SCREW_LONG_MM:g} mm screw")
+
+    uno_at = (w + c + over, w + (W - (y_hi - y_lo)) / 2 - y_lo, zu)
+    lcd_at = (w + (L - lcd.length_mm) / 2, w + (W - lcd.width_mm) / 2, zl)
+    window = (lcd_at[0] + display.x_mm - c, lcd_at[1] + display.y_mm - c, display.length_mm + 2 * c,
+              display.width_mm + 2 * c)
+
+    openings = []
+    for k in uno.blocks:
+        if k.x_mm >= 0:
+            continue
+        plug_w, plug_h, plug_why = PLUGS[k.name]
+        width, height = max(k.width_mm, plug_w) + 2 * c, max(k.tall_mm, plug_h) + 2 * c
+        openings.append(Opening(k.name, uno_at[1] + k.y_mm + k.width_mm / 2, zu + k.z_mm + k.tall_mm / 2, width,
+                                height, f"the bigger of the socket and its plug ({plug_why}), plus {c:g} mm each side"))
+
+    lines = (
+        f"Every gap and opening has {c:g} mm of clearance each side (funground-solid's fit test uses 0.2 mm; "
+        "printers differ: print its coupon first).",
+        f"The walls, floor and lid are {w:g} mm; nothing printed is thinner than {MIN_WALL_MM:g} mm (four lines of a "
+        "0.4 mm nozzle).",
+        f"The Uno stands on {standoff_mm:g} mm standoffs, M3 screws down into them; the LCD hangs from {post:g} mm "
+        "posts under the lid, M2 screws up into them from beneath.",
+        f"Above the Uno: {HEADER_MM:g} mm of header and {wires:g} mm of jumper-wire plug (typical), then "
+        f"{AIR_MM:g} mm of air to the LCD's pin tips.",
+        "The display stands up through the window, its top flush with the lid's (its frame: "
+        f"{display.length_mm:g} × {display.width_mm:g} × {display.tall_mm:g} mm, {display.label}).",
+        *(f"The {k.name} opening: {PLUGS[k.name][2]}." for k in uno.blocks if k.x_mm < 0),
+        *uno.lines(), *lcd.lines(),
+    )
+    return BoardCase(c, w, (L, W, H - w), (L + 2 * w, W + 2 * w, H), uno_at, lcd_at, post, LIP_MM, window,
+                     tuple(openings), lines)
+
+
+def make_board_case(p):
+    """The case as solids. Returns ``{"base", "lid", "parts"}``:
+
+    * ``base``: the base with the Uno's standoffs, as it prints;
+    * ``lid``: the lid with the LCD's posts, turned over to print on its top, beside the base;
+    * ``parts``: everything in place, the case closed, each piece named, for :func:`mistakes` with
+      ``bites=p.bites()``: "base", "uno standoff 1".., the Uno's parts, "uno screw 1".., "lid", "lcd1602 post 1"..,
+      the LCD's parts, "lcd1602 screw 1"...
+    """
+    solid = _solid()
+    uno, lcd = bodies.board("uno"), bodies.board("lcd1602")
+    w, c = p.wall_mm, p.clearance_mm
+    oL, oW, H = p.outside
+
+    base = solid.box(oL, oW, H) - solid.box(oL - 2 * w, oW - 2 * w, H).move(w, w, w)
+    for o in p.openings:
+        base = base - solid.box(w + 2, o.width_mm, o.height_mm).move(-1, o.low, o.bottom)
+
+    ux, uy, uz = p.uno_at
+    parts = {"base": base}
+    for n, (x, y) in enumerate(uno.holes, 1):
+        parts[f"uno standoff {n}"] = standoff(ux + x, uy + y, uz - w, standoff_across("uno"), uno.pilot_mm, w)
+    for k, s in board_parts("uno").items():
+        parts[k] = s.move(ux, uy, uz)
+    for n, (x, y) in enumerate(uno.holes, 1):
+        parts[f"uno screw {n}"] = screw(ux + x, uy + y, uz + uno.thick_mm, uno.screw_mm)
+
+    # the lid, in place: a plate on the rim, a lip inside the walls with a clearance, and the window
+    L, W = oL - 2 * w, oW - 2 * w
+    lid = (solid.box(oL, oW, w).move(0, 0, H)
+           + (solid.box(L - 2 * c, W - 2 * c, p.lip_mm) - solid.box(L - 2 * c - 2 * w, W - 2 * c - 2 * w, p.lip_mm + 2)
+              .move(w, w, -1)).move(w + c, w + c, H - p.lip_mm))
+    wx, wy, wl, ww = p.window
+    lid = lid - solid.box(wl, ww, w + 2).move(wx, wy, H - 1)
+    parts["lid"] = lid
+    lx, ly, lz = p.lcd_at
+    for n, (x, y) in enumerate(lcd.holes, 1):
+        parts[f"lcd1602 post {n}"] = standoff(lx + x, ly + y, p.post_mm, standoff_across("lcd1602"), lcd.pilot_mm,
+                                              H - p.post_mm)
+    for k, s in board_parts("lcd1602").items():
+        parts[k] = s.move(lx, ly, lz)
+    for n, (x, y) in enumerate(lcd.holes, 1):
+        parts[f"lcd1602 screw {n}"] = screw(lx + x, ly + y, lz, lcd.screw_mm, up=True)
+
+    printed_base = base
+    for n in range(1, len(uno.holes) + 1):
+        printed_base = printed_base + parts[f"uno standoff {n}"]
+    printed_lid = lid
+    for n in range(1, len(lcd.holes) + 1):
+        printed_lid = printed_lid + parts[f"lcd1602 post {n}"]
+    # turned over about the x axis and set on the bed (its top at z = 0), beside the base
+    printed_lid = printed_lid.turn(x=180).move(0, 2 * oW + 10, H + w)
+    return {"base": printed_base, "lid": printed_lid, "parts": parts}

@@ -43,6 +43,11 @@ def everything():
     c.servo("V+", "GND", "w")
     c.tmp36("V+", "t", "GND")
     c.ultrasonic("V+", "t", "e", "GND")
+
+
+    c.clock_module("V+", "GND", "w", "b")
+    c.mpu6050("V+", "GND", "w", "b")
+    c.oled("V+", "GND", "w", "b")
     uno, nano = Uno(), Nano()
     for board in (uno, nano):
         pwm = board.pin("D9")

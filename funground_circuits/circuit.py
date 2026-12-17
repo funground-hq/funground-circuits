@@ -121,6 +121,22 @@ class Circuit:
     def light_sensor(self, a, b, lux=300.0, name=None):
         return self.add(P.LightSensor(name or self._auto("LDR"), lux=lux), a, b)
 
+    def mpu6050(self, vcc, gnd, sda, scl, pitch=0.0, roll=0.0, ad0=False, name=None):
+        """An MPU-6050 motion sensor module (GY-521) at I2C address 0x68 (0x69 with ``ad0``): tilt it with ``pitch``
+        and ``roll`` (degrees), turn it with ``part.turn`` (degrees a second about x, y, z). It starts asleep."""
+        return self.add(P.MotionSensor6050(name or self._auto("IMU"), pitch=pitch, roll=roll, ad0=ad0),
+                        vcc, gnd, sda, scl)
+
+    def oled(self, vcc, gnd, sda, scl, sa0=False, name=None):
+        """An SSD1306 OLED display module, 128 by 64 pixels, at I2C address 0x3C (0x3D with ``sa0``). It starts dark;
+        ``part.picture()`` and ``part.lit(x, y)`` show what it shows."""
+        return self.add(P.OledDisplay(name or self._auto("OLED"), sa0=sa0), vcc, gnd, sda, scl)
+
+    def clock_module(self, vcc, gnd, sda, scl, time="2026-01-01 00:00:00", name=None):
+        """A DS3231 real-time clock module at I2C address 0x68, holding ``time`` ("YYYY-MM-DD hh:mm:ss") now. Its
+        SDA and SCL go to the board's A4 and A5; read and set it with ``board.i2c_read`` and ``board.i2c_write``."""
+        return self.add(P.RealTimeClock(name or self._auto("RTC"), time=time, set_at=self.time), vcc, gnd, sda, scl)
+
     def potentiometer(self, a, wiper, b, ohms=10000, turn=0.5, name=None):
         return self.add(P.Potentiometer(name or self._auto("POT"), ohms=ohms, turn=turn), a, wiper, b)
 
@@ -748,6 +764,40 @@ class Result:
                 name, _si(r["volts"], "V"), _si(r["amps"], "A"), round(100 * p.brightness(self.solution))))
         elif isinstance(p, P.VoltageSource):
             text = "%s gives %s into the circuit at %s." % (name, _si(r["amps"], "A"), _si(r["volts"], "V"))
+        elif isinstance(p, P.RealTimeClock):
+            moment, weekday = p.now(self.circuit.time)
+            sda, scl = p.nodes[2:4]
+            text = ("%s, a DS3231 at I2C address 0x68, holds %s (day %d of the week). It is powered with %s and draws "
+                    "%s, its pull-ups included." % (name, moment.isoformat(sep=" "), weekday, _si(r["volts"], "V"),
+                                                    _si(r["amps"], "A")))
+            if (sda, scl) != ("A4", "A5"):
+                text += (" Its SDA is on %s and its SCL on %s, so a board cannot reach it: they go to A4 and A5."
+                         % (sda, scl))
+        elif isinstance(p, P.MotionSensor6050):
+            ax, ay, az, _, gx, gy, gz = p.raw()
+            if p.asleep:
+                text = ("%s, an MPU-6050 at I2C address 0x%02X, is asleep, as it starts: every measurement reads 0 "
+                        "until a program writes 0 to its register 0x6B." % (name, p.address))
+            else:
+                text = ("%s, an MPU-6050 at I2C address 0x%02X, is tilted %g° nose up and %g° right side down, so "
+                        "gravity reads %d, %d and %d along its x, y and z axes; it is turning at %g, %g and %g °/s."
+                        % (name, p.address, p.pitch, p.roll, ax, ay, az, *p.turn))
+            if tuple(p.nodes[2:4]) != ("A4", "A5"):
+                text += (" Its SDA is on %s and its SCL on %s, so a board cannot reach it: they go to A4 and A5."
+                         % tuple(p.nodes[2:4]))
+        elif isinstance(p, P.OledDisplay):
+            if p.dark:
+                text = "%s, an SSD1306 OLED at I2C address 0x%02X, is dark: %s." % (name, p.address, p.dark)
+            else:
+                shown = sum(map(sum, p.pixels()))
+                text = ("%s, an SSD1306 OLED at I2C address 0x%02X, is on and shows %d of its %d pixels lit."
+                        % (name, p.address, shown, P.OLED_WIDTH * P.OLED_HEIGHT))
+                if not (p.mirror_x and p.mirror_y):
+                    text += (" It is not mirrored both ways (0xA1 and 0xC8), so its picture is %s."
+                             % ("upside down" if not (p.mirror_x or p.mirror_y) else "mirrored"))
+            if tuple(p.nodes[2:4]) != ("A4", "A5"):
+                text += (" Its SDA is on %s and its SCL on %s, so a board cannot reach it: they go to A4 and A5."
+                         % tuple(p.nodes[2:4]))
         elif isinstance(p, P.LightSensor):
             text = ("%s sees %g lux, so its resistance is %s; %s flows through it with %s across it."
                     % (name, p.lux, _si(p.ohms, "Ω"), _si(r["amps"], "A"), _si(r["volts"], "V")))

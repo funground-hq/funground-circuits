@@ -62,6 +62,9 @@ Short of time, or want a goal? [The learner ladder](ladder/README.md) takes one 
 | 18 | [Sense, sound and move](18_sense_sound_and_move.md) | A temperature sensor, a buzzer and a servo: a thermometer with a dial and an alarm | 20 |
 | 20 | [A motor kicks back](20_a_motor_kicks_back.md) | Back-EMF, stall current, and the spike a flyback diode stops | 25 |
 | 21 | [Modules](21_modules.md) | A relay, a motion sensor, a sound sensor and a soil probe: known parts on one board | 25 |
+| 22 | [A clock on I2C](22_a_clock_on_i2c.md) | Talking to a part over a bus: addresses, registers and BCD | 25 |
+| 23 | [Tilt with an MPU-6050](23_tilt_with_an_mpu6050.md) | Gravity on three axes, signed 16-bit readings, and angles from atan2 | 25 |
+| 24 | [Words on an OLED](24_words_on_an_oled.md) | A screen as memory: commands, pages, and letters made of bits | 30 |
 
 ## Words you will meet
 
@@ -96,6 +99,8 @@ Each word is explained again in the lesson where it first comes up.
 | **back-EMF** | The voltage a turning motor makes, pushing back against its supply. Stopped, it has none, so it takes its **stall current**. |
 | **module** | A small ready-made board: a part and the few parts it needs, with pins for VCC, GND and its signal. |
 | **relay** | A switch thrown by a coil: COM joins NC at rest and NO while the coil is on. |
+| **I2C** | A two-wire bus (SDA and SCL, on A4 and A5) shared by parts that each answer at their own address. |
+| **register** | A numbered byte inside a part, read or written over a bus. |
 | **lux** | How much light falls on something. About 1 in a dark room, 300 at a desk. |
 | **floating** | A net joined to nothing that sets its voltage. A meter there reads nonsense. |
 | **pull-up resistor** | A resistor from an input up to 5 V, so the input reads HIGH when nothing else pulls it down. |

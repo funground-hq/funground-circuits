@@ -273,6 +273,8 @@ class Bench:
         f.fill(*FAINT)
         f.text_size(11)
         f.text(_kind_label(p, self.nano.TITLE if self.nano else "board"), x + 12, y + 35)
+        if isinstance(p, P.OledDisplay):
+            return self._oled(p, x, y, w, h)
         self._symbol(p, x + 40, y + 74)
         if self.arrows:
             self._arrow(p, x + 40, y + 98)
@@ -296,6 +298,25 @@ class Bench:
             f.text_size(10)
             f.text("hold to press" if p.momentary else "click to switch", x + 12, y + h - 8)
 
+    def _oled(self, p, x, y, w, h):
+        """Its screen, a pixel a pixel, black with its lit pixels pale blue; under it, why it is dark if it is."""
+        sx, sy = x + (w - P.OLED_WIDTH) // 2, y + 44
+        f.fill(10, 12, 16)
+        f.rect(sx - 2, sy - 2, P.OLED_WIDTH + 4, P.OLED_HEIGHT + 4, 3)
+        f.fill(170, 215, 255)
+        for row, line in enumerate(p.pixels()):
+            start = None
+            for col, on in enumerate(line + [False]):   # draw each run of lit pixels in a row as one rectangle
+                if on and start is None:
+                    start = col
+                elif not on and start is not None:
+                    f.rect(sx + start, sy + row, col - start, 1)
+                    start = None
+        f.fill(*FAINT)
+        f.text_size(10)
+        f.text("dark: display off" if not p.on else "dark: charge pump off" if not p.pump else _value_label(p),
+               x + 12, y + h - 8)
+
     def _readings(self, p):
         if not self.result or not self.result.ok:
             return [_value_label(p), "not solved"]
@@ -315,6 +336,11 @@ class Bench:
             lines.append("COM to " + ("NO" if r["energised"] else "NC"))
         elif isinstance(p, P._Module):
             lines.append("OUT " + _si(r["out"], "V"))
+
+        elif isinstance(p, P.RealTimeClock):
+            lines.append(p.now(self.circuit.time)[0].strftime("%Y-%m-%d %H:%M:%S"))
+        elif isinstance(p, P.MotionSensor6050):
+            lines.append("asleep" if p.asleep else "pitch %g° roll %g°" % (p.pitch, p.roll))
         else:
             lines.append("P  " + _si(r["watts"], "W"))
         if hasattr(self.result.solution, "pieces"):   # a pin is doing PWM: every meter shows the average, as a real one
@@ -680,7 +706,8 @@ def _kind_label(p, board="Nano"):
             "piezo": "piezo buzzer", "tmp36": "temperature sensor", "hcsr04": "distance sensor",
             "2n2222": "NPN transistor", "tip120": "Darlington transistor", "1n4007": "rectifier diode",
             "inductor": "inductor (coil)", "dc_motor": "DC motor", "relay": "relay", "pir": "PIR motion sensor",
-            "sound_sensor": "sound sensor", "soil_probe": "soil moisture probe"}.get(p.kind, p.kind.replace("_", " "))
+            "sound_sensor": "sound sensor", "soil_probe": "soil moisture probe", "ds3231": "clock (DS3231, I2C)",
+            "mpu6050": "motion sensor (MPU-6050, I2C)", "ssd1306": "OLED display (SSD1306, I2C)"}.get(p.kind, p.kind.replace("_", " "))
 
 
 def _value_label(p):
@@ -688,6 +715,12 @@ def _value_label(p):
         return "%s LED" % p.color
     if isinstance(p, P.LightSensor):
         return _si(p.ohms, "Ω")
+    if isinstance(p, P.RealTimeClock):
+        return "DS3231 · 0x68"
+    if isinstance(p, P.MotionSensor6050):
+        return "MPU-6050 · 0x%02X" % p.address
+    if isinstance(p, P.OledDisplay):
+        return "SSD1306 · 0x%02X" % p.address
     if isinstance(p, (P.Resistor, P.Potentiometer)):
         return _si(p.ohms, "Ω")
     if isinstance(p, P.Piezo):

@@ -1,0 +1,13 @@
+{
+  "schema": "funground-circuits-breadboard/1",
+  "circuit": "Weather",
+  "breadboard": "half-size",
+  "parts": {
+    "DHT1": {"vcc": "T+2", "data": "b1", "gnd": "T-2"}
+  },
+  "wires": [
+    ["pin:5V", "T+1"],
+    ["pin:GND", "T-1"],
+    ["pin:D2", "a1"]
+  ]
+}

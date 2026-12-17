@@ -1,0 +1,93 @@
+{
+  "schema": "funground-circuits/1",
+  "name": "LCD",
+  "parts": [
+    {
+      "kind": "potentiometer",
+      "name": "CONTRAST",
+      "nodes": {
+        "a": "5V",
+        "wiper": "vo",
+        "b": "GND"
+      },
+      "params": {
+        "ohms": 10000,
+        "turn": 0.08
+      }
+    },
+    {
+      "kind": "lcd1602",
+      "name": "LCD1",
+      "nodes": {
+        "vss": "GND",
+        "vdd": "5V",
+        "vo": "vo",
+        "rs": "D12",
+        "rw": "GND",
+        "e": "D11",
+        "d0": "LCD1.D0",
+        "d1": "LCD1.D1",
+        "d2": "LCD1.D2",
+        "d3": "LCD1.D3",
+        "d4": "D5",
+        "d5": "D4",
+        "d6": "D3",
+        "d7": "D2"
+      },
+      "params": {}
+    },
+    {
+      "kind": "resistor",
+      "name": "LCD1 R8",
+      "nodes": {
+        "a": "5V",
+        "b": "LCD1.LED"
+      },
+      "params": {
+        "ohms": 100
+      }
+    },
+    {
+      "kind": "led",
+      "name": "LCD1 backlight",
+      "nodes": {
+        "anode": "LCD1.LED",
+        "cathode": "GND"
+      },
+      "params": {
+        "color": "blue",
+        "forward_volts": 3.0
+      }
+    }
+  ],
+  "board": {
+    "type": "uno",
+    "onboard_led": false,
+    "pins": {
+      "D12": {
+        "mode": "output",
+        "level": 1
+      },
+      "D11": {
+        "mode": "output",
+        "level": 0
+      },
+      "D5": {
+        "mode": "output",
+        "level": 1
+      },
+      "D4": {
+        "mode": "output",
+        "level": 1
+      },
+      "D3": {
+        "mode": "output",
+        "level": 1
+      },
+      "D2": {
+        "mode": "output",
+        "level": 1
+      }
+    }
+  }
+}

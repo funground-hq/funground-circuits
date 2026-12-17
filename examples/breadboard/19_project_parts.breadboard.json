@@ -1,0 +1,18 @@
+{
+  "schema": "funground-circuits-breadboard/1",
+  "circuit": "Thermometer with a dial and an alarm",
+  "breadboard": "half-size",
+  "parts": {
+    "TEMP1": {"vs": "T+2", "out": "b2", "gnd": "T-2"},
+    "SERVO1": {"plus": "T+3", "gnd": "T-3", "signal": "b4"},
+    "PZ1": {"a": "b1", "b": "T-4"},
+    "R1": {"a": "b3", "b": "a1"}
+  },
+  "wires": [
+    ["pin:5V", "T+1"],
+    ["pin:GND", "T-1"],
+    ["pin:A0", "a2"],
+    ["pin:D8", "a3"],
+    ["pin:D9", "a4"]
+  ]
+}

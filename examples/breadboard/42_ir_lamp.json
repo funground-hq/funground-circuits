@@ -1,0 +1,53 @@
+{
+  "schema": "funground-circuits/1",
+  "name": "An infrared remote lamp",
+  "parts": [
+    {
+      "kind": "vs1838b",
+      "name": "receiver",
+      "nodes": {
+        "out": "D2",
+        "gnd": "GND",
+        "vcc": "5V"
+      },
+      "params": {}
+    },
+    {
+      "kind": "resistor",
+      "name": "R lamp",
+      "nodes": {
+        "a": "D9",
+        "b": "lamp"
+      },
+      "params": {
+        "ohms": 220
+      }
+    },
+    {
+      "kind": "led",
+      "name": "lamp",
+      "nodes": {
+        "anode": "lamp",
+        "cathode": "GND"
+      },
+      "params": {
+        "color": "yellow",
+        "forward_volts": 2.1
+      }
+    }
+  ],
+  "board": {
+    "type": "uno",
+    "onboard_led": true,
+    "pins": {
+      "D2": {
+        "mode": "input",
+        "level": 0
+      },
+      "D9": {
+        "mode": "input",
+        "level": 0
+      }
+    }
+  }
+}

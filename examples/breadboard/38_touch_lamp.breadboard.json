@@ -1,0 +1,15 @@
+{
+  "schema": "funground-circuits-breadboard/1",
+  "circuit": "A touch lamp",
+  "breadboard": "half-size",
+  "parts": {
+    "foil": {"plate": "c1", "gnd": "T-2"},
+    "R send": {"a": "b2", "b": "b1"}
+  },
+  "wires": [
+    ["pin:GND", "T-1"],
+    ["pin:5V", "T+1"],
+    ["pin:D2", "a1"],
+    ["pin:D4", "a2"]
+  ]
+}

@@ -1,0 +1,156 @@
+{
+  "schema": "funground-circuits/1",
+  "name": "A card lock",
+  "parts": [
+    {
+      "kind": "resistor",
+      "name": "R sda top",
+      "nodes": {
+        "a": "D10",
+        "b": "sda"
+      },
+      "params": {
+        "ohms": 1000
+      }
+    },
+    {
+      "kind": "resistor",
+      "name": "R sda bottom",
+      "nodes": {
+        "a": "sda",
+        "b": "GND"
+      },
+      "params": {
+        "ohms": 2000
+      }
+    },
+    {
+      "kind": "resistor",
+      "name": "R sck top",
+      "nodes": {
+        "a": "D13",
+        "b": "sck"
+      },
+      "params": {
+        "ohms": 1000
+      }
+    },
+    {
+      "kind": "resistor",
+      "name": "R sck bottom",
+      "nodes": {
+        "a": "sck",
+        "b": "GND"
+      },
+      "params": {
+        "ohms": 2000
+      }
+    },
+    {
+      "kind": "resistor",
+      "name": "R mosi top",
+      "nodes": {
+        "a": "D11",
+        "b": "mosi"
+      },
+      "params": {
+        "ohms": 1000
+      }
+    },
+    {
+      "kind": "resistor",
+      "name": "R mosi bottom",
+      "nodes": {
+        "a": "mosi",
+        "b": "GND"
+      },
+      "params": {
+        "ohms": 2000
+      }
+    },
+    {
+      "kind": "resistor",
+      "name": "R rst top",
+      "nodes": {
+        "a": "D9",
+        "b": "rst"
+      },
+      "params": {
+        "ohms": 1000
+      }
+    },
+    {
+      "kind": "resistor",
+      "name": "R rst bottom",
+      "nodes": {
+        "a": "rst",
+        "b": "GND"
+      },
+      "params": {
+        "ohms": 2000
+      }
+    },
+    {
+      "kind": "rc522",
+      "name": "reader",
+      "nodes": {
+        "vcc": "3V3",
+        "gnd": "GND",
+        "sda": "sda",
+        "sck": "sck",
+        "mosi": "mosi",
+        "miso": "D12",
+        "rst": "rst"
+      },
+      "params": {
+        "uids": "DEADBEEF 12345678",
+        "present": -1
+      }
+    },
+    {
+      "kind": "servo",
+      "name": "bolt",
+      "nodes": {
+        "plus": "5V",
+        "gnd": "GND",
+        "signal": "D3"
+      },
+      "params": {
+        "load": "idle",
+        "angle": 0.0
+      }
+    }
+  ],
+  "board": {
+    "type": "uno",
+    "onboard_led": true,
+    "pins": {
+      "D10": {
+        "mode": "output",
+        "level": 1
+      },
+      "D13": {
+        "mode": "output",
+        "level": 0
+      },
+      "D11": {
+        "mode": "output",
+        "level": 0
+      },
+      "D9": {
+        "mode": "output",
+        "level": 1
+      },
+      "D12": {
+        "mode": "input",
+        "level": 0
+      },
+      "D3": {
+        "mode": "output",
+        "level": 0,
+        "duty": 0.0272,
+        "hertz": 50.0
+      }
+    }
+  }
+}

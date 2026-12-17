@@ -1,0 +1,41 @@
+{
+  "_how": "Fill in from a real Uno R3 running blink_read.hex; see docs/developer/Real_Uno_Timing.md. null means not measured yet. volts: A0 measured with a meter, to ground; vcc_volts: the 5V pin, measured likewise.",
+  "board": "Arduino Uno R3 (who made it, and the marking on the 16 MHz part next to the chip)",
+  "measured_by": null,
+  "date": null,
+  "vcc_volts": null,
+  "a0": [
+    {
+      "divider": "10k over 3.3k",
+      "nominal_volts": 1.2406,
+      "volts": null,
+      "reading": null
+    },
+    {
+      "divider": "10k over 10k",
+      "nominal_volts": 2.5,
+      "volts": null,
+      "reading": null
+    },
+    {
+      "divider": "10k over 30k",
+      "nominal_volts": 3.75,
+      "volts": null,
+      "reading": null
+    },
+    {
+      "divider": "A0 to 5V",
+      "nominal_volts": 5.0,
+      "volts": null,
+      "reading": null
+    }
+  ],
+  "pin13": {
+    "on_ms": null,
+    "off_ms": null
+  },
+  "pin9": {
+    "period_us": null,
+    "high_us": null
+  }
+}

@@ -81,7 +81,8 @@ What `solve()` and `run()` return.
 | `r.flow(name)` | which way the current through a part flows: a `Flow` with `.amps` (never negative), `.source` and `.to` (net names; `"the board"` for a pin's other side; both None when under 1 nA flows), and `str(flow)`, a sentence |
 | `r.explain(name)` | one or two sentences about a part, made from the solved numbers; it ends by saying so when no rating is known for the part |
 | `r.problems` | a list of `Problem`; each has `.kind`, `.part` (a part or net name, or None) and `str(problem)`, the message |
-| `r.assumptions()` | one line per kind of part: every simplification behind the numbers |
+| `r.assumptions()` | one line per kind of part: every simplification behind the numbers; then one per capacitor, its time constant (`time constant, C1: τ = R × C = 10 kΩ × 100 µF = 1 s. …`) |
+| `r.time_constants()` | each capacitor's time constant: `TimeConstant(capacitor, farads, ohms, seconds, left_out)`. `ohms` is what the capacitor sees with every source held still (an output pin counts its 25 Ω); `inf` when nothing charges it. `left_out` names diodes and LEDs on its nets, which are not counted |
 | `r.table()` | every part's volts, amps and watts, and the problems, as text to `print`; a last `?` line names your parts that have no known rating |
 | `r.solution` *(developer)* | the raw solution: `.voltages`, `.time`, `.step`, `.iterations` |
 
@@ -130,7 +131,9 @@ SVG of the board from above with a lead from every pin the circuit uses to its p
 ## Bench
 
 `circuits.Bench(nano_or_circuit, scope=(), scope_seconds=5.0, x=0, y=0, columns=3, title=None, voltmeter=None,
-clock=None)`: draws the circuit with funground (needs funground installed). `voltmeter=("a", "GND")` adds a voltmeter
+clock=None, scope_time_base=None)`: draws the circuit with funground (needs funground installed). `scope_time_base=0.1`
+sets the scope to 100 ms a division, ten across (in place of `scope_seconds`); with a clock, a division is a whole number
+of its steps. `voltmeter=("a", "GND")` adds a voltmeter
 card, + lead on `a` and − lead on GND. `clock=` hands time to the shared simulation clock, which then runs fixed steps
 of the circuit ([Simulation_Clock.md](../developer/Simulation_Clock.md); for builders, ADR-P2).
 
@@ -160,7 +163,9 @@ shared clock steps (ADR-P2). `domain.advance_to(t)` moves the circuit to the clo
 
 ## Scope
 
-`circuits.Scope(nets, seconds=5.0, samples=600)`: remembers the voltages at `nets`.
+`circuits.Scope(nets, seconds=5.0, samples=600, time_base=None, step=None)`: remembers the voltages at `nets`.
+`time_base` is seconds a division, with ten across, so it sets `seconds`. `step` is the shared clock's h: the time base
+is then rounded to a whole number of steps, at least one, and the scope keeps a whole screen at one sample a step.
 
 | | |
 |---|---|
@@ -168,6 +173,9 @@ shared clock steps (ADR-P2). `domain.advance_to(t)` moves the circuit to the clo
 | `scope.trace(net)` | `[(time, volts), ...]` within the last `seconds` |
 | `scope.at(net, t)` | the reading taken at or just before circuit time `t`, as `(time, volts)`, or None; never a blend of two readings |
 | `scope.last_time` | the circuit time of the newest reading, or None |
+| `scope.divisions()` | the circuit times of the grid lines on screen now: whole multiples of the time base, each on a clock step's sample to the bit; `[]` with no time base |
+| `scope.label()` | `"100 ms/div · 6 steps"` (with a clock), `"100 ms/div"`, or `"last 5 s"` with no time base |
+| `scope.time_base`, `scope.steps_per_division` | seconds a division (None without one); clock steps a division (None without a clock) |
 | `scope.clear()` | forget everything |
 
 ## Instruments
@@ -189,6 +197,20 @@ shared clock steps (ADR-P2). `domain.advance_to(t)` moves the circuit to the clo
 | `circuits.LineLink(nano, clock=None, max_step=0.25)` *(developer)* | the serial port: `in_waiting`, `read(n)`, `write(bytes)` |
 
 `clock` is a function returning seconds (default `time.monotonic`). Protocol: [Nano_and_line_link.md](Nano_and_line_link.md).
+
+## Find the fault
+
+`from funground_circuits import faults` (lesson 16).
+
+| | |
+|---|---|
+| `faults.CASES` | the cases by name: `"dark LED"`, `"broken wire"`, `"dim LED"` |
+| `faults.FAULTS` | the kinds of fault and what each means: `"backwards"`, `"open"`, `"wrong value"`, `"short"` |
+| `case = faults.case(name, log=None)` | start a case: `case.story`, `case.circuit`, `case.probe`, `case.hint()` |
+| `case.probe` | meters only: `.volts(a, b="GND")`, `.amps(part)`, `.flow(part)`, `.table()`, `.readings()`, `.parts`, `.nets` |
+| `case.answer(part, fault, why)` | an `Answer`: `.right` (part and fault), `.backed` (the why quotes a reading), `.quoted`, `.feedback`, `str()` |
+| `case.explain()` | after a right answer: the solver's problems and its explanation of each part |
+| `faults.Log(learner="")` | every answer: `.answers`, `.solved()`, `str()`, `.save(path)`, `Log.load(path)` |
 
 ## Parts *(developer)*
 

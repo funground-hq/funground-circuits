@@ -29,6 +29,18 @@ EDGE = 1e-9                   # seconds: a PWM pin's rise and fall in Repath (th
 # resistance of n Vt (45 mOhm for a 1N4148, 52 mOhm for an LED) gives Repath's the same slope far past the knee and
 # adds half a millivolt at an LED's 12 mA. See Repath_Engine.md, "Limits".
 GROUND = "gnd"
+# In a circuit with a coil, a pin that changes level does so over P.COIL_EDGE (250 ns) at the start of the next run, not
+# at once (FC-S-040). With no capacitance in the model, an instant change would leave a coil's current nowhere to go
+# for even a moment, and the run could not start. The inductor's record says so.
+COIL_EDGE = P.COIL_EDGE
+# And for the first 2 µs of such a run, Repath's steps are at most 10 ns, so a switch-off's spike is followed, not
+# stepped over: its peak is then the same however the run is cut into frames (FC-S-041).
+COIL_WINDOW = 2e-6            # seconds
+COIL_STEP = COIL_EDGE / 25    # seconds
+# A regulator (parts.Regulator) inside: the pass transistor's base-emitter drop and its base resistor take about this
+# much of the dropout; the error amplifier's output stops the rest short of the input.
+REGULATOR_VBE = 0.8           # volts
+REGULATOR_BASE_OHMS = 100.0   # ohms, between the error amplifier and the pass transistor's base
 
 
 # --- reaching Repath ------------------------------------------------------------------------------------------------
@@ -81,6 +93,14 @@ class _Sim:
 
     def current(self, index):
         return self._list(self.sim.current(index))
+
+    def mcu_state(self, name, since=0):
+        """A chip's serial output since ``since``, its notices and its fault (FC-S-025)."""
+        return json.loads(self.sim.mcuState(name, since) if self.js else self.sim.mcu_state(name, since))
+
+    def lcd_state(self, name):
+        """An I2C display's screen: its cells' dots, cursor, backlight (FC-S-038). None for no such display."""
+        return json.loads(self.sim.lcdState(name) if self.js else self.sim.lcd_state(name))
 
 
 _reached = None
@@ -140,6 +160,69 @@ def _behind(part, plus, minus, waveform, ohms, out):
     return [_source(part.name, plus, minus, waveform)]
 
 
+def _regulator(p):
+    """A regulator as Repath's parts: a reference ``<part>~ref`` held at ``volts`` above gnd; an error amplifier
+    ``~amp`` comparing it with ``out`` and powered from ``in``, whose output stops ``dropout`` less the pass
+    transistor's drop short of ``in``; the base resistor ``~rb``; the pass NPN ``~q`` (collector at in, emitter at
+    out); and the part's own draw ``~iq`` from in to gnd."""
+    i, g, o = (_net(n) for n in p.nodes)
+    ref, drive, base = _inner(p, "ref"), _inner(p, "drive"), _inner(p, "base")
+    return [_source(ref, ref, g, _dc(p.volts)),
+            {"type": "op_amp", "name": _inner(p, "amp"), "output": drive, "input_plus": ref, "input_minus": o,
+             "gain": 1e5, "v_os": 0.0, "i_bias": 0.0, "r_out": 1.0, "supply_plus": i, "supply_minus": g,
+             "headroom_high": max(0.0, p.dropout - REGULATOR_VBE), "headroom_low": 0.0},
+            _resistor(_inner(p, "rb"), drive, base, REGULATOR_BASE_OHMS),
+            {"type": "bjt", "name": _inner(p, "q"), "collector": i, "base": base, "emitter": o,
+             "model": {"polarity": "npn", "is": 1e-12, "bf": 100.0, "br": 1.0, "temp": TEMPERATURE}},
+            {"type": "supply_current", "name": _inner(p, "iq"), "plus": i, "minus": g, "current": p.quiescent}]
+
+
+def _motor(p, held):
+    """A DC motor as Repath's parts: its winding (``~l``, ``~r``), a 0 V source ``~sense`` to read its current, and its
+    back-EMF ``~emf``, k times the speed. Its mechanics as their electrical twin, on the net ``~w`` whose voltage is its
+    speed: a capacitor of its inertia (``~j``), a resistor of one over its friction (``~b``), its torque, k times its
+    current, pushed in by ``~t``, and a load torque drawn out by ``~load``. Stalled: ``~w`` held at 0 V."""
+    plus, minus = (_net(n) for n in p.nodes)
+    x1, x2, x3, w = _inner(p, "x1"), _inner(p, "x2"), _inner(p, "x3"), p.speed_net()
+    coil = {"type": "inductor", "name": _inner(p, "l"), "a": plus, "b": x1, "inductance": p.henries}
+    if held:
+        coil["initial_current"] = p.amps
+    out = [coil, _resistor(_inner(p, "r"), x1, x2, p.ohms), _source(_inner(p, "sense"), x2, x3, _dc(0.0)),
+           {"type": "vcvs", "name": _inner(p, "emf"), "plus": x3, "minus": minus, "control_plus": w,
+            "control_minus": GROUND, "gain": p.k},
+           {"type": "cccs", "name": _inner(p, "t"), "plus": GROUND, "minus": w, "control": _inner(p, "sense"),
+            "gain": p.k},
+           _resistor(_inner(p, "b"), w, GROUND, 1.0 / p.friction)]
+    if p.stalled:
+        out.append(_source(_inner(p, "hold"), w, GROUND, _dc(0.0)))
+    elif held:
+        out.append({"type": "capacitor", "name": _inner(p, "j"), "a": w, "b": GROUND, "capacitance": p.inertia,
+                    "initial_voltage": p.speed})
+    if p.load_torque:
+        out.append({"type": "current_source", "name": _inner(p, "load"), "plus": w, "minus": GROUND,
+                    "waveform": _dc(p.load_torque)})
+    return out
+
+
+def _relay(p, held):
+    """A relay as Repath's parts: its coil, an inductor ``~l`` from coil_a to ``~x`` and a resistor ``~r`` from there to
+    coil_b, so ``~x`` to coil_b is the coil's current times its resistance; and two latched switches reading that, ``~no``
+    (COM to NO, closing at pull-in) and ``~nc`` (COM to NC, the same curve mirrored), each starting as it was left."""
+    a, b, com, no, nc = (_net(n) for n in p.nodes)
+    x = p.sense_net()
+    coil = {"type": "inductor", "name": _inner(p, "l"), "a": a, "b": x, "inductance": p.henries}
+    if held:
+        coil["initial_current"] = p.amps
+
+    def contact(name, to, on, off, closed):
+        return {"type": "switch", "name": _inner(p, name), "a": com, "b": to, "control_plus": x, "control_minus": b,
+                "model": {"v_on": on, "v_off": off, "r_on": p.contact_ohms, "r_off": 1.0 / P.GMIN, "latch": True,
+                          "closed": closed}}
+    return [coil, _resistor(_inner(p, "r"), x, b, p.ohms),
+            contact("no", no, p.pull_in, p.drop_out, p.energised),
+            contact("nc", nc, p.drop_out, p.pull_in, not p.energised)]
+
+
 def netlist(circuit, capacitors_held, pins_switch):
     """The circuit as Repath's netlist (a dict), and the names of the Repath parts that carry each part's current.
 
@@ -150,6 +233,7 @@ def netlist(circuit, capacitors_held, pins_switch):
     """
     from .board import PIN_MODEL, Pin                  # here: board imports circuit, which imports this lazily
     out, carriers = [], {}
+    coils = any(isinstance(p, P.COILS) for p in circuit.parts)
     for p in circuit.parts:
         if isinstance(p, Pin):
             (n,) = p.nodes
@@ -160,6 +244,11 @@ def netlist(circuit, capacitors_held, pins_switch):
                 continue
             volts, ohms = th
             wave = _dc(volts)
+            if capacitors_held and coils:              # a pin written while a coil carries current: see COIL_EDGE
+                before = getattr(p, "_held_volts", volts)
+                if before != volts:
+                    wave = {"type": "pwl", "points": [[0.0, before], [COIL_EDGE, volts]]}
+                p._held_volts = volts
             if pins_switch and p.mode == "output" and p.duty is not None:   # whatever ``forced`` was left at
                 period = p.period
                 # 1 ns edges: with zero-length edges Repath steps over them (FC-S-011, run 4: 3.03 V for 0.79 V). The
@@ -177,6 +266,16 @@ def netlist(circuit, capacitors_held, pins_switch):
             else:                                      # a steady state: an open gap with the native engine's leak,
                 out.append(_resistor(p.name, a, b, 1.0 / P.GMIN))   # carrying nothing, as the native engine reports
                 carriers[p.name] = ("zero", None)
+        elif isinstance(p, P.Inductor):                # held: carrying on with its current; steady: a plain wire
+            a, b = p.nodes
+            coil = {"type": "inductor", "name": p.name, "a": _net(a), "b": _net(b), "inductance": p.henries}
+            if capacitors_held:
+                coil["initial_current"] = p.amps
+            out.append(coil)
+            carriers[p.name] = ("element", p.name)
+        elif isinstance(p, P.Motor):
+            out += _motor(p, capacitors_held)
+            carriers[p.name] = ("element", _inner(p, "l"))
         elif isinstance(p, P.VoltageSource):           # a battery, or the board's 5V and 3V3 supplies
             plus, minus = p.nodes
             out += _behind(p, plus, minus, _dc(p.volts), p.ohms, plus)
@@ -196,14 +295,123 @@ def netlist(circuit, capacitors_held, pins_switch):
             out += [_resistor(_inner(p, what), a, b, ohms) for what, a, b, ohms in p.resistors()]
         elif isinstance(p, P.Switch):
             out.append(_resistor(p.name, *p.nodes, p.on_ohms if p.closed else 1.0 / P.GMIN))
-        elif isinstance(p, (P.Resistor, P.LightSensor)):
+        elif isinstance(p, P._Module):                 # a sensor module: its own draw, its output, any pull-up
+            vcc, o, g = (_net(n) for n in p.nodes)
+            volts, ohms, pullup = p._stage()
+            out.append(_resistor(_inner(p, "supply"), vcc, g, p.supply_ohms))
+            if volts:
+                out += [_source(_inner(p, "src"), _inner(p, "level"), g, _dc(volts)),
+                        _resistor(_inner(p, "out"), _inner(p, "level"), o, ohms)]
+            else:
+                out.append(_resistor(_inner(p, "out"), o, g, ohms))
+            if pullup:
+                out.append(_resistor(_inner(p, "pullup"), vcc, o, pullup))
+        elif isinstance(p, P.Relay):
+            out += _relay(p, capacitors_held)
+            carriers[p.name] = ("element", _inner(p, "l"))
+        elif isinstance(p, P.LcdBackpack):            # its draw, its backlight while on, and its two pull-ups
+            out += [_resistor(_inner(p, what), a, b, ohms) for what, a, b, ohms in p.resistors()]
+        elif isinstance(p, (P._I2cModule, P.RealTimeClock)):             # an I2C module, electrically: its draw and its two pull-ups
+            vcc, g, sda, scl = (_net(n) for n in p.nodes)
+            out += [_resistor(_inner(p, "supply"), vcc, g, p.supply_ohms),
+                    _resistor(_inner(p, "sda"), vcc, sda, p.pullup_ohms),
+                    _resistor(_inner(p, "scl"), vcc, scl, p.pullup_ohms)]
+        elif isinstance(p, (P.Resistor, P.LightSensor, P.SoilProbe)):
             out.append(_resistor(p.name, *p.nodes, p.ohms))
+        elif isinstance(p, P.Darlington):              # two transistors, two resistors and a diode, as its datasheet
+            c, b, e = (_net(n) for n in p.nodes)
+            inner = _inner(p, "inner")
+            first, second = p.repath_models()
+            q1, q2, r1, r2, d = (_inner(p, k) for k in ("q1", "q2", "r1", "r2", "d"))
+            out += [{"type": "bjt", "name": q1, "collector": c, "base": b, "emitter": inner,
+                     "model": dict(first, temp=TEMPERATURE)},
+                    {"type": "bjt", "name": q2, "collector": c, "base": inner, "emitter": e,
+                     "model": dict(second, temp=TEMPERATURE)},
+                    _resistor(r1, b, inner, P.DARLINGTON["r_base"]),
+                    _resistor(r2, inner, e, P.DARLINGTON["r_inner"]),
+                    {"type": "diode", "name": d, "anode": e, "cathode": c,
+                     "model": {"is": 1e-12, "n": 1.0, "rs": P.THERMAL_VOLTAGE, "cj0": 0.0, "tt": 0.0,
+                               "temp": TEMPERATURE}}]
+            # Into the collector: both collectors, less what the diode returns to it; into the base: the first
+            # transistor's base and the resistor from the base (a resistor's current is from its a to its b).
+            carriers[p.name] = ("sum", ((1.0, q1), (1.0, q2), (-1.0, d)))
+            carriers[p.name + ":b"] = ("sum", ((1.0, q1 + ":b"), (1.0, r1)))
+        elif isinstance(p, P.NPN):                     # Repath names its terminal currents Q1 (collector), Q1:b, Q1:e
+            c, b, e = p.nodes
+            out.append({"type": "bjt", "name": p.name, "collector": _net(c), "base": _net(b), "emitter": _net(e),
+                        "model": dict(p.repath_model(), temp=TEMPERATURE)})
+            carriers[p.name] = ("element", p.name)
+            carriers[p.name + ":b"] = ("element", p.name + ":b")
+        elif isinstance(p, P.NMOS):                    # M1 (drain), M1:g, M1:s
+            d, g, s = p.nodes
+            out.append({"type": "mosfet", "name": p.name, "drain": _net(d), "gate": _net(g), "source": _net(s),
+                        "model": p.repath_model()})
+            carriers[p.name] = ("element", p.name)
+        elif isinstance(p, P.Servo):                   # what it draws, and its signal input
+            plus, gnd, signal = (_net(n) for n in p.nodes)
+            out += [{"type": "supply_current", "name": _inner(p, "draw"), "plus": plus, "minus": gnd,
+                     "current": p.amps_drawn},
+                    _resistor(_inner(p, "signal"), signal, gnd, P.SERVO_SIGNAL_OHMS)]
+            carriers[p.name] = ("sum", ((1.0, _inner(p, "draw")),))
+        elif isinstance(p, P.TMP36):                   # its line, followed by an amplifier powered from vs
+            vs, o, gnd = (_net(n) for n in p.nodes)
+            line, amp = _inner(p, "line"), _inner(p, "amp")
+            out += [_source(line, line, gnd, _dc(p.out_volts)),
+                    {"type": "op_amp", "name": amp, "output": o, "input_plus": line, "input_minus": o, "gain": 1e5,
+                     "v_os": 0.0, "i_bias": 0.0, "r_out": 10.0, "supply_plus": vs, "supply_minus": gnd,
+                     "headroom_high": 0.0, "headroom_low": 0.0},
+                    {"type": "supply_current", "name": _inner(p, "iq"), "plus": vs, "minus": gnd, "current": 50e-6}]
+            # The amplifier's output current is drawn from its supply (Repath's ``:vp``), as the regulator's is.
+            carriers[p.name] = ("sum", ((1.0, _inner(p, "iq")), (1.0, amp + ":vp")))
+            carriers[p.name + ":out"] = ("sum", ((-1.0, amp),))     # an element's current is into it: out is minus
+        elif isinstance(p, P.Ultrasonic):              # its draw, its trig input, and its echo driven from vcc
+            vcc, trig, echo, gnd = (_net(n) for n in p.nodes)
+            level, amp = _inner(p, "level"), _inner(p, "amp")
+            out += [{"type": "supply_current", "name": _inner(p, "iq"), "plus": vcc, "minus": gnd,
+                     "current": P.ULTRASONIC["supply_amps"]},
+                    _resistor(_inner(p, "trig"), trig, gnd, P.ULTRASONIC["trig_ohms"]),
+                    _source(level, level, gnd, _dc(5.0 if p.echoing else 0.0)),
+                    {"type": "op_amp", "name": amp, "output": echo, "input_plus": level, "input_minus": echo,
+                     "gain": 1e5, "v_os": 0.0, "i_bias": 0.0, "r_out": 10.0, "supply_plus": vcc, "supply_minus": gnd,
+                     "headroom_high": 0.0, "headroom_low": 0.0}]
+            carriers[p.name] = ("sum", ((1.0, _inner(p, "iq")), (1.0, amp + ":vp")))
+        elif isinstance(p, P.I2cLcd):                  # its draw and its pull-ups; the display itself is a device
+            vcc, gnd, sda, scl = (_net(n) for n in p.nodes)
+            out.append({"type": "supply_current", "name": _inner(p, "iq"), "plus": vcc, "minus": gnd,
+                        "current": p.amps_drawn})
+            if p.pullups:
+                out += [_resistor(_inner(p, "sda"), sda, vcc, P.I2C_LCD["pullup_ohms"]),
+                        _resistor(_inner(p, "scl"), scl, vcc, P.I2C_LCD["pullup_ohms"])]
+            carriers[p.name] = ("sum", ((1.0, _inner(p, "iq")),))
+        elif isinstance(p, P.Regulator):
+            out += _regulator(p)
+            q, rb, iq = _inner(p, "q"), _inner(p, "rb"), _inner(p, "iq")
+            carriers[p.name + ":in"] = ("sum", ((1.0, q), (1.0, rb), (1.0, iq)))   # into in: collector, the amplifier
+            carriers[p.name + ":out"] = ("sum", ((-1.0, q + ":e"),))                # (its drive), its own draw
+        elif isinstance(p, (P.HumiditySensor, P.SlotSensor, P.LineSensor, P.ShiftRegister, P.MotorDriver,
+                            P.DarlingtonArray, P.Stepper, P.CharacterLcd)):
+            # what each is on the circuit, as resistors it lists: draws, pull-ups, outputs switched to VCC or GND
+            out += [_resistor(_inner(p, what), a, b, ohms) for what, a, b, ohms in p.resistors()]
         else:
             raise ValueError("the repath engine cannot represent %s %r yet" % (p.kind, p.name))
     for part, (how, name) in list(carriers.items()):
         if how == "capacitor":
             carriers[part] = _kcl_plan(name, out)
     return {"components": out, "temperature": TEMPERATURE}, carriers
+
+
+def _keep_peaks(parts, samples):
+    """Each part's highest voltage across it over ``samples`` (its report's ``volts``, either way round), kept with the
+    highest so far in the run."""
+    for p in parts:
+        peak = max(abs(P.report(p, s)["volts"]) for s in samples)
+        if p.peak_volts is None or peak > p.peak_volts:
+            p.peak_volts = peak
+
+
+# Repath's terminal currents for parts with more than two ends: the netlist's field, and the suffix on the part's name.
+_TERMINALS = {"bjt": (("collector", ""), ("base", ":b"), ("emitter", ":e")),
+              "mosfet": (("drain", ""), ("gate", ":g"), ("source", ":s"))}
 
 
 def _kcl_plan(cap, components):
@@ -227,6 +435,14 @@ def _kcl_plan(cap, components):
                 terms.append(("src", c["name"], 1.0 if c["plus"] == end else -1.0))
             elif kind == "diode" and end in (c["anode"], c["cathode"]):
                 terms.append(("el", c["name"], 1.0 if c["anode"] == end else -1.0))
+            elif kind in _TERMINALS:                   # each terminal's current is into the part: what leaves the end
+                for field, suffix in _TERMINALS[kind]:
+                    if c[field] == end:
+                        terms.append(("el", c["name"] + suffix, 1.0))
+            elif kind == "supply_current" and end in (c["plus"], c["minus"]):
+                terms.append(("el", c["name"], 1.0 if c["plus"] == end else -1.0))
+            elif kind == "op_amp" and end in (c["output"], c["supply_plus"], c["supply_minus"]):
+                break                                  # its output's current is not measured: the mean instead
             elif kind == "capacitor" and end in (c["a"], c["b"]):
                 break
         else:
@@ -280,6 +496,8 @@ def _measured(carriers, values, index, branch_row, element_amps):
                 else:
                     leaving += t[2] * element_amps[t[1]]
             out[part] = sign * leaving
+        elif how == "sum":                             # a part made of Repath's parts: their currents added up
+            out[part] = sum(sign * element_amps[n] for sign, n in name)
         elif how == "zero":                            # a capacitor in a steady state
             out[part] = 0.0
         elif how == "resistor_from_pin":               # an input pin: the current into the chip's leak, as out of it
@@ -344,7 +562,10 @@ class RepathEngine:
         slack = 1e-12 + 4e-16 * abs(circuit.time)     # float rounding on a clock far from zero
         if not -slack <= last.time - circuit.time <= 2 * INSTANT + slack:
             return False
-        return all(abs(c.volts - P._voltage(last, *c.nodes)) <= 1e-9 * (1 + abs(c.volts)) for c in live["caps"])
+        return (all(abs(c.volts - P._voltage(last, *c.nodes)) <= 1e-9 * (1 + abs(c.volts)) for c in live["caps"])
+                and all(abs(c.amps - last.part_amps(c.name)) <= 1e-9 * (1 + abs(c.amps)) for c in live["coils"])
+                and all(abs(m.speed - last.v(m.speed_net())) <= 1e-9 * (1 + abs(m.speed)) for m in live["coils"]
+                        if isinstance(m, P.Motor) and not m.stalled))
 
     # --- time -------------------------------------------------------------------------------------------------------
     def _begin(self, circuit, max_step, pins_switch=True, held=True):
@@ -367,11 +588,20 @@ class RepathEngine:
         elements = meta["element_names"]
         wanted = {name for how, name in carriers.values() if how in ("element", "resistor_from_pin")}
         wanted |= {t[1] for how, plan in carriers.values() if how == "kcl" for t in plan[2] if t[0] == "el"}
+        wanted |= {n for how, plan in carriers.values() if how == "sum" for _, n in plan}
         live = {"sim": sim, "count": len(names), "carriers": carriers,
                 "index": _rows(names, "v"), "branch": _rows(names, "i"),
                 "element_rows": [(i, n) for i, n in enumerate(elements) if n in wanted],
+                "switched": {} if pins_switch else {p.name: p.forced for p in circuit.parts
+                                                    if getattr(p, "duty", None) is not None},
                 "start": circuit.time, "max_step": max_step, "signature": circuit._signature(),
-                "caps": [p for p in circuit.parts if isinstance(p, P.Capacitor)]}
+                "caps": [p for p in circuit.parts if isinstance(p, P.Capacitor)],
+                "coils": [p for p in circuit.parts if isinstance(p, P.COILS)],
+                # With a coil, a switch can see a spike between samples a frame apart: each part with a voltage rating
+                # keeps the highest it saw in this run (FC-S-040), for the over_voltage check.
+                "rated": [p for p in circuit.parts if p.rating.max_volts and not getattr(p, "board_part", False)]}
+        for p in live["rated"]:
+            p.peak_volts = None
         live["last"] = self._samples(live)[-1]
         return live
 
@@ -388,7 +618,9 @@ class RepathEngine:
         for k in ([len(times) - 1] if last_only else range(len(times))):
             values = [col[k] for col in columns]
             measured = _measured(live["carriers"], values, live["index"], live["branch"], {n: a[k] for n, a in amps})
-            out.append(RepathSolution(live["index"], live["branch"], values, live["start"] + times[k], measured))
+            sol = RepathSolution(live["index"], live["branch"], values, live["start"] + times[k], measured)
+            sol.switched = live.get("switched", {})    # each PWM pin's state in a steady piece, as the native solver
+            out.append(sol)
         return out
 
     def _advance(self, live, until, last_only=False):
@@ -411,13 +643,31 @@ class RepathEngine:
             live["sim"].set_live_max_step(max_step)
             live["max_step"] = max_step
         end = circuit.time + seconds
-        samples = self._advance(live, end - live["start"], last_only=not switching)
+        edge = []
+        if live["coils"] and live["last"].time - live["start"] < COIL_WINDOW:
+            live["sim"].set_live_max_step(COIL_STEP)  # the run's first 2 µs, finely: see COIL_WINDOW
+            edge = self._advance(live, min(COIL_WINDOW, end - live["start"]))
+            _keep_peaks(live["rated"], edge)
+            live["last"] = edge[-1]
+            live["sim"].set_live_max_step(live["max_step"])
+        samples = self._advance(live, end - live["start"], last_only=not (switching or live["coils"]))
+        if live["coils"]:
+            _keep_peaks(live["rated"], samples)
         last = samples[-1]
         live["last"] = last
         circuit.time = end
+        passed = edge[1:] + samples[1:]                # every step this run took, for parts that remember their path
         for c in live["caps"]:                         # the parts carry their state, for the document and the bench
             c.volts = P._voltage(last, *c.nodes)
             c.amps = last.part_amps(c.name)
+        for c in live["coils"]:
+            c.amps = last.part_amps(c.name)
+            if isinstance(c, P.Motor):
+                c.speed = 0.0 if c.stalled else last.v(c.speed_net())
+            elif isinstance(c, P.Relay):               # its contacts, as Repath's latch moved them step by step
+                b = c.nodes[1]
+                for sample in passed:
+                    c.energised = c.throws(sample.v(c.sense_net()) - sample.v(b), c.energised)
         if not switching or len(samples) < 2:
             return last
         # The average over the run: trapezoids between samples, so each sample weighs half of the steps either side.

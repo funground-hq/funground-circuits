@@ -156,14 +156,63 @@ needs its input about **2 V above** its output (its *dropout*); give it 6 V and 
 reports a `dropout` problem. Its record (printed last) says what the model leaves out: a real 7805 limits its current
 and shuts down when hot; this one does not, and the warnings say when it would.
 
+## Bigger loads: a 12 V lamp, a TIP120 and a 1N4007
+
+**Open it:** [the example, `22_big_loads.py`](../../examples/22_big_loads.py)
+
+A 12 V, 12 W lamp wants **1 A at 12 V**: too much for a 2N3904 (200 mA) and the wrong voltage for the board. Give
+the lamp its own 12 V supply, join its GND to the Uno's, and let the pin switch it with a **TIP120 Darlington**:
+
+```
+  +12V ──┬──────────┐
+         │          │
+       [LAMP]    1N4007 (stripe to +12V)
+         │          │
+         k ─────────┘
+         │
+   D9 ─[1 kΩ]─ b ── TIP120 (collector k, emitter GND)
+```
+
+```python
+c.battery("12V", "GND", 12)
+c.resistor("12V", "k", 12)                    # the lamp: 12 V / 12 Ω = 1 A
+c.diode("k", "12V", model="1N4007")           # across the lamp, backwards
+c.resistor("D9", "b", 1000)
+c.npn("k", "b", "GND", model="TIP120")        # also "2N2222" (600 mA) and "2N3904" (200 mA, the default)
+```
+
+```
+Q1 is switched fully on by 3.64 mA into its base (1.27 V across base and emitter): 941 mA flows from collector to
+emitter, and the load, not the transistor, sets the current. A Darlington keeps about a base-emitter drop across it
+even fully on (here 709 mV), so it turns 672 mW into heat.
+```
+
+| Word | What it means |
+|---|---|
+| **Darlington** | Two transistors in one package, the first feeding the second's base. Their gains multiply (about 2500 here), so 3.6 mA from the pin switches nearly an amp. |
+| **The price** | It never gets below about 0.7 V across it, where a single transistor gets to 0.1 V. 0.7 V × 1 A is 0.7 W of heat. At 3 A it is over 2 W, more than a TIP120 can lose without a **heatsink**, and the solver says so. |
+| **1N4007** | A diode for 1 A, where a 1N4148 manages 0.2 A. |
+| **Flyback diode** | A diode across a coil, stripe to the + side. A lamp does not need one; a **motor** or a **relay** does. A coil's current cannot stop at once: switched off, it forces a spike of tens of volts across the transistor. The diode gives that current a way round. |
+
+The diode is backwards while the lamp is on, and that is right: the solver explains it rather than reporting it as
+reversed. Try `model="2N2222"` with the same 1 kΩ base resistor: it switches the lamp too, but 985 mA is over its
+600 mA rating.
+
+**What the models leave out** (each part's record says so): how hot they get, how fast they switch, the 2N2222's gain
+falling at large currents, the 1N4007's slow switching off, and breaking down backwards. The motor driver to come
+(CIR-26) builds on these parts.
+
 ## Explain
 
 1. Why can the pin not light five LEDs by itself, even if it were allowed to?
 2. In the NPN circuit, about how much current goes into the base, and why does the base resistor set it?
 3. With the 100 kΩ base resistor, why do the LEDs go dim, and where do the missing volts go?
 4. Why does the MOSFET circuit need the 10 kΩ resistor from gate to GND?
+5. Why does a TIP120 get warm switching 1 A when a MOSFET or a single transistor would not? Which way round does the
+   1N4007 go, and why would a motor need it when a lamp does not?
 
 **Done when** you can draw a low-side switch with either part, and work out its resistor: for an NPN, base current
 about a tenth of the load's; for a MOSFET, a pull-down of about 10 kΩ.
 
-More: [the parts and their models](../reference/Parts_and_Models.md) (NPN transistor, N-channel MOSFET, regulator).
+More: [the parts and their models](../reference/Parts_and_Models.md) (NPN transistors, the TIP120, the 1N4007,
+N-channel MOSFET, regulator).

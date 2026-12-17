@@ -66,8 +66,47 @@ class Circuit:
     def led(self, anode, cathode, color="red", forward_volts=None, name=None):
         return self.add(P.LED(name or self._auto("LED"), color=color, forward_volts=forward_volts), anode, cathode)
 
-    def diode(self, anode, cathode, name=None):
-        return self.add(P.Diode(name or self._auto("D")), anode, cathode)
+    def motor(self, plus, minus, load_torque=0.0, stalled=False, name=None):
+        """A small DC motor (130-size): its winding, its back-EMF and its speed over time. Repath only."""
+        return self.add(P.Motor(name or self._auto("M"), load_torque=load_torque, stalled=stalled), plus, minus)
+
+    def relay(self, coil_a, coil_b, com, no, nc, name=None):
+        """A 5 V relay (SRD-05VDC-SL-C): a coil from coil_a to coil_b that, with about 71 mA in it, joins COM to NO
+        instead of NC. Repath only. Drive its coil through a transistor, with a diode across it."""
+        return self.add(P.Relay(name or self._auto("K")), coil_a, coil_b, com, no, nc)
+
+    def relay_module(self, vcc, gnd, signal, com, no, nc, name=None):
+        """A one-channel relay module, as the blue boards are built: the relay (``K1``), an NPN (``QK1``, 2N3904)
+        switching its coil from the module's VCC, a 1 kilohm base resistor (``RK1``) from ``signal``, and a 1N4148
+        (``DK1``) across the coil, on the nets ``K1_coil`` and ``K1_base``. HIGH on ``signal`` throws it. Returns the
+        relay. Repath only."""
+        k = P.Relay(name or self._auto("K"))
+        coil, base = k.name + "_coil", k.name + "_base"
+        self.add(k, vcc, coil, com, no, nc)
+        self.diode(coil, vcc, name="D" + k.name)
+        self.resistor(signal, base, 1000, name="R" + k.name)
+        self.npn(coil, base, gnd, name="Q" + k.name)
+        return k
+
+    def soil_probe(self, a, b, moisture=0.5, name=None):
+        """A soil moisture probe: two prongs whose resistance falls as the soil gets wetter (``moisture``, 0 to 1)."""
+        return self.add(P.SoilProbe(name or self._auto("S"), moisture=moisture), a, b)
+
+    def motion_sensor(self, vcc, out, gnd, motion=False, name=None):
+        """A PIR motion sensor module (HC-SR501): OUT goes to 3.3 V while ``motion`` is set."""
+        return self.add(P.MotionSensor(name or self._auto("PIR"), motion=motion), vcc, out, gnd)
+
+    def sound_sensor(self, vcc, out, gnd, loud=False, low_when_loud=True, name=None):
+        """A sound sensor module (LM393): its OUT changes while it hears a sound over its setting (``loud``)."""
+        return self.add(P.SoundSensor(name or self._auto("MIC"), loud=loud, low_when_loud=low_when_loud), vcc, out, gnd)
+
+    def inductor(self, a, b, henries, start_amps=0.0, name=None):
+        """A coil: steady it is a wire; switched off, its current carries on and forces a spike. Repath only."""
+        return self.add(P.Inductor(name or self._auto("L"), henries=henries, start_amps=start_amps), a, b)
+
+    def diode(self, anode, cathode, model="1N4148", name=None):
+        """A diode: a 1N4148 for small signals, or a 1N4007 (1 A) across a motor's or a relay's coil."""
+        return self.add(_model(P.DIODE_MODELS, model, "diode")(name or self._auto("D")), anode, cathode)
 
     def battery(self, plus, minus, volts, ohms=0.0, name=None, mah=None):
         return self.add(P.VoltageSource(name or self._auto("B"), volts=volts, ohms=ohms, mah=mah), plus, minus)
@@ -88,9 +127,10 @@ class Circuit:
     def capacitor(self, a, b, farads, start_volts=0.0, name=None):
         return self.add(P.Capacitor(name or self._auto("C"), farads=farads, start_volts=start_volts), a, b)
 
-    def npn(self, collector, base, emitter, name=None):
-        """An NPN transistor (2N3904-like): a small base current switches a larger one from collector to emitter."""
-        return self.add(P.NPN(name or self._auto("Q")), collector, base, emitter)
+    def npn(self, collector, base, emitter, model="2N3904", name=None):
+        """An NPN transistor: a small base current switches a larger one from collector to emitter. ``model``: a
+        2N3904 (200 mA), a 2N2222 (600 mA) or a TIP120 Darlington (5 A)."""
+        return self.add(_model(P.NPN_MODELS, model, "NPN transistor")(name or self._auto("Q")), collector, base, emitter)
 
     def nmos(self, drain, gate, source, threshold=2.1, name=None):
         """An N-channel MOSFET (2N7000-like): a gate voltage above ``threshold`` switches drain to source."""
@@ -250,7 +290,7 @@ class Circuit:
         A switching pin is taken as it is at this instant when capacitors remember the past; without capacitors
         nothing does, and the answer is the average over a period, as for ``solve()``.
         """
-        if not any(hasattr(p, "accept") for p in self.parts):
+        if not any(_remembers(p) for p in self.parts):
             return self.solve()
         problems = self._check_before_solving()
         if any(p.kind in ("short", "no_ground") for p in problems):
@@ -280,7 +320,7 @@ class Circuit:
         problems = self._check_before_solving()
         if any(p.kind in ("short", "no_ground") for p in problems):
             return Result(self, None, problems)
-        caps = [p for p in self.parts if hasattr(p, "accept")]
+        caps = [p for p in self.parts if _remembers(p)]
         if not caps:                                   # nothing remembers the past: one steady state is the answer
             self.time += max(0.0, seconds)
             return self.solve()
@@ -452,6 +492,58 @@ class Circuit:
 DROPOUT_SAG = 0.05     # volts: a regulator whose output is this far below its own is said to have dropped out
 
 
+def _remembers(p):
+    """Whether a part carries something from one moment to the next: a capacitor its charge, a coil its current."""
+    return hasattr(p, "accept") or isinstance(p, P.COILS)
+
+
+def _over_voltage(p, r, circuit):
+    """A part pushed past the voltage it breaks down at: now, or in a spike since the circuit last changed (a coil
+    switched off). The spike is the simplified model's own number; the words say why a real part never reaches it."""
+    rt = p.rating
+    steady, peak = abs(r["volts"]), p.peak_volts or 0.0
+    if peak > rt.max_volts and peak > steady * 1.01:
+        coils = [q.name for q in circuit.parts if isinstance(q, P.COILS)]
+        return [Problem("over_voltage", p.name, "%s saw %s across it when the current in %s was cut off. That is what "
+                        "this simplified model computes, with nothing in the circuit to stop it: a coil's current "
+                        "carries on and forces the voltage up as far as its stored energy takes it. A real %s never "
+                        "gets there: at about %s it breaks down (%s), and the coil's energy goes into it instead, "
+                        "which can destroy it. A flyback diode across %s gives that current a way round: this is why "
+                        "the diode is there." % (p.name, _si(peak, "V"), " and ".join(coils) or "a coil",
+                                                 p.model_name or p.kind,
+                                                 _si(rt.max_volts, "V"), rt.source, " and ".join(coils) or "the coil"))]
+    if steady > rt.max_volts:
+        return [Problem("over_voltage", p.name, "%s has %s across it, more than the %s it breaks down at (%s)."
+                        % (p.name, _si(steady, "V"), _si(rt.max_volts, "V"), rt.source))]
+    return []
+
+
+def _across_a_load(diode, circuit):
+    """Whether a plain diode sits across another part, cathode to the supply side: a flyback diode across a motor's or
+    a relay's coil, reverse biased on purpose until the coil is switched off. An LED is never one."""
+    if isinstance(diode, P.LED):
+        return False
+    return _flyback_load(diode, circuit) is not None
+
+
+def _coil_ends(part):
+    """The two nets a part's coil (or its whole body) sits between: a relay's coil ends, else all its ends."""
+    return set(part.nodes[:2]) if isinstance(part, P.Relay) else set(part.nodes)
+
+
+def _flyback_load(diode, circuit):
+    """The part a plain diode sits across (see ``_across_a_load``), or None."""
+    ends = set(diode.nodes)
+    return next((q for q in circuit.parts if q is not diode and _coil_ends(q) == ends), None)
+
+
+def _model(table, model, what):
+    try:
+        return table[str(model).upper()]
+    except KeyError:
+        raise ValueError("there is no %s %r here: choose one of %s" % (what, model, ", ".join(table))) from None
+
+
 class Problem:
     """Something worth telling the learner, with the kind kept separate from the words."""
 
@@ -515,11 +607,16 @@ def _explain_servo(p, r, circuit):
 def _explain_switch(p, r):
     """A transistor or a MOSFET in words: off, fully on (a closed switch), or in between."""
     on = abs(r["amps"]) >= 1e-6
-    if isinstance(p, P.NPN):
+    if isinstance(p, (P.NPN, P.Darlington)):
         held = "%s into its base (%s across base and emitter)" % (_si(r["base_amps"], "A"), _si(r["base_volts"], "V"))
         if not on:
             return "%s is off: with %s, nothing flows from collector to emitter." % (p.name, held)
-        if r["volts"] < 0.3:
+        if isinstance(p, P.Darlington) and r["volts"] < r["base_volts"]:   # its first transistor saturated
+            return ("%s is switched fully on by %s: %s flows from collector to emitter, and the load, not the "
+                    "transistor, sets the current. A Darlington keeps about a base-emitter drop across it even fully "
+                    "on (here %s), so it turns %s into heat." % (p.name, held, _si(r["amps"], "A"),
+                                                                 _si(r["volts"], "V"), _si(r["watts"], "W")))
+        if not isinstance(p, P.Darlington) and r["volts"] < 0.3:
             return ("%s is switched fully on (saturated) by %s: %s flows from collector to emitter with only %s "
                     "across it, so the load, not the transistor, sets the current." % (p.name, held,
                                                                                        _si(r["amps"], "A"),
@@ -573,6 +670,8 @@ class Result:
         for n, touching in ends.items():
             if len(touching) == 1 and n not in GROUND_NAMES and not getattr(touching[0][0], "board_part", False):
                 p, t = touching[0]
+                if isinstance(p, P.Relay) and t in ("no", "nc"):
+                    continue                           # a contact left unused: most projects use only one of the two
                 if isinstance(p, P.NMOS) and t == "gate":
                     found.append(Problem("open", p.name, "The gate of %s (net %s) is joined to nothing, so nothing "
                                          "sets its voltage: a real MOSFET left like this turns on or off by itself, "
@@ -614,7 +713,10 @@ class Result:
                 found.append(Problem("short", p.name, "%s is shorted: its two ends are joined by wire or a closed "
                                      "switch, so only its own %s limits the current, %s. A real battery would get "
                                      "hot, and its voltage would fall." % (p.name, _si(p.ohms, "Ω"), _si(amps, "A"))))
-            if isinstance(p, P.Diode) and r["volts"] < -1.0 and not (set(p.nodes) & floating):
+            if rt.max_volts and not getattr(p, "board_part", False):
+                found += _over_voltage(p, r, self.circuit)
+            if (isinstance(p, P.Diode) and r["volts"] < -1.0 and not (set(p.nodes) & floating)
+                    and not _across_a_load(p, self.circuit)):
                 found.append(Problem("reversed", p.name, "%s is reverse biased: its cathode is %s above its anode, "
                                      "so only %s flows. %s conducts only from anode (+) to cathode (-)."
                                      % (p.name, _si(-r["volts"], "V"), _si(abs(r["amps"]), "A"),
@@ -654,7 +756,62 @@ class Result:
                                                                             _si(r["wiper_volts"], "V")))
         elif isinstance(p, P.Switch):
             text = "%s is %s: %s flows through it." % (name, "closed" if p.closed else "open", _si(r["amps"], "A"))
-        elif isinstance(p, (P.NPN, P.NMOS)):
+        elif isinstance(p, P.SoilProbe):
+            text = ("%s is in soil %d%% of the way from dry to standing in water, so its prongs have %s between them; "
+                    "%s flows with %s across it. Wetter soil, less resistance."
+                    % (name, round(100 * p.moisture), _si(p.ohms, "Ω"), _si(r["amps"], "A"), _si(r["volts"], "V")))
+        elif isinstance(p, P.MotionSensor):
+            text = ("%s %s, so its OUT is at %s. It is powered with %s and draws %s."
+                    % (name, "sees motion" if p.motion else "sees nothing moving", _si(r["out"], "V"),
+                       _si(r["volts"], "V"), _si(r["amps"], "A")))
+            if p.motion and r["out"] < 3.0:
+                text += " That is below the 3 V an Uno needs to read HIGH: something is loading its OUT."
+        elif isinstance(p, P.SoundSensor):
+            low = p.loud == p.low_when_loud
+            text = ("%s %s, so its comparator %s and OUT is at %s. This module's OUT goes %s on a sound; some go the "
+                    "other way, so check yours." % (
+                        name, "hears a sound over its setting" if p.loud else "hears nothing over its setting",
+                        "pulls OUT down" if low else "lets its pull-up hold OUT up", _si(r["out"], "V"),
+                        "LOW" if p.low_when_loud else "HIGH"))
+        elif isinstance(p, P.Relay):
+            held = r["energised"]
+            text = ("%s's coil has %s across it and %s in it, so its contacts are %s: COM is joined to %s, carrying "
+                    "%s." % (name, _si(r["volts"], "V"), _si(r["amps"], "A"), "thrown" if held else "at rest",
+                             "NO" if held else "NC", _si(abs(r["contact_amps"]), "A")))
+            if held and r["amps"] * p.ohms < p.pull_in:
+                text += (" Its coil's current is below what throws it (%s) but above what lets it go (%s), so it "
+                         "stays as it was." % (_si(p.pull_in / p.ohms, "A"), _si(p.drop_out / p.ohms, "A")))
+            elif not held and r["amps"] > 1e-6:
+                text += (" It needs %s in its coil to throw (%s across %s)." % (
+                    _si(p.pull_in / p.ohms, "A"), _si(p.pull_in, "V"), _si(p.ohms, "Ω")))
+        elif isinstance(p, P.Motor):
+            stall = abs(r["volts"]) / p.ohms
+            if p.stalled or abs(r["rpm"]) < 1.0:
+                text = ("%s is not turning%s: with no back-EMF, only its %s winding limits the current, so %s flows "
+                        "(%s across it). That is what any driver must survive every time it starts."
+                        % (name, " (held still)" if p.stalled else "", _si(p.ohms, "Ω"), _si(r["amps"], "A"),
+                           _si(r["volts"], "V")))
+            else:
+                text = ("%s turns at %d rpm. Turning, it makes %s of back-EMF against the %s across it, so only %s "
+                        "flows. Held still it would take %s (%s / %s), the current it draws at every start."
+                        % (name, round(r["rpm"]), _si(r["back_emf"], "V"), _si(r["volts"], "V"),
+                           _si(r["amps"], "A"), _si(stall, "A"), _si(abs(r["volts"]), "V"), _si(p.ohms, "Ω")))
+        elif (isinstance(p, P.Diode) and _across_a_load(p, self.circuit) and p.rating.max_current
+              and r["amps"] > p.rating.max_current):        # a flyback diode turned round: it shorts its load
+            load = _flyback_load(p, self.circuit)
+            text = ("%s is across %s the wrong way round for a flyback diode: it conducts whenever %s is on, %s "
+                    "through it, so it short-circuits %s. Turn it round, its stripe (cathode) to the + side."
+                    % (name, load.name, load.name, _si(r["amps"], "A"), load.name))
+        elif isinstance(p, P.Diode) and _across_a_load(p, self.circuit) and r["volts"] < 0:
+            load = _flyback_load(p, self.circuit)
+            coil = ("%s is a coil, so its current carries on for a moment when it is switched off; " % load.name
+                    if isinstance(load, P.COILS) else
+                    "If %s were a coil (a motor or a relay), its current would carry on for a moment when switched "
+                    "off; " % load.name)
+            text = ("%s is across %s, backwards on purpose: with %s across it, it carries almost nothing (%s). %s%s "
+                    "gives it a way round, instead of a spike of many volts across the switch."
+                    % (name, load.name, _si(-r["volts"], "V"), _si(abs(r["amps"]), "A"), coil, name))
+        elif isinstance(p, (P.NPN, P.Darlington, P.NMOS)):
             text = _explain_switch(p, r)
         elif isinstance(p, P.Piezo):
             text = _explain_piezo(p, self.circuit, P.peak_amps(p, self.solution))

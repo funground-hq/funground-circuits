@@ -9,6 +9,27 @@
   number of steps. Lesson 14, *Smoothing PWM*, builds an RC filter (`examples/15_smoothing_pwm.py`).
 - CIR-11 (the Nano) closed out against the Uno (FC-S-029): funground's board lessons and the frame-rate test now run on
   both boards, and PWM dimming is checked on both, with the same current.
+- **Modules** (FC-S-042, CIR-5): the parts the catalogue's three biggest abilities still lacked. `c.relay(...)` (an
+  SRD-05VDC-SL-C: a coil and latched contacts with its datasheet's pull-in and drop-out, Repath only) and
+  `c.relay_module(...)` (with its transistor, resistor and diode); `c.motion_sensor(...)` (an HC-SR501 PIR, 3.3 V out);
+  `c.sound_sensor(...)` (an LM393 module, open collector with a 10 kΩ pull-up); `c.soil_probe(...)`. Each has an honest
+  record, an explanation, a bench card (hold to wave, hold to clap, a moisture slider) and an ngspice form. A relay's
+  unused contact is not an open circuit. Lesson 21, "Modules"; `examples/24_modules.py`.
+- **A DC motor** (FC-S-041, CIR-26): `c.motor(plus, minus)`, a simplified 130 motor (winding, back-EMF, inertia and
+  friction), Repath only, its speed and current carried from run to run; `load_torque=` and `stalled=`. `explain()`
+  gives its speed, back-EMF and stall current. In a circuit with a coil, a run's first 2 µs are stepped finely so a
+  switch-off spike's height does not depend on how the run is cut. `instruments.capture()` records a fine trace.
+  Lesson 20, "A motor kicks back", draws the switch-off with and without a flyback diode; `examples/23_motor.py`.
+- **Coils over time** (FC-S-040, CIR-12 slice): `c.inductor(a, b, henries)`, Repath only, its current carried from
+  run to run. Switched off without a diode, the spike is reported as an `over_voltage` problem with the simplified
+  model's number and the voltage a real switch breaks down at (each transistor and diode now has its datasheet
+  `max_volts`); with a flyback diode it is clamped to the supply plus a diode drop. In a circuit with a coil a pin
+  changes level over 250 ns, about a small transistor's switch-off time.
+- **Bigger loads** (FC-S-039, CIR-21 slice 2): `c.npn(..., model="2N2222")` (600 mA) and `model="TIP120"`, a
+  Darlington (5 A, 2 W in free air) built from two of Repath's transistors with its own resistors and diode;
+  `c.diode(..., model="1N4007")` (1 A). Each has a record naming its datasheet and what is not modelled. A plain diode
+  across another part (a flyback diode) is no longer reported as `reversed`, and `explain()` says why it is there.
+  Lesson 17 gains "Bigger loads"; `examples/22_big_loads.py`.
 - **An Uno** (FC-S-021, CIR-22): `circuits.Uno(circuit)`, the same chip as the Nano on the bigger board. A0 to A5
   only, the same PWM pins, 5 V and 3.3 V, and the L light driven through a buffer that follows pin 13, as on the R3.
   Its headers are listed in order as printed on the board, and `uno_picture.wiring_svg` draws them with a lead from

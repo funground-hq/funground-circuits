@@ -77,8 +77,11 @@ class Circuit:
         """A push button: a switch that is closed only while it is held (on the bench, while the mouse holds it)."""
         return self.add(P.Switch(name or self._auto("BTN"), momentary=True), a, b)
 
-    def light_sensor(self, a, b, lux=300.0, name=None):
-        return self.add(P.LightSensor(name or self._auto("LDR"), lux=lux), a, b)
+    def light_sensor(self, a, b, lux=300.0, respond=False, noise=False, seed=0, name=None):
+        """A light-dependent resistor (GL5528-like) in ``lux``. ``respond`` makes it follow a change of light in its
+        datasheet's 20 to 30 ms; ``noise`` makes the light it sees wander by 1 % (from ``seed``)."""
+        return self.add(P.LightSensor(name or self._auto("LDR"), lux=lux, respond=respond, noise=noise, seed=seed),
+                        a, b)
 
     def potentiometer(self, a, wiper, b, ohms=10000, turn=0.5, name=None):
         return self.add(P.Potentiometer(name or self._auto("POT"), ohms=ohms, turn=turn), a, wiper, b)
@@ -190,6 +193,7 @@ class Circuit:
 
         With a switching pin (PWM) it is the average over one period, as a meter shows it.
         """
+        self._sense()
         problems = self._check_before_solving()
         if any(p.kind in ("short", "no_ground") for p in problems):
             return Result(self, None, problems)
@@ -213,6 +217,7 @@ class Circuit:
         """
         if not any(hasattr(p, "accept") for p in self.parts):
             return self.solve()
+        self._sense()
         problems = self._check_before_solving()
         if any(p.kind in ("short", "no_ground") for p in problems):
             return Result(self, None, problems)
@@ -237,7 +242,10 @@ class Circuit:
         (short while things change fast, long once they settle; docs/developer/Time_Steps.md). Give ``step`` to force
         equal steps of that size instead. With a switching pin (PWM) the run stops at every edge, and the Result is
         the average over the run, as a meter shows it.
+
+        A sensor responding to a change (``respond=True``, CIR-16) is moved on at the start of each run.
         """
+        self._sense()
         problems = self._check_before_solving()
         if any(p.kind in ("short", "no_ground") for p in problems):
             return Result(self, None, problems)
@@ -396,7 +404,14 @@ class Circuit:
 
     def _signature(self):
         """Everything a learner or a sketch can change: when it differs from the last run's, a step starts afresh."""
-        return (self.revision, tuple((p.name, p.nodes, repr(sorted(p.params().items()))) for p in self.parts))
+        return (self.revision, tuple((p.name, p.nodes, repr(sorted(p.params().items())), p.state())
+                                     for p in self.parts))
+
+    def _sense(self):
+        """Tell each sensor the circuit's time, so it can answer as it would now (its response and noise, CIR-16)."""
+        for p in self.parts:
+            if hasattr(p, "sense"):
+                p.sense(self.time)
 
     def _start_or_continue(self, caps):
         """The stepping state, kept between runs while nothing changes; started afresh when anything has changed."""

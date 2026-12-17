@@ -24,7 +24,7 @@ before the values are the nets its ends join, in order.
 | `c.switch(a, b, closed=False, name=None)` | a, b | `closed` |
 | `c.button(a, b, name=None)` | a, b | a switch that is closed only while held on the bench |
 | `c.potentiometer(a, wiper, b, ohms=10000, turn=0.5, name=None)` | end a, wiper, end b | `turn`: 0 puts the wiper at b, 1 at a |
-| `c.light_sensor(a, b, lux=300.0, name=None)` | a, b | `lux`: the light on it |
+| `c.light_sensor(a, b, lux=300.0, respond=False, noise=False, seed=0, name=None)` | a, b | `lux`: the light on it; `respond` follows a change in its datasheet's 20 ms (brighter) and 30 ms (darker), `noise` makes the light wander by 1 % (from `seed`); `part.steady_ohms(lux)`, `part.FIGURES` |
 | `c.capacitor(a, b, farads, start_volts=0.0, name=None)` | a, b | `farads`; `start_volts` its charge at the start |
 | `c.add(part, *nets)` *(developer)* | | any `Part` object |
 

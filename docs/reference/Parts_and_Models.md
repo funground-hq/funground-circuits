@@ -35,7 +35,26 @@ R = 10 kΩ × (lux / 10)^−0.7, kept between 100 Ω and 1 MΩ: a GL5528-like ce
 | a desk | 300 | 925 Ω |
 | daylight | 10,000 | 100 Ω (the floor) |
 
-It answers light at once; a real one takes tens of milliseconds to follow a change.
+It answers light at once, exactly, unless you ask for more (CIR-16):
+`c.light_sensor(a, b, lux=300, respond=False, noise=False, seed=0)`.
+
+| Figure | Value | Label | Where it comes from |
+|---|---|---|---|
+| dark resistance | 1 MΩ | datasheet | GL5528: at least 1 MΩ, 10 s after the light goes |
+| resistance at 10 lux | 10 kΩ | datasheet | GL5528: 8 to 20 kΩ; the middle |
+| least resistance | 100 Ω | typical | where it stops in bright light (no sheet gives it; assumed) |
+| rise time (getting brighter) | 20 ms | datasheet | GL5528 |
+| decay time (getting darker) | 30 ms | datasheet | GL5528 |
+| noise | 1 % of the light, rms | typical | room light's flicker and shadows (assumed); the cell's own noise is far smaller |
+
+**Its range saturates.** Past about 7,000 lux it stops at 100 Ω, and in the dark at 1 MΩ: more light, or less, makes
+no difference to the circuit. **`respond=True`**: it follows a change of light with the datasheet's rise and decay
+as time constants on the logarithm of its resistance (brighter quickly, darker more slowly). The circuit tells it
+the time before each solve and at the start of each run (`board.advance`), so a sketch reading every frame sees the
+reading come up over tens of milliseconds; one long run takes it as it was at the start. **`noise=True`**: the
+light it sees wanders by 1 % rms, a fresh draw from `seed` for each moment of the circuit's time (the same for every
+read in that moment), so 0.7 % of its resistance. The figures are `P.LightSensor.FIGURES`; the shared arithmetic is
+`funground_circuits.sensing` (`Figure`, `saturate`, `Lag`, `Noise`).
 
 ## Diode · `simplified`
 

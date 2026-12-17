@@ -276,6 +276,11 @@ class Circuit:
         ``board.capacitive_sense(send, receive)``. ``.touched`` puts a finger on it."""
         return self.add(P.TouchPlate(name or self._auto("F"), touched=touched), plate, gnd)
 
+    def pixel_ring(self, vdd, din, gnd="GND", count=16, name=None):
+        """A ring of ``count`` WS2812B colour pixels (``RING1``, ...): VDD and GND power it, DIN takes colours from a
+        pin (through a resistor of a few hundred ohms, as is usual). Drive it with ``board.neopixel(pin, count)``."""
+        return self.add(P.PixelRing(name or self._auto("RING"), count=count), vdd, din, gnd)
+
     def records(self, board=False):
         """Every part's record (``Part.record``); the board's own parts too with ``board=True``."""
         return [p.record() for p in self.parts if board or not getattr(p, "board_part", False)]
@@ -1085,6 +1090,10 @@ class Result:
             text = ("%s, a foil touch plate, is %s: %s to its surroundings (%s of foil and wire%s), with %s on it."
                     % (name, "touched" if p.touched else "not touched", _si(p.farads, "F"), _si(p.plate_farads, "F"),
                        (", %s of body" % _si(p.body_farads, "F")) if p.touched else "", _si(r["volts"], "V")))
+        elif isinstance(p, P.PixelRing):
+            lit = sum(1 for rgb in p.pixels if any(rgb))
+            text = ("%s, a ring of %d colour pixels, has %d lit and draws %s from its supply at %s."
+                    % (name, p.count, lit, _si(r["amps"], "A"), _si(r["volts"], "V")))
         elif isinstance(p, P.Switch):
             text = "%s is %s: %s flows through it." % (name, "closed" if p.closed else "open", _si(r["amps"], "A"))
         elif isinstance(p, P.SoilProbe):

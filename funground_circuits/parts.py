@@ -2189,8 +2189,598 @@ class LineSensor(Part):
         return {"volts": v, "amps": i, "watts": v * i}
 
 
+HC595 = {"output_ohms": 30.0, "min_volts": 2.0, "high_share": 0.7, "low_share": 0.3}   # FC-S-047, at 5 V
+
+
+HC595_INPUTS = ("ser", "srclk", "rclk", "oe", "srclr")
+
+
+@dataclass
+class ShiftRegister(Part):
+    """A 74HC595 shift register: eight outputs, Q0 to Q7, from three of the board's pins. FC-S-047 (CIR-5).
+
+    Each time SRCLK (its shift clock, pin 11) goes from LOW to HIGH, every bit moves one place along, from Q0 towards
+    Q7, and Q0's place takes what SER (its data in, pin 14) is. Nothing shows yet: the eight bits wait in its shift
+    register. When RCLK (its latch clock, pin 12) goes from LOW to HIGH, they are copied to its storage register, and
+    Q0 to Q7 show them, together. OE (pin 13) LOW lets the outputs drive; HIGH lets them go (nothing drives them).
+    SRCLR (pin 10) LOW empties the shift register. Q7S (pin 9) is the shift register's last bit, for a second chip's
+    SER. Each output drives HIGH (to its VCC) or LOW (to its GND) behind ``output_ohms``."""
+    output_ohms: float = HC595["output_ohms"]
+    kind = "74hc595"
+    outputs_may_be_unused = ("q0", "q1", "q2", "q3", "q4", "q5", "q6", "q7", "q7s")   # an output left unwired is fine
+    terminals = ("vcc", "gnd", "ser", "srclk", "rclk", "oe", "srclr",
+                 "q0", "q1", "q2", "q3", "q4", "q5", "q6", "q7", "q7s")
+    fidelity = "simplified"
+    assumptions = ("Simplified: its logic, at each solve. A clock's rise is seen when a solve finds it HIGH after one "
+                   "that found it LOW, as when a program writes a pin: so nothing about timing is modelled. An input "
+                   "is HIGH above 0.7 of its VCC and LOW below 0.3 of it, and between the two keeps what it was. Its "
+                   "registers at power-up are a fixed pattern from its name, as a real one's are anything. Each "
+                   "output is a switch to VCC or to GND behind 30 ohms. It does nothing below 2 V. Its "
+                   "inputs draw nothing.")
+    rating: Rating = field(default_factory=lambda: Rating(
+        absolute_current=0.070, source="74HC595 datasheet: 70 mA through its VCC or its GND, absolute maximum",
+        label="datasheet"))
+    units = {"output_ohms": ("Ω", "each output's resistance, HIGH or LOW")}
+    sources = {"output_ohms": ("typical", "its datasheet's typical output at 6 mA, about 30 Ω (rounded)")}
+    model_values = (("high_share", 0.7, "", 0.7), ("low_share", 0.3, "", 0.3), ("output_ohms", 30, "Ω", 30.0),
+                    ("min_volts", 2, "V", 2.0))
+    unknowns = ("Its timing is not modelled: how fast it can be clocked, and how long an output takes to change.",
+                "The limit of a single output is not checked, only all of them together through its VCC or GND.")
+
+    def __post_init__(self):
+        noise = random.Random(self.name)               # anything at power-up, but the same each run
+        self.shift, self.storage = noise.getrandbits(8), noise.getrandbits(8)
+        self._levels = None                            # its inputs at the last solve, HIGH or LOW
+        self._next = None
+
+    def params(self):
+        return {"output_ohms": self.output_ohms}
+
+    # --- what it is on the circuit ---------------------------------------------------------------------------------
+    def drives(self):
+        """(net, high) for every output driving now: Q0 to Q7 while OE lets them, and Q7S always."""
+        if self._levels is not None and not self._levels["powered"]:
+            return []
+        out = [] if self._levels is not None and self._levels["oe"] else \
+            [(self.nodes[7 + k], bool(self.storage >> k & 1)) for k in range(8)]
+        return out + [(self.nodes[15], bool(self.shift >> 7 & 1))]
+
+    def resistors(self):
+        """Its parts on the circuit, as (suffix, a, b, ohms): a switch from each output to VCC or GND, and a tiny leak
+        from each input."""
+        vcc, gnd = self.nodes[:2]
+        out = []
+        driving = dict(self.drives())
+        for k, what in enumerate(("q0", "q1", "q2", "q3", "q4", "q5", "q6", "q7", "q7s")):
+            q = self.nodes[7 + k]
+            high = driving.get(q)
+            out.append((what + "h", q, vcc, self.output_ohms if high is True else 1.0 / GMIN))
+            out.append((what + "l", q, gnd, self.output_ohms if high is False else 1.0 / GMIN))
+        for k, what in enumerate(HC595_INPUTS):
+            out.append((what, self.nodes[2 + k], gnd, 1.0 / GMIN))
+        return out
+
+    def stamp(self, s, x, t):
+        for _, a, b, ohms in self.resistors():
+            s.conductance(a, b, 1.0 / ohms)
+
+    def dc_paths(self):
+        return [(a, b) for _, a, b, ohms in self.resistors() if ohms < 1.0 / GMIN]
+
+    def report(self, sol):
+        """``volts``: VCC to GND; ``amps``: the larger of what flows in at VCC and out at GND, which its rating is
+        for; ``source_amps`` and ``sink_amps``: each."""
+        vcc, gnd = self.nodes[:2]
+        source = sink = 0.0
+        for net, high in self.drives():
+            if high:
+                source += _voltage(sol, vcc, net) / self.output_ohms
+            else:
+                sink += _voltage(sol, net, gnd) / self.output_ohms
+        v = _voltage(sol, vcc, gnd)
+        amps = max(source, sink)
+        return {"volts": v, "amps": amps, "watts": v * amps, "source_amps": source, "sink_amps": sink}
+
+    # --- its logic -------------------------------------------------------------------------------------------------
+    def sense(self, sol):
+        """Read its inputs from ``sol`` and work out what it does next (``commit`` does it), so that two chips clocked
+        together both use what the other held before. True if its outputs will change."""
+        vcc, gnd = self.nodes[:2]
+        supply = _voltage(sol, vcc, gnd)
+        last = self._levels or {}
+        levels = {"powered": supply >= HC595["min_volts"]}
+        for k, what in enumerate(HC595_INPUTS):
+            v = _voltage(sol, self.nodes[2 + k], gnd)
+            levels[what] = (True if v >= HC595["high_share"] * supply else
+                            False if v <= HC595["low_share"] * supply else last.get(what, False))
+        shift, storage = self.shift, self.storage
+        if levels["powered"] and self._levels is not None:
+            if levels["srclk"] and not last["srclk"] and levels["srclr"]:
+                shift = (shift << 1 | levels["ser"]) & 0xFF
+            if levels["rclk"] and not last["rclk"]:
+                storage = shift if not (levels["srclk"] and not last["srclk"]) else self.shift
+        if not levels["srclr"]:
+            shift = 0
+        self._next = (levels, shift, storage)
+        return ((shift >> 7, storage, levels["oe"], levels["powered"]) !=
+                (self.shift >> 7, self.storage, last.get("oe"), last.get("powered")))
+
+    def commit(self):
+        self._levels, self.shift, self.storage = self._next
+
+    @property
+    def outputs(self):
+        """Q7 to Q0 as eight characters, 1 for HIGH, 0 for LOW, or "-" for each while OE lets them go."""
+        if self._levels is not None and (self._levels["oe"] or not self._levels["powered"]):
+            return "-" * 8
+        return format(self.storage, "08b")
+
+
+L293D = {"high_ohms": 1.4 / 0.6, "low_ohms": 1.2 / 0.6, "logic_ohms": 5.0 / 0.016, "min_volts": 4.5,
+         "high_above": 2.3, "low_below": 1.5}         # FC-S-048
+
+
+L293D_INPUTS = ("en12", "en34", "a1", "a2", "a3", "a4")
+
+
+@dataclass
+class MotorDriver(Part):
+    """An L293D: four half-bridges, so two motors each driven both ways, from a few of the board's pins. FC-S-048.
+
+    Each output Y1 to Y4 follows its input A1 to A4 while its pair's enable (EN12 for 1 and 2, EN34 for 3 and 4) is
+    HIGH: HIGH joins it to VCC2, the motor's own supply; LOW joins it to GND. With the enable LOW, both outputs of the
+    pair let go (nothing drives them), and a motor between them coasts. A motor between Y1 and Y2 turns one way with A1
+    HIGH and A2 LOW, the other way with A1 LOW and A2 HIGH, and stops (brakes) with both the same. ``analogWrite`` on
+    an enable sets the speed. VCC1 (pin 16) is its logic's own 5 V."""
+    high_ohms: float = L293D["high_ohms"]
+    low_ohms: float = L293D["low_ohms"]
+    logic_ohms: float = L293D["logic_ohms"]
+    kind = "l293d"
+    terminals = ("vcc1", "vcc2", "gnd", "en12", "en34", "a1", "a2", "a3", "a4", "y1", "y2", "y3", "y4")
+    outputs_may_be_unused = ("y1", "y2", "y3", "y4")
+    fidelity = "simplified"
+    assumptions = ("Simplified: its logic, at each solve, and each output a switch. An input is HIGH above 2.3 V and "
+                   "LOW below 1.5 V, and between the two keeps what it was; an input on a PWM pin follows that pin as "
+                   "it switches, so analogWrite on an enable gives the motor the share of the time it is on. An "
+                   "output's HIGH side is a resistance from VCC2 chosen to drop 1.4 V at 0.6 A, its LOW side one to "
+                   "GND that drops 1.2 V at 0.6 A, the datasheet's typical drops: a real one drops nearly that much at "
+                   "small currents too, so with a light load this one loses too little. It does nothing with less "
+                   "than 4.5 V on VCC1 or on VCC2. Its logic draws 16 mA from VCC1 at 5 V.")
+    rating: Rating = field(default_factory=lambda: Rating(
+        max_current=0.6, absolute_current=1.2,
+        source="L293D datasheet: 600 mA from each output, 1.2 A peak", label="datasheet"))
+    units = {"high_ohms": ("Ω", "an output's resistance to VCC2 when HIGH"),
+             "low_ohms": ("Ω", "an output's resistance to GND when LOW"),
+             "logic_ohms": ("Ω", "its logic's draw from VCC1, as a resistance")}
+    sources = {"high_ohms": ("typical", "its datasheet: VCC2 less 1.4 V at 0.6 A, typical"),
+               "low_ohms": ("typical", "its datasheet: 1.2 V at 0.6 A, typical"),
+               "logic_ohms": ("typical", "its datasheet: 16 mA from VCC1, typical (taken as 5 V over 16 mA)")}
+    model_values = (("high_above", 2.3, "V", 2.3), ("low_below", 1.5, "V", 1.5), ("high_drop", 1.4, "V", 1.4),
+                    ("low_drop", 1.2, "V", 1.2), ("at_amps", 0.6, "A", 0.6), ("min_volts", 4.5, "V", 4.5),
+                    ("logic_amps", 16, "mA", 0.016), ("logic_volts", 5, "V", 5.0))
+    unknowns = ("Its clamp diodes, which take a motor's kick when it is switched off, are not modelled.",
+                "How its drop changes with current and temperature, and how hot it gets, are not modelled.")
+
+    def __post_init__(self):
+        self._levels = None                            # its inputs at the last solve, HIGH or LOW (and powered)
+        self._next = None
+        self.pwm = {}                                  # input -> the PWM pin driving it (Circuit._logic finds them)
+        self._piece = {}                               # while reporting: each switching pin's state in that answer
+
+    def params(self):
+        return {"high_ohms": self.high_ohms, "low_ohms": self.low_ohms, "logic_ohms": self.logic_ohms}
+
+    def see(self, circuit):
+        """Find the PWM pins on its inputs, so that while one switches the input follows it (Circuit._logic)."""
+        nets = dict(zip(self.terminals, self.nodes))
+        found = {}
+        for p in circuit.parts:
+            if getattr(p, "duty", None) is not None and getattr(p, "mode", "") == "output" and len(p.nodes) == 1:
+                for what in L293D_INPUTS:
+                    if nets[what] == p.nodes[0]:
+                        found[what] = p
+        changed = set(found) != set(self.pwm)
+        self.pwm = found
+        return changed
+
+    def level(self, what):
+        """An input's level now: a switching pin's state in the piece being solved, else what it last read as."""
+        pin = self.pwm.get(what)
+        if pin is not None and pin.duty is not None and pin.mode == "output":
+            if pin.name in self._piece:                # reporting one piece of a switching answer: its state
+                return bool(self._piece[pin.name])
+            return bool(pin.forced) if pin.forced is not None else pin.duty > 0   # outside a piece: what it does when on
+        return bool(self._levels and self._levels[what])
+
+    def outputs(self):
+        """Each output Y1 to Y4 now: "H" (to VCC2), "L" (to GND) or "-" (let go)."""
+        if self._levels is None or not self._levels["powered"]:
+            return ["-"] * 4
+        return [("H" if self.level("a%d" % (k + 1)) else "L") if self.level("en12" if k < 2 else "en34") else "-"
+                for k in range(4)]
+
+    def resistors(self):
+        """Its parts on the circuit, as (suffix, a, b, ohms): each output's switch to VCC2 and to GND, its logic's
+        draw, and a tiny leak from each input."""
+        vcc1, vcc2, gnd = self.nodes[:3]
+        out = [("logic", vcc1, gnd, self.logic_ohms)]
+        for k, state in enumerate(self.outputs()):
+            y = self.nodes[9 + k]
+            out.append(("y%dh" % (k + 1), vcc2, y, self.high_ohms if state == "H" else 1.0 / GMIN))
+            out.append(("y%dl" % (k + 1), y, gnd, self.low_ohms if state == "L" else 1.0 / GMIN))
+        for k, what in enumerate(L293D_INPUTS):
+            out.append((what, self.nodes[3 + k], gnd, 1.0 / GMIN))
+        return out
+
+    def stamp(self, s, x, t):
+        for _, a, b, ohms in self.resistors():
+            s.conductance(a, b, 1.0 / ohms)
+
+    def dc_paths(self):
+        """Its logic's draw, and every output to VCC2 and GND whether it drives or not: an output let go is the
+        chip's choice, not a loose wire, so it is not reported as floating."""
+        vcc1, vcc2, gnd = self.nodes[:3]
+        return [(vcc1, gnd)] + [pair for y in self.nodes[9:13] for pair in ((vcc2, y), (y, gnd))]
+
+    def report(self, sol):
+        """``volts``: VCC2 to GND; ``amps``: the most any one output carries, which its rating is for;
+        ``output_amps``: each output's, out of it (negative into it)."""
+        vcc1, vcc2, gnd = self.nodes[:3]
+        each = []
+        self._piece = getattr(sol, "switched", None) or {}
+        try:
+            states = self.outputs()
+        finally:
+            self._piece = {}
+        for k, state in enumerate(states):
+            y = self.nodes[9 + k]
+            each.append(_voltage(sol, vcc2, y) / self.high_ohms if state == "H" else
+                        -_voltage(sol, y, gnd) / self.low_ohms if state == "L" else 0.0)
+        v = _voltage(sol, vcc2, gnd)
+        amps = max(abs(a) for a in each)
+        out = {"volts": v, "amps": amps, "watts": sum(_voltage(sol, vcc2, self.nodes[9 + k]) * a if a > 0 else
+                                                       _voltage(sol, self.nodes[9 + k], gnd) * -a
+                                                       for k, a in enumerate(each))}
+        out.update({"y%d_amps" % (k + 1): a for k, a in enumerate(each)})
+        return out
+
+    # --- its logic -------------------------------------------------------------------------------------------------
+    def sense(self, sol):
+        vcc1, vcc2, gnd = self.nodes[:3]
+        last = self._levels or {}
+        levels = {"powered": _voltage(sol, vcc1, gnd) >= L293D["min_volts"] and
+                  _voltage(sol, vcc2, gnd) >= L293D["min_volts"]}
+        for k, what in enumerate(L293D_INPUTS):
+            v = _voltage(sol, self.nodes[3 + k], gnd)
+            levels[what] = (True if v >= L293D["high_above"] else False if v <= L293D["low_below"]
+                            else last.get(what, False))
+        before = self.outputs()
+        self._next = levels
+        saved, self._levels = self._levels, levels
+        after = self.outputs()
+        self._levels = saved
+        return before != after
+
+    def commit(self):
+        self._levels = self._next
+
+
+ULN2003 = {"input_ohms": 3.85 / 0.93e-3, "on_ohms": 0.9 / 0.1, "high_above": 2.4, "low_below": 1.0}   # FC-S-049
+
+
+@dataclass
+class DarlingtonArray(Part):
+    """A ULN2003: seven switches to GND, each turned on by an input. FC-S-049 (CIR-5).
+
+    An input HIGH (from a board pin) turns its output on: the output joins GND, so whatever hangs from a supply to it,
+    a relay, a lamp or a stepper's coil, gets current. LOW turns it off: the output lets go. It takes the current to
+    GND, never gives any. COM is where its clamp diodes join, to the load's supply."""
+    input_ohms: float = ULN2003["input_ohms"]
+    on_ohms: float = ULN2003["on_ohms"]
+    kind = "uln2003"
+    terminals = ("gnd", "com") + tuple("in%d" % k for k in range(1, 8)) + tuple("out%d" % k for k in range(1, 8))
+    outputs_may_be_unused = tuple("out%d" % k for k in range(1, 8)) + ("com",)
+    fidelity = "simplified"
+    assumptions = ("Simplified: seven switches, each at each solve. An input is on above 2.4 V and off below 1 V, and "
+                   "between the two keeps what it was. An input is a resistance to GND that draws its datasheet's "
+                   "0.93 mA at 3.85 V. An output that is on is a resistance to GND that drops 0.9 V at 0.1 A, its "
+                   "datasheet's typical; one that is off lets go. Its clamp diodes, to COM, are not modelled.")
+    rating: Rating = field(default_factory=lambda: Rating(
+        max_current=0.5, source="ULN2003 datasheet: 500 mA from each output", label="datasheet"))
+    units = {"input_ohms": ("Ω", "each input's resistance to GND"),
+             "on_ohms": ("Ω", "an output's resistance to GND when on")}
+    sources = {"input_ohms": ("typical", "its datasheet: 0.93 mA at 3.85 V, typical"),
+               "on_ohms": ("typical", "its datasheet: 0.9 V at 0.1 A, typical")}
+    model_values = (("high_above", 2.4, "V", 2.4), ("low_below", 1, "V", 1.0), ("input_amps", 0.93, "mA", 0.93e-3),
+                    ("input_volts", 3.85, "V", 3.85), ("drop", 0.9, "V", 0.9), ("at_amps", 0.1, "A", 0.1))
+    unknowns = ("Its clamp diodes, which take a coil's kick when it is switched off, are not modelled.",
+                "How its drop changes with current and temperature is not modelled.")
+
+    def __post_init__(self):
+        self._levels = None
+        self._next = None
+
+    def params(self):
+        return {"input_ohms": self.input_ohms, "on_ohms": self.on_ohms}
+
+    def on(self):
+        """Which outputs are on now, OUT1 first."""
+        return [bool(self._levels and self._levels[k]) for k in range(7)]
+
+    def resistors(self):
+        gnd = self.nodes[0]
+        out = [("in%d" % (k + 1), self.nodes[2 + k], gnd, self.input_ohms) for k in range(7)]
+        out += [("out%d" % (k + 1), self.nodes[9 + k], gnd, self.on_ohms if on else 1.0 / GMIN)
+                for k, on in enumerate(self.on())]
+        return out
+
+    def stamp(self, s, x, t):
+        for _, a, b, ohms in self.resistors():
+            s.conductance(a, b, 1.0 / ohms)
+
+    def dc_paths(self):
+        """Its inputs to GND, and every output to GND whether on or not: an output let go is the chip's choice."""
+        gnd = self.nodes[0]
+        return [(n, gnd) for n in self.nodes[2:16]]
+
+    def report(self, sol):
+        """``amps``: the most any one output takes, which its rating is for; ``out1_amps`` ... each one's."""
+        gnd = self.nodes[0]
+        each = [_voltage(sol, self.nodes[9 + k], gnd) / self.on_ohms if on else 0.0 for k, on in enumerate(self.on())]
+        out = {"volts": max(_voltage(sol, n, gnd) for n in self.nodes[9:16]), "amps": max(each),
+               "watts": sum(_voltage(sol, self.nodes[9 + k], gnd) * a for k, a in enumerate(each))}
+        out.update({"out%d_amps" % (k + 1): a for k, a in enumerate(each)})
+        return out
+
+    def sense(self, sol):
+        gnd = self.nodes[0]
+        last = self._levels or [False] * 7
+        levels = []
+        for k in range(7):
+            v = _voltage(sol, self.nodes[2 + k], gnd)
+            levels.append(True if v >= ULN2003["high_above"] else False if v <= ULN2003["low_below"] else last[k])
+        self._next = levels
+        return levels != last or self._levels is None
+
+    def commit(self):
+        self._levels = self._next
+
+
+STEPPER = {"coil_ohms": 50.0, "half_steps_per_turn": 64 * 64, "min_step_seconds": 0.002, "held_amps": 0.02}
+
+
+@dataclass
+class Stepper(Part):
+    """A 28BYJ-48 stepper motor: four coils from one common wire (red, to 5 V), and a gearbox. FC-S-049 (CIR-5).
+
+    Its rotor turns to face whichever coils have current, A, B, C and D in turn round the circle: A alone, then A and B
+    together, then B, ..., then D and A, each a half step. 4096 half steps (64 inside, geared down 64 times) turn its
+    shaft once. It follows only a change of at most two half steps, and only if 2 ms have passed since its last step:
+    faster, and it misses the step (``missed`` counts them). With no coil on, it holds nothing."""
+    coil_ohms: float = STEPPER["coil_ohms"]
+    kind = "28byj48"
+    terminals = ("common", "a", "b", "c", "d")
+    fidelity = "simplified"
+    assumptions = ("Simplified: each coil a resistance (50 ohms); a coil with more than 20 mA is on. Its rotor turns "
+                   "to the half step that the coils that are on point to, if that is at most two half steps away "
+                   "and 2 ms of circuit time have passed since it last moved; otherwise it misses. 4096 half steps "
+                   "a turn of its shaft (64 inside, geared down 64 times). Its coils' inductance, its torque and a load on "
+                   "its shaft are not modelled.")
+    units = {"coil_ohms": ("Ω", "each coil's resistance")}
+    sources = {"coil_ohms": ("datasheet", "28BYJ-48 datasheet: 50 Ω a phase")}
+    model_values = (("on_amps", 20, "mA", 0.02), ("reach", 2, "", 2.0), ("min_step", 2, "ms", 0.002),
+                    ("half_steps", 4096, "", 4096.0), ("inside", 64, "", 64.0), ("gears", 64, "", 64.0),
+                    ("coil_ohms", 50, "Ω", 50.0))
+    unknowns = ("Its true gears are a little less than the datasheet's ratio, so a real turn takes a few half steps "
+                "fewer than modelled.",
+                "How fast it can really step depends on its load and supply; the time between steps here is a common "
+                "safe figure, not this motor's.")
+
+    def __post_init__(self):
+        self.position = 0                              # half steps from where it started, + one way
+        self.missed = 0
+        self._moved_at = None
+        self._target = None                            # the half step its coils last pointed to
+        self._next = None
+
+    def params(self):
+        return {"coil_ohms": self.coil_ohms}
+
+    @property
+    def degrees(self):
+        """Its shaft's angle from where it started."""
+        return self.position * 360.0 / STEPPER["half_steps_per_turn"]
+
+    def coils(self, sol):
+        """Which coils, A to D, have current in ``sol``."""
+        common = self.nodes[0]
+        return [_voltage(sol, common, n) / self.coil_ohms > STEPPER["held_amps"] for n in self.nodes[1:]]
+
+    def stamp(self, s, x, t):
+        for n in self.nodes[1:]:
+            s.conductance(self.nodes[0], n, 1.0 / self.coil_ohms)
+
+    def dc_paths(self):
+        return [(self.nodes[0], n) for n in self.nodes[1:]]
+
+    def resistors(self):
+        return [(what, self.nodes[0], n, self.coil_ohms) for what, n in zip("abcd", self.nodes[1:])]
+
+    def report(self, sol):
+        common = self.nodes[0]
+        each = [_voltage(sol, common, n) / self.coil_ohms for n in self.nodes[1:]]
+        v = max(_voltage(sol, common, n) for n in self.nodes[1:])
+        return {"volts": v, "amps": sum(each), "watts": sum(_voltage(sol, common, n) * i
+                                                             for n, i in zip(self.nodes[1:], each))}
+
+    def sense(self, sol):
+        """Turn to where its coils point, if it can (its moving changes nothing on the circuit: False)."""
+        on = self.coils(sol)
+        x = sum(math.cos(math.pi / 2 * k) for k in range(4) if on[k])
+        y = sum(math.sin(math.pi / 2 * k) for k in range(4) if on[k])
+        position, missed, moved, target = self.position, self.missed, self._moved_at, None
+        if abs(x) > 1e-9 or abs(y) > 1e-9:
+            target = round(math.atan2(y, x) / (math.pi / 4)) % 8
+            delta = (target - position) % 8
+            delta = delta - 8 if delta > 4 else delta
+            now = getattr(sol, "time", 0.0)
+            soon = moved is not None and now - moved < STEPPER["min_step_seconds"] - 1e-12
+            if abs(delta) > 2:                         # too far ahead (or straight across): it cannot follow
+                missed += target != self._target
+            elif delta and not soon:                   # within reach: it turns, now or once 2 ms have passed
+                position, moved = position + delta, now
+        self._next = (position, missed, moved, target)
+        return False
+
+    def commit(self):
+        self.position, self.missed, self._moved_at, self._target = self._next
+
+
+LCD = {"supply_ohms": 3300.0, "ladder_ohms": 10000.0, "pullup_ohms": 40000.0, "output_ohms": 1000.0,
+       "high_volts": 2.2, "low_volts": 0.6, "min_volts": 2.7, "faint_drive": 3.5, "clear_drive": 4.0,
+       "boxes_drive": 4.8}                                                                   # FC-S-052, at 5 V
+
+
+LCD_DATA = ("d0", "d1", "d2", "d3", "d4", "d5", "d6", "d7")
+
+
+@dataclass
+class CharacterLcd(Part):
+    """A 16x2 character LCD module (a 1602): an HD44780 controller and its glass, driven from its pins, RS, R/W, E
+    and D0 to D7, in 8-bit or 4-bit mode (``hd44780.Hd44780``, ported from Repath). FC-S-052 (CIR-5).
+
+    Its controller takes a half or a whole byte each time E falls, from HIGH to LOW: an instruction while RS is LOW,
+    a character while RS is HIGH. It needs time to do each (37 us; 1.52 ms to clear) and its first 10 ms after
+    power-up, and loses what comes sooner. VO sets the contrast: the glass shows its dots when VDD is about 4 V or
+    more above VO (VO near GND, through a knob), faintly at 3.5 V, not at all below. Its backlight (A and K) is a
+    separate LED: ``c.lcd`` adds it."""
+    kind = "lcd1602"
+    terminals = ("vss", "vdd", "vo", "rs", "rw", "e") + LCD_DATA
+    outputs_may_be_unused = ("d0", "d1", "d2", "d3")   # in 4-bit mode they are left unwired: their pull-ups hold them
+    fidelity = "simplified"
+    assumptions = ("Simplified: its controller is Repath's HD44780 model, run at each solve: E's fall is seen when a "
+                   "solve finds it LOW after one that found it HIGH, at the circuit's time then, so a program has to "
+                   "let time pass as a real one waits. An input is HIGH above 2.2 V and LOW below 0.6 V, and between "
+                   "the two keeps what it was. RS, R/W and D0 to D7 have pull-ups of 40 kilohms (125 µA at 5 V); E "
+                   "has none. Its logic and glass draw 3.3 kilohms from VDD (1.5 mA at 5 V). VO sees a ladder of 10 "
+                   "kilohms from VDD. The glass's dots show when VDD - VO is 4 V or more, faintly from 3.5 V, and "
+                   "its unlit dots start to show too from 4.8 V. While a read holds E HIGH it drives D7 to D0 "
+                   "through 1 kilohm. It does nothing below 2.7 V.")
+    units = {}
+    sources = {}
+    model_values = (("supply_ohms", 3.3, "kΩ", 3300.0), ("draw", 1.5, "mA", 0.0015), ("supply", 5, "V", 5.0),
+                    ("ladder_ohms", 10, "kΩ", 10000.0), ("pullup_ohms", 40, "kΩ", 40000.0),
+                    ("pullup_amps", 125, "µA", 125e-6), ("output_ohms", 1, "kΩ", 1000.0),
+                    ("high_volts", 2.2, "V", 2.2), ("low_volts", 0.6, "V", 0.6), ("min_volts", 2.7, "V", 2.7),
+                    ("clear_drive", 4, "V", 4.0), ("faint_drive", 3.5, "V", 3.5), ("boxes_drive", 4.8, "V", 4.8))
+    unknowns = ("How dark the dots are against VO differs from module to module and with temperature: set the "
+                "contrast knob on the real one.",
+                "Its timing on the pins (how short E may be) is not checked: a program in Python cannot be too fast.")
+
+    def __post_init__(self):
+        from .hd44780 import Hd44780
+        self.controller = Hd44780()
+        self._levels = None                            # its inputs at the last solve, HIGH or LOW
+        self._next = None
+        self._time = 0.0                               # the circuit's time at the last solve
+        self.drive = 0.0                               # VDD - VO at the last solve
+        self.supply = 0.0                              # VDD - VSS at the last solve
+
+    def params(self):
+        return {}
+
+    @property
+    def powered(self):
+        return self._levels is not None and self._levels["powered"]
+
+    # --- what it is on the circuit ---------------------------------------------------------------------------------
+    def resistors(self):
+        """Its parts on the circuit, as (suffix, a, b, ohms): its draw, VO's ladder, the pull-ups, E's leak, and D7 to
+        D0 driven while a read holds E HIGH."""
+        vss, vdd, vo, rs, rw, e = self.nodes[:6]
+        out = [("supply", vdd, vss, LCD["supply_ohms"]), ("ladder", vdd, vo, LCD["ladder_ohms"]),
+               ("rs", vdd, rs, LCD["pullup_ohms"]), ("rw", vdd, rw, LCD["pullup_ohms"]), ("e", e, vss, 1.0 / GMIN)]
+        byte = self.controller.output() if self.powered else None
+        for k, what in enumerate(LCD_DATA):
+            d = self.nodes[6 + k]
+            out.append((what, vdd, d, LCD["pullup_ohms"]))
+            if byte is not None:
+                high = bool(byte >> k & 1)
+                out.append((what + ("h" if high else "l"), d, vdd if high else vss, LCD["output_ohms"]))
+        return out
+
+    def stamp(self, s, x, t):
+        for _, a, b, ohms in self.resistors():
+            s.conductance(a, b, 1.0 / ohms)
+
+    def dc_paths(self):
+        return [(a, b) for _, a, b, ohms in self.resistors() if ohms < 1.0 / GMIN]
+
+    def report(self, sol):
+        vss, vdd = self.nodes[:2]
+        v = _voltage(sol, vdd, vss)
+        amps = v / LCD["supply_ohms"] + sum(max(0.0, _voltage(sol, a, b)) / ohms
+                                            for what, a, b, ohms in self.resistors()
+                                            if what not in ("supply", "e") and a == vdd)
+        return {"volts": v, "amps": amps, "watts": v * amps}
+
+    # --- its logic -------------------------------------------------------------------------------------------------
+    def see(self, circuit):
+        """Before a solve's logic: the circuit's time, which its controller's timings are counted in."""
+        self._time = circuit.time
+        return False
+
+    def sense(self, sol):
+        vss, vdd, vo = self.nodes[:3]
+        supply = _voltage(sol, vdd, vss)
+        last = self._levels or {}
+        levels = {"powered": supply >= LCD["min_volts"]}
+        for k, what in enumerate(("rs", "rw", "e") + LCD_DATA):
+            v = _voltage(sol, self.nodes[3 + k], vss)
+            levels[what] = (True if v >= LCD["high_volts"] else False if v <= LCD["low_volts"]
+                            else last.get(what, False))
+        self.supply, self.drive = supply, _voltage(sol, vdd, vo)
+        reading = levels["powered"] and levels["e"] and levels["rw"] and not last.get("e", False)
+        stops = self.controller.output() is not None and not (levels["e"] and levels["powered"])
+        self._next = levels
+        return bool(reading or stops)                  # its outputs change: D7 to D0 start or stop being driven
+
+    def commit(self):
+        from .hd44780 import Hd44780
+        levels, last = self._next, self._levels
+        self._levels = levels
+        if not levels["powered"]:
+            if last is None or last["powered"]:
+                self.controller = Hd44780()            # power lost: it starts again from its reset
+            self.controller.driving = None
+            return
+        if last is None or not last["powered"]:
+            self.controller = Hd44780(powered_at=self._time)
+        data = sum(1 << k for k, what in enumerate(LCD_DATA) if levels[what])
+        self.controller.set_pins(levels["rs"], levels["rw"], levels["e"], data, self._time)
+
+    # --- what it shows ---------------------------------------------------------------------------------------------
+    def contrast(self):
+        """(lit, unlit): how dark its lit dots and its unlit dots show, 0 (not at all) to 1, from VDD - VO."""
+        if not self.powered:
+            return 0.0, 0.0
+        lit = min(1.0, max(0.0, (self.drive - LCD["faint_drive"]) / (LCD["clear_drive"] - LCD["faint_drive"])))
+        unlit = 0.4 * min(1.0, max(0.0, (self.drive - LCD["boxes_drive"]) / 0.4))
+        return lit, unlit
+
+    def text(self):
+        """Its two lines as text (what a person could read): blank while unpowered or the contrast shows nothing."""
+        if not self.powered or self.contrast()[0] < 0.5:
+            return [" " * 16, " " * 16]
+        return self.controller.text()
+
+    def screen(self):
+        return self.controller.screen()
+
+
 KINDS = {cls.kind: cls for cls in (Resistor, Switch, Potentiometer, LightSensor, VoltageSource, Diode, LED,
                                    Capacitor, NPN, NMOS, Regulator, Piezo, Servo, TMP36, Ultrasonic, SoilProbe,
                                    MotionSensor, SoundSensor, Rectifier, Inductor, Motor, Relay, NPN2N2222,
                                    Darlington, RealTimeClock, MotionSensor6050, OledDisplay, LcdBackpack,
-                                   HumiditySensor, SlotSensor, LineSensor)}
+                                   HumiditySensor, SlotSensor, LineSensor, ShiftRegister, MotorDriver,
+                                   DarlingtonArray, Stepper, CharacterLcd)}

@@ -59,7 +59,7 @@ def netlist(circuit, analysis):
                           "R%d %s x%d %.12g" % (k, nm(p.nodes[0]), k, p.ohms)]
             else:
                 lines.append("V%d %s %s DC %.12g" % (k, nm(p.nodes[0]), nm(p.nodes[1]), p.volts))
-        elif isinstance(p, P.LcdBackpack):
+        elif isinstance(p, (P.LcdBackpack, P.DarlingtonArray, P.Stepper, P.CharacterLcd)):
             lines += ["R%d%s %s %s %.12g" % (k, what, nm(a), nm(b), ohms) for what, a, b, ohms in p.resistors()]
         elif isinstance(p, (P._I2cModule, P.RealTimeClock)):
             vcc, g, sda, scl = (nm(n) for n in p.nodes)
@@ -70,6 +70,8 @@ def netlist(circuit, analysis):
         elif isinstance(p, P.SlotSensor):
             lines += ["R%d%s %s %s %.12g" % (k, what, nm(a), nm(b), ohms) for what, a, b, ohms in p.resistors()]
         elif isinstance(p, P.LineSensor):
+            lines += ["R%d%s %s %s %.12g" % (k, what, nm(a), nm(b), ohms) for what, a, b, ohms in p.resistors()]
+        elif isinstance(p, (P.ShiftRegister, P.MotorDriver)):
             lines += ["R%d%s %s %s %.12g" % (k, what, nm(a), nm(b), ohms) for what, a, b, ohms in p.resistors()]
         elif isinstance(p, (P.LightSensor, P.SoilProbe)):
             lines.append("R%d %s %s %.12g" % (k, nm(p.nodes[0]), nm(p.nodes[1]), p.ohms))

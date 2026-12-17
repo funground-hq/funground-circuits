@@ -109,6 +109,71 @@ VCC, about 20 mA at 5 V. Below 3 V it does not work, and the explanation says so
 | black tape | 0.05 | 67% | 682 | HIGH |
 
 Height above the floor, shine, room light, and a comparator flickering at the tape's edge are not modelled.
+## Motor driver (L293D) · `simplified`
+
+`c.motor_driver(vcc1, vcc2, gnd, en12, a1, a2, y1, y2, ...)`: an L293D, its logic as its datasheet's function table.
+While a pair's enable is HIGH, each output follows its input: HIGH is a resistance from VCC2 (2.33 Ω, which drops the
+datasheet's typical 1.4 V at 0.6 A), LOW one to GND (2 Ω: 1.2 V at 0.6 A). With the enable LOW both let go. An input
+is HIGH above 2.3 V and LOW below 1.5 V, keeping its level in between; an input on a PWM pin follows the pin's state
+in each piece of a switching answer, so analogWrite on an enable gives the load that share of the time (exact for a
+resistive load; both engines). It does nothing below 4.5 V on VCC1 or VCC2. Its logic draws 16 mA from VCC1 (typical).
+Rated 600 mA from each output, 1.2 A peak; its report's `amps` is the largest output's. Outputs let go and the
+second pair's unwired outputs are not reported as floating or open. Not modelled: its clamp diodes, heating, timing,
+and drops that are nearly constant with current (with a light load it loses too little).
+## Darlington array (ULN2003) · `simplified`
+
+`c.uln2003(gnd, com, inputs, outputs)`: seven switches to GND, on the logic hook. An input is on above 2.4 V and off
+below 1 V, keeping its level between; each input is a resistance to GND drawing its datasheet's 0.93 mA at 3.85 V.
+An output that is on is a 9 Ω resistance to GND (0.9 V at 0.1 A, typical); off, it lets go (not reported floating).
+Rated 500 mA from each output. Not modelled: its clamp diodes to COM, and a drop that varies with current.
+
+## Stepper motor (28BYJ-48) · `simplified`
+
+`c.stepper(common, a, b, c, d)`: four 50 Ω coils (its datasheet) from the common wire. On each solve a coil with more
+than 20 mA is on; the coils that are on point to one of eight half steps (A, AB, B, ... DA); the rotor turns to it if
+it is at most two half steps away and 2 ms of circuit time have passed since it last moved, and waits otherwise. If
+the coils jump further ahead, or straight across, it does not follow and `missed` counts it. 4096 half steps turn its
+shaft once (64 inside, geared down 64 times). Not modelled: inductance, torque, a load, and the real gear ratio
+(a little under 64).
+
+## Shift register (74HC595) · `simplified`
+
+`c.shift_register(vcc, gnd, ser, srclk, rclk, q, oe, srclr, q7s)`: a 74HC595, its logic as its datasheet's function
+table. A rise of SRCLK shifts SER into Q0's place (unless SRCLR is LOW); a rise of RCLK copies the shift register to
+the storage register, which Q0 to Q7 show; RCLK rising with SRCLK copies the shift register as it was before. SRCLR
+LOW empties the shift register; OE HIGH lets Q0 to Q7 go (nothing drives them); Q7S is always the shift register's
+bit 7. An input is HIGH above 0.7 × VCC, LOW below 0.3 × VCC, and keeps its level in between. Below 2 V on VCC it does
+nothing. The logic acts on each solve (`Circuit._logic`): every chip reads its inputs from one answer and then all
+act together, so chained chips shift as one, and the circuit is solved again until nothing changes. Each output is a
+switch to VCC or GND behind 30 Ω (typical, rounded from the datasheet's 6 mA point); an input only leaks 1 pS. Its
+registers start as a fixed pattern from its name. Rated: 70 mA through VCC or GND, absolute maximum (its report's
+`amps` is the larger of the two). Not modelled: timing, and a single output's own 35 mA limit. An output left
+unwired is not reported as an open end.
+
+## 16×2 LCD (HD44780) · `simplified`
+
+Its controller is vendored Repath's HD44780 model, ported to Python (`funground_circuits/hd44780.py`, MIT licence)
+with its tests: the datasheet's instruction set, 37 µs an instruction or character and 1.52 ms to clear or go home
+(at 270 kHz), 10 ms busy after power-up, and anything sent while busy lost (`controller.ignored`). The character ROM
+(code A00) is generated from Repath's table by `tools/repath/make_a00.py`; of the upper half only the degree sign
+and the solid block are drawn.
+
+On the circuit, all at 5 V and assumed from typical modules:
+
+| What | Model |
+|---|---|
+| logic and glass | 3.3 kΩ VDD to VSS (1.5 mA) |
+| VO | a 10 kΩ ladder from VDD |
+| RS, R/W, D0–D7 | 40 kΩ pull-ups (125 µA); unwired D0–D3 read HIGH |
+| E | no pull-up: left unwired it floats, and the circuit says so |
+| a read (R/W HIGH, E HIGH) | D7–D0 driven through 1 kΩ |
+| inputs | HIGH above 2.2 V, LOW below 0.6 V (the datasheet's), keeping their last level between |
+| contrast | dots show at VDD − VO ≥ 4 V, faintly from 3.5 V; unlit dots begin to show from 4.8 V |
+| power | does nothing below 2.7 V; starts again from its reset when power comes back |
+| backlight | added by `c.lcd`: a blue LED behind the module's 100 Ω (about 20 mA at 5 V) |
+
+E's fall is seen when one solve finds E LOW after one found it HIGH, at the circuit's time then, so a program must
+let time pass (`board.advance`, which `LiquidCrystal` does) as a real one waits. E's pulse width is not checked.
 
 ## Diode · `simplified`
 

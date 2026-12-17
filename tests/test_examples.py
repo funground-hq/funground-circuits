@@ -176,3 +176,38 @@ def test_line_follower_stays_on_the_line_only_when_it_steers(capsys):
     assert "white paper reflects  80%: A0 reads 113" in out and "black tape  reflects   5%: A0 reads 682" in out
     assert "  looks with the line lost: 0\n" in out and "  looks with the line lost: 52\n" in out
     assert "so it sees white and DO is LOW" in out
+
+
+def test_the_shift_register_example_latches_and_counts(capsys):
+    runpy.run_path(str(EXAMPLES / "29_shift_register.py"))
+    out = capsys.readouterr().out
+    assert "shifted, not latched:  ...##...  shift register holds 10110001" in out
+    assert "latched:               #.##...#" in out and "count 5: .....#.#" in out
+    assert "all eight: ########" in out and "puts out 23.8 mA at VCC" in out
+
+
+def test_the_motor_driver_example_runs_both_ways_and_at_a_share(capsys):
+    runpy.run_path(str(EXAMPLES / "30_motor_driver.py"))
+    out = capsys.readouterr().out
+    assert "forward (1A H, 2A L)    +7.38 V across the motor,   369 mA  FWD" in out
+    assert "reverse (1A L, 2A H)    -7.38 V across the motor,   369 mA  REV" in out
+    assert "coast (EN L)            +0.00 V" in out and "forward, EN at 128/255  +3.70 V" in out
+
+
+def test_the_stepper_example_turns_by_half_steps_and_misses_when_rushed(capsys):
+    runpy.run_path(str(EXAMPLES / "31_stepper.py"))
+    out = capsys.readouterr().out
+    assert "8 half steps, 2 ms apart:      8 half steps, shaft at 0.703°, missed 0" in out
+    assert "512 half steps, shaft at 45.0° (an eighth of a turn)" in out and "256 half steps, shaft at 22.5°" in out
+    assert "64 more with no delay:      moved 1, missed 24" in out
+
+
+def test_the_lcd_example_shows_text_and_the_three_classic_faults(capsys):
+    """FC-S-052: LiquidCrystal on six pins; the contrast knob, a missing begin(), and sending too fast."""
+    runpy.run_path(str(EXAMPLES / "34_lcd.py"))
+    out = capsys.readouterr().out
+    assert "1. Working: begin() took 62 ms of the board's time; all of it took 69 ms." in out
+    assert "  |Temp: 21.5?C    |\n  |I ? Arduino     |" in out
+    assert "nothing shows at all: VO is too near VDD" in out
+    assert "Its controller has not been started" in out
+    assert "4. No waits after begin(): 8 of 9 instructions and characters were lost." in out

@@ -213,6 +213,7 @@ tries), the next thing to make cheaper.
 | `over_rating` | the solution and the part's `Rating` | current or power above a limit; the message cites the computed value, the limit and its source |
 | `over_voltage` | the solution, `part.peak_volts` (the highest in a run with a coil) and `Rating.max_volts` | a part past the voltage it breaks down at; for a spike, the model's number and why a real part stops at its rating (FC-S-040) |
 | `singular`, `no_convergence` | the solver | the equations have no single answer, or Newton did not settle |
+| `logic_not_settling` | `Circuit._logic`, after solving | a logic chip's outputs changed on each of `LOGIC_ROUNDS` (10) solves in a row: an output wired back to an input; the answer is where it stopped |
 
 A limit that is not known is `None` and nothing is said about it: no invented limits. `Result.explain(name)` builds
 its sentence only from the solved numbers and the part's parameters; `Result.assumptions()` lists every
@@ -264,5 +265,5 @@ Repath by default ([Repath_Engine.md](Repath_Engine.md)), or the native referenc
 |---|---|---|
 | Inductors, transistors, motors, op-amps | each needs a learning project that needs it; Repath has the models | wired in against a concrete lesson (FC-S-009) |
 | Breadboard and schematic drawing | the document is ready for them (§ 3); the bench shows cards | a view module |
-| Running Arduino C (`.ino`) | funground's learners write Python; firmware would need an AVR emulator (avr8js, MIT) on the `Pin` boundary | only if learners ask for it |
+| Running Arduino C (`.ino`) | funground's learners write Python. Repath already has a cycle-exact ATmega328P that runs through our binding today ([AVR device](AVR_Device.md), FC-S-024) | serial in and out from Python (proposed FC-S-025), then a firmware board class |
 | `from funground import circuits` | a public name in funground's core is a decision for its maintainer | a stub as for `funground.ml` |

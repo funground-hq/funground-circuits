@@ -64,6 +64,26 @@
   over white and high over black, and DO decided by its knob. A part's `outputs_may_be_unused` terminals are not
   called open, so a module with AO left unwired is no problem. The bench card has a reflectance slider and draws
   the floor's shade. Example 33 and lesson 30 calibrate the knob and steer a robot along tape with two sensors.
+- **Both ways, and how fast** (FC-S-048, CIR-5): `c.motor_driver(...)`, an L293D: two H-bridges with enables, its
+  datasheet's drops at 0.6 A and 600 mA rating, and PWM on an enable followed piece by piece, so `analog_write` sets
+  the share. Repath's steady answers now record each PWM pin's state, as the native solver's do. Lesson 27, "Both
+  ways, and how fast: an L293D"; `examples/30_motor_driver.py`.
+- **Turning by steps** (FC-S-049, CIR-5): `c.uln2003(...)`, a ULN2003's seven switches to GND, and `c.stepper(...)`,
+  a 28BYJ-48 whose rotor follows its coils a half step at a time on the logic hook: 4096 half steps a shaft turn,
+  2 ms between steps, and steps it misses counted when it is rushed. Bench cards show the ULN2003's LEDs and the
+  rotor. Lesson 28, "Turning by steps"; `examples/31_stepper.py`.
+- **A 16×2 character LCD** (FC-S-052): `c.lcd(rs, e, data, ...)` driven from a board's pins in 4-bit or 8-bit
+  mode, with its controller ported from vendored Repath's HD44780 model (`hd44780.py`, its tests too) and its
+  character ROM generated from Repath's table (`tools/repath/make_a00.py`). `LiquidCrystal(board, rs, e, d4..d7)`
+  is Arduino's library on a simulated board, waiting as it does. The explanation names the three classic faults:
+  contrast, never started (a row of boxes), and characters lost while it was busy. The bench draws the glass.
+  The logic hook gains `see(circuit)` (as in #39): a part reads the circuit's time before it senses.
+  Example 34, lesson 31.
+- **Eight LEDs from three pins** (FC-S-047, CIR-5): `c.shift_register(...)`, a 74HC595 with its logic (shift, latch,
+  output enable, clear, Q7S for chaining), and `board.shift_out(data, clock, value, bit_order)` as Arduino's
+  `shiftOut`. Logic chips act on each solve, all together, so two chained chips shift as one. Each output is a switch
+  to VCC or GND; its 70 mA total is checked, so eight bright LEDs are flagged. The bench shows its outputs as dots.
+  Lesson 26, "Eight LEDs from three pins"; `examples/29_shift_register.py`.
 - **An Uno** (FC-S-021, CIR-22): `circuits.Uno(circuit)`, the same chip as the Nano on the bigger board. A0 to A5
   only, the same PWM pins, 5 V and 3.3 V, and the L light driven through a buffer that follows pin 13, as on the R3.
   Its headers are listed in order as printed on the board, and `uno_picture.wiring_svg` draws them with a lead from
@@ -113,6 +133,14 @@
   `board.pulse_in(echo)`, which times the echo in µs as Arduino's `pulseIn` and moves the circuit's time on with it.
   It answers only a trig pulse of 10 µs or more and only on 4.5 V or more, so a sketch that forgets
   `delayMicroseconds(10)` gets 0, as on a real one. `examples/20_distance.py`; lesson 18 measures with it.
+- A test plan and harness for checking the simulated Uno against a real one (FC-S-027):
+  `docs/developer/Real_Uno_Timing.md` and `tools/arduino/real_uno.py`. The real-board run is pending.
+- An Arduino Uno sketch compiled with ArduinoCore-avr runs on the simulated chip with a circuit attached, and its
+  `analogRead`, `delay` and `analogWrite` timings are checked against the datasheet and the core (FC-S-026). The build
+  script, `tools/arduino/build_sketch.sh`, needs no Arduino IDE. No `funground_circuits` name changes.
+- The Repath binding gains `send_serial` and `mcu_state`, as Repath's WebAssembly build has them: type into a simulated
+  ATmega328P's serial port, and read what it printed, its notices and faults (FC-S-025). No `funground_circuits` name
+  changes. Design note: `docs/developer/AVR_Device.md`.
 
 ## 0.1.0 (not yet on PyPI)
 

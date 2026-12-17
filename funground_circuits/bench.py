@@ -30,6 +30,7 @@ import math
 
 import funground as f
 
+from . import hd44780
 from . import parts as P
 from .board import Nano, Pin, Supply
 from .circuit import _si
@@ -46,7 +47,7 @@ LED_COLORS = {"red": (235, 50, 40), "orange": (255, 140, 20), "yellow": (250, 21
               "blue": (50, 110, 255), "white": (245, 245, 255)}
 PROBLEM_COLORS = {"over_rating": (210, 40, 40), "short": (210, 40, 40), "no_ground": (210, 40, 40),
                   "open": (225, 150, 20), "floating": (225, 150, 20), "reversed": (225, 150, 20),
-                  "dropout": (225, 150, 20)}
+                  "dropout": (225, 150, 20), "logic_not_settling": (225, 150, 20)}
 
 
 class Bench:
@@ -285,6 +286,8 @@ class Bench:
 
         if isinstance(p, P.LcdBackpack):
             return self._backpack_card(p, x, y, w, h)
+        if isinstance(p, P.CharacterLcd):
+            return self._lcd_card(p, x, y, w, h)
         self._symbol(p, x + 40, y + 74)
         if self.arrows:
             self._arrow(p, x + 40, y + 98)
@@ -359,6 +362,41 @@ class Bench:
         f.text("0x%02X   V  %s   I  %s" % (p.address, _si(r["volts"], "V"), _si(r["amps"], "A")) if r else
                "not solved", x + 12, y + 110)
 
+    def _lcd_card(self, p, x, y, w, h):
+        """The LCD's glass, as it looks: white dots on its blue backlight, as dark or faint as VDD - VO makes them."""
+        lit, unlit = p.contrast()
+        light = 0.0
+        backlight = next((q for q in self.circuit.parts if q.name == p.name + " backlight"), None)
+        if backlight is not None and self.result and self.result.ok:
+            light = min(1.0, max(0.0, P.report(backlight, self.result.solution)["amps"] / 0.015))
+        back = tuple(round(25 + (c - 25) * light) for c in (40, 90, 220))
+        f.no_stroke()
+        f.fill(*back)
+        f.rect(x + 10, y + 42, w - 20, 50, 4)
+        screen = p.screen()
+        blink_on = int(self.circuit.time / hd44780.BLINK_INTERVAL) % 2 == 0
+        pitch, size = 1.8, 1.5
+        for cell, rows in enumerate(screen.cells):
+            line, column = divmod(cell, 16)
+            rows = list(rows)
+            if cell == screen.cursor:
+                rows[7] = 0x1F
+            if cell == screen.blink and blink_on:
+                rows = [0x1F] * 8
+            left, top = x + 15 + column * 10.5, y + 48 + line * 19
+            for r in range(8):
+                for d in range(5):
+                    on = rows[r] >> (4 - d) & 1
+                    share = lit if on or (screen.overdriven and line == 0 and r < 7) else unlit
+                    if share <= 0:
+                        continue
+                    f.fill(*(round(c + (245 - c) * share) for c in back))
+                    f.rect(left + d * pitch, top + r * pitch, size, size)
+        r = P.report(p, self.result.solution) if self.result and self.result.ok else None
+        f.fill(*INK)
+        f.text_size(12)
+        f.text("V  %s   I  %s" % (_si(r["volts"], "V"), _si(r["amps"], "A")) if r else "not solved", x + 12, y + 110)
+
     def _readings(self, p):
         if not self.result or not self.result.ok:
             return [_value_label(p), "not solved"]
@@ -388,6 +426,18 @@ class Bench:
             lines.append("%s · %g/s" % ("blocked" if p.blocked else "open", abs(p.rate)))
         elif isinstance(p, P.LineSensor):
             lines.append("DO %s" % ("LOW" if p.sees_white else "HIGH"))
+
+        elif isinstance(p, P.ShiftRegister):
+            lines.append("out " + p.outputs)
+        elif isinstance(p, P.MotorDriver):
+            lines.append("Y1-4 " + " ".join(p.outputs()))
+
+        elif isinstance(p, P.DarlingtonArray):
+            lines.append("on " + ("".join(str(k + 1) for k, v in enumerate(p.on()) if v) or "-"))
+        elif isinstance(p, P.Stepper):
+            lines[1:] = ["I  " + _si(r["amps"], "A"), "%d half steps" % p.position, "shaft %.1f°" % p.degrees]
+            if p.missed:
+                lines[0] = "missed %d steps" % p.missed
         else:
             lines.append("P  " + _si(r["watts"], "W"))
         if hasattr(self.result.solution, "pieces"):   # a pin is doing PWM: every meter shows the average, as a real one
@@ -501,6 +551,35 @@ class Bench:
             f.circle(cx + 8, cy - 6, 9)
             f.stroke(*INK)
             f.no_fill()
+        elif isinstance(p, P.ShiftRegister):             # the chip, and a dot for each output, Q7 on the left
+            f.rect(cx - 30, cy - 12, 60, 24, 3)
+            f.no_stroke()
+            for k, bit in enumerate(p.outputs):
+                f.fill(*((235, 50, 40) if bit == "1" else (215, 210, 200)))
+                f.circle(cx - 24.5 + 7 * k, cy, 6)
+            f.stroke(*INK)
+            f.no_fill()
+        elif isinstance(p, P.MotorDriver):               # the chip, and its four outputs: H red, L blue, let go grey
+            f.rect(cx - 26, cy - 12, 52, 24, 3)
+            f.no_stroke()
+            for k, state in enumerate(p.outputs()):
+                f.fill(*{"H": (235, 50, 40), "L": (60, 110, 220)}.get(state, (215, 210, 200)))
+                f.circle(cx - 15 + 10 * k, cy, 7)
+            f.stroke(*INK)
+            f.no_fill()
+
+        elif isinstance(p, P.DarlingtonArray):            # the chip, and its board's LEDs for OUT1 to OUT4
+            f.rect(cx - 26, cy - 12, 52, 24, 3)
+            f.no_stroke()
+            for k, on in enumerate(p.on()[:4]):
+                f.fill(*((235, 50, 40) if on else (215, 210, 200)))
+                f.circle(cx - 15 + 10 * k, cy, 7)
+            f.stroke(*INK)
+            f.no_fill()
+        elif isinstance(p, P.Stepper):                    # its rotor, inside the gears: 5.625° a half step
+            f.circle(cx, cy, 30)
+            turn = math.radians(p.position * 360.0 / 64)
+            f.line(cx, cy, cx + 13 * math.cos(turn - math.pi / 2), cy + 13 * math.sin(turn - math.pi / 2))
         elif isinstance(p, P.LightSensor):
             f.rect(cx - 16, cy - 7, 32, 14)
             f.line(cx - 22, cy - 24, cx - 10, cy - 12)
@@ -780,7 +859,9 @@ def _kind_label(p, board="Nano"):
             "sound_sensor": "sound sensor", "soil_probe": "soil moisture probe", "ds3231": "clock (DS3231, I2C)",
             "mpu6050": "motion sensor (MPU-6050, I2C)", "ssd1306": "OLED display (SSD1306, I2C)",
             "lcd_i2c": "16x2 LCD, I2C backpack", "dht11": "temperature + humidity (DHT11)",
-            "slot_sensor": "slotted optical sensor", "line_sensor": "line sensor"}.get(p.kind, p.kind.replace("_", " "))
+            "slot_sensor": "slotted optical sensor", "line_sensor": "line sensor",
+            "74hc595": "shift register (74HC595)", "l293d": "motor driver (L293D)", "uln2003": "driver (ULN2003)",
+            "28byj48": "stepper (28BYJ-48)", "lcd1602": "16x2 LCD"}.get(p.kind, p.kind.replace("_", " "))
 
 
 def _value_label(p):
@@ -842,4 +923,14 @@ def _value_label(p):
 
     if isinstance(p, P.LineSensor):
         return "sees %s" % p.over
+
+    if isinstance(p, P.ShiftRegister):
+        return "shift " + format(p.shift, "08b")
+    if isinstance(p, P.MotorDriver):
+        return "L293D"
+
+    if isinstance(p, P.DarlingtonArray):
+        return "ULN2003"
+    if isinstance(p, P.Stepper):
+        return "28BYJ-48"
     return ""

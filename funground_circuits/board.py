@@ -540,6 +540,18 @@ class Nano:
                 counter["count"] += {"FALLING": falling, "RISING": rising, "CHANGE": falling + rising}[counter["edge"]]
             p.move(seconds)
 
+    def shift_out(self, data, clock, value, bit_order="MSBFIRST"):
+        """Send the eight bits of ``value`` out of pin ``data``, one at each rise of pin ``clock``, as Arduino's
+        ``shiftOut`` does: for each bit, ``data`` is written, then ``clock`` HIGH, then ``clock`` LOW. ``bit_order``:
+        "MSBFIRST" (bit 7 first) or "LSBFIRST" (bit 0 first)."""
+        if bit_order not in ("MSBFIRST", "LSBFIRST"):
+            raise ValueError("bit_order is MSBFIRST or LSBFIRST, not %r" % (bit_order,))
+        bits = range(7, -1, -1) if bit_order == "MSBFIRST" else range(8)
+        for k in bits:
+            self.write(data, int(value) >> k & 1)
+            self.write(clock, 1)
+            self.write(clock, 0)
+
     def volts(self, net):
         """The voltage at a net now: the circuit is solved again first, so a knob turned since is seen."""
         self._solve()

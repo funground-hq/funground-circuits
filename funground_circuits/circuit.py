@@ -85,6 +85,11 @@ class Circuit:
     def capacitor(self, a, b, farads, start_volts=0.0, name=None):
         return self.add(P.Capacitor(name or self._auto("C"), farads=farads, start_volts=start_volts), a, b)
 
+    def pixel_ring(self, vdd, din, gnd="GND", count=16, name=None):
+        """A ring of ``count`` WS2812B colour pixels (``RING1``, ...): VDD and GND power it, DIN takes colours from a
+        pin (through a resistor of a few hundred ohms, as is usual). Drive it with ``board.neopixel(pin, count)``."""
+        return self.add(P.PixelRing(name or self._auto("RING"), count=count), vdd, din, gnd)
+
     def records(self, board=False):
         """Every part's record (``Part.record``); the board's own parts too with ``board=True``."""
         return [p.record() for p in self.parts if board or not getattr(p, "board_part", False)]
@@ -534,6 +539,10 @@ class Result:
         elif isinstance(p, P.Potentiometer):
             text = ("%s is turned %d%% of the way; its wiper sits at %s." % (name, round(100 * p.turn),
                                                                             _si(r["wiper_volts"], "V")))
+        elif isinstance(p, P.PixelRing):
+            lit = sum(1 for rgb in p.pixels if any(rgb))
+            text = ("%s, a ring of %d colour pixels, has %d lit and draws %s from its supply at %s."
+                    % (name, p.count, lit, _si(r["amps"], "A"), _si(r["volts"], "V")))
         elif isinstance(p, P.Switch):
             text = "%s is %s: %s flows through it." % (name, "closed" if p.closed else "open", _si(r["amps"], "A"))
         else:

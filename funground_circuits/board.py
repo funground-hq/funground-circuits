@@ -278,6 +278,13 @@ class Nano:
         p.mode, p.level, p.duty, p.hertz = "output", 0, value / 255.0, PWM_HERTZ[number]
         self._solve()
 
+    def neopixel(self, name, count):
+        """A strip of ``count`` WS2812B pixels on pin ``name``, as ``Adafruit_NeoPixel strip(count, pin)``: its
+        ``set_pixel_color``, ``fill``, ``set_brightness`` and ``show``. The pin becomes an output, LOW."""
+        strip = NeoPixel(self, name, count)
+        self.write(strip.pin, 0)
+        return strip
+
     def digital_read(self, name):
         """1 or 0 from the pin's voltage, with the chip's thresholds. In between, the last reading stays."""
         name = self.pin(name).nodes[0]                     # an unwired pin becomes an input, read as it floats to 0
@@ -382,6 +389,120 @@ class Uno(Nano):
         self._follow_13()
         super().advance(seconds)
 
+
+
+def _hsv(hue, sat=255, val=255):
+    """(r, g, b) for a hue of 0 to 65535 round the colour wheel (red, yellow, green, cyan, blue, magenta), a saturation
+    and a value of 0 to 255: plain HSV, near Adafruit's ColorHSV but not its exact numbers."""
+    h = (hue % 65536) / 65536.0 * 6.0
+    k, frac = int(h), h - int(h)
+    v, s = val / 255.0, sat / 255.0
+    p, q, t = v * (1 - s), v * (1 - s * frac), v * (1 - s * (1 - frac))
+    rgb = [(v, t, p), (q, v, p), (p, v, t), (p, q, v), (t, p, v), (v, p, q)][k]
+    return tuple(int(round(255 * c)) for c in rgb)
+
+
+class NeoPixel:
+    """A strip of WS2812B pixels on one pin, as the Adafruit_NeoPixel library has it: set colours in a buffer, then
+    ``show()`` sends the whole frame. Make one with ``board.neopixel(pin, count)``.
+
+    ``show()`` checks the wiring and the voltages, sends ``count`` pixels of 24 bits (green, red, blue: ``frame``),
+    and holds the line LOW to latch them; the board's time moves on by all of it (``last_show_seconds``). The ring on
+    the pin then shows the colours. If it cannot, nothing is latched and ``problem`` says why."""
+
+    def __init__(self, board, pin, count):
+        self.board, self.pin, self.count = board, board._check(pin), int(count)
+        self.buffer = [(0, 0, 0)] * self.count
+        self.brightness = 255
+        self.problem = None
+        self.frame = b""
+        self.last_show_seconds = 0.0
+
+    @staticmethod
+    def color(r, g, b):
+        """The colour packed as one number, 0xRRGGBB, as ``strip.Color(r, g, b)``."""
+        return (int(r) & 255) << 16 | (int(g) & 255) << 8 | (int(b) & 255)
+
+    @staticmethod
+    def color_hsv(hue, sat=255, val=255):
+        """A colour round the wheel, packed (hue 0 to 65535), as ``strip.ColorHSV``."""
+        return NeoPixel.color(*_hsv(hue, sat, val))
+
+    def _scaled(self, rgb):
+        """The library scales each colour as it is set, by brightness + 1 out of 256 (255 leaves it as it is)."""
+        if self.brightness >= 255:
+            return tuple(rgb)
+        return tuple((c * (self.brightness + 1)) >> 8 for c in rgb)
+
+    def set_pixel_color(self, n, r, g=None, b=None):
+        """Pixel ``n``'s colour: ``(n, r, g, b)`` or ``(n, packed)``. Out of range does nothing, as the library."""
+        if g is None:
+            r, g, b = (r >> 16) & 255, (r >> 8) & 255, r & 255
+        if 0 <= n < self.count:
+            self.buffer[n] = self._scaled((min(255, max(0, int(r))), min(255, max(0, int(g))), min(255, max(0, int(b)))))
+
+    def fill(self, color=0, first=0, count=None):
+        last = self.count if count is None else min(self.count, first + count)
+        for n in range(first, last):
+            self.set_pixel_color(n, color)
+
+    def clear(self):
+        self.buffer = [(0, 0, 0)] * self.count
+
+    def set_brightness(self, value):
+        """0 to 255: colours set from now on are scaled by it (as the library, colours already set are not)."""
+        self.brightness = min(255, max(0, int(value)))
+
+    def get_pixel_color(self, n):
+        return self.color(*self.buffer[n]) if 0 <= n < self.count else 0
+
+    def num_pixels(self):
+        return self.count
+
+    def _ring(self):
+        """The ring whose DIN is on this pin, straight or through one resistor (the usual few hundred ohms)."""
+        c = self.board.circuit
+        near = {self.pin}
+        for p in c.parts:
+            if isinstance(p, P.Resistor) and self.pin in p.nodes:
+                near |= set(p.nodes)
+        rings = [p for p in c.parts if isinstance(p, P.PixelRing) and p.nodes[1] in near]
+        return rings[0] if rings else None
+
+    def show(self):
+        """Send the frame and latch it. Returns True if the ring took it."""
+        board, pin = self.board, self.pin
+        self.problem = None
+        ring = self._ring()
+        frame_seconds = self.count * P.PIXELS["bits_per_pixel"] * P.PIXELS["bit_seconds"]
+        self.frame = bytes(c for r, g, b in self.buffer for c in (g, r, b))
+        if ring is None:
+            self.problem = ("no pixel ring has its DIN on %s (straight, or through one resistor): the frame goes "
+                            "nowhere" % pin)
+        else:
+            board.write(pin, 1)                               # a HIGH on the data line, to check it reaches DIN
+            vdd = board.volts(ring.nodes[0]) - board.volts(ring.nodes[2])
+            din = board.volts(ring.nodes[1]) - board.volts(ring.nodes[2])
+            if vdd < P.PIXELS["min_supply_volts"]:
+                self.problem = ("%s's VDD is %.2f V, under the %.1f V its pixels need: it takes no colours"
+                                % (ring.name, vdd, P.PIXELS["min_supply_volts"]))
+            elif din < P.PIXELS["high_share"] * vdd:
+                self.problem = ("a HIGH on %s reaches %s's DIN at %.2f V, under %.1f of its VDD (%.2f V): the pixels "
+                                "cannot read the data" % (pin, ring.name, din, P.PIXELS["high_share"],
+                                                          P.PIXELS["high_share"] * vdd))
+        board.write(pin, 0)                                   # the line rests LOW, which latches the frame
+        board.advance(frame_seconds + P.PIXELS["reset_seconds"])
+        self.last_show_seconds = frame_seconds + P.PIXELS["reset_seconds"]
+        if self.problem:
+            return False
+        ring.latch(self.buffer)                               # pixels past a short frame keep their colours
+        board.now()
+        return True
+
+    def current(self):
+        """The ring's supply current now, in amps (None if no ring is on the pin)."""
+        ring = self._ring()
+        return None if ring is None else P.report(ring, self.board.result.solution)["amps"]
 
 BOARDS = {"nano": Nano, "uno": Uno}
 

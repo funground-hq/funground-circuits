@@ -448,5 +448,100 @@ class Capacitor(Part):
         return {"volts": v, "amps": i, "watts": v * i}
 
 
+
+# A ring of WS2812B colour pixels ("NeoPixels", FC-S-059, NEO): each pixel is three LEDs (green, red, blue) and a chip
+# that takes its colour from the data line and passes the rest on. Whole frames only: no bit's own waveform.
+PIXELS = {
+    "bit_seconds": 1.25e-6,       # datasheet: WS2812B, one bit every 1.25 µs (800 kHz)
+    "bits_per_pixel": 24,         # datasheet: 8 bits each of green, red and blue, in that order
+    "reset_seconds": 50e-6,       # datasheet: WS2812B, the line held LOW 50 µs latches the frame (newer parts: 280 µs)
+    "min_supply_volts": 3.5,      # datasheet: WS2812B, VDD 3.5 V to 5.3 V
+    "high_share": 0.7,            # datasheet: WS2812B, a HIGH on DIN is at least 0.7 x VDD
+    "channel_amps": 0.020,        # typical: about 20 mA a colour at full, 60 mA a pixel at full white
+    "rated_volts": 5.0,           # the supply the current above is for
+    "input_ohms": 1e8,            # assumed: DIN, a chip's input, as the board's own pins are taken
+}
+
+
+def _hex(rgb):
+    return "%02X%02X%02X" % tuple(rgb)
+
+
+@dataclass
+class PixelRing(Part):
+    """A ring of WS2812B colour pixels (a "NeoPixel" ring): VDD and GND power it, DIN takes the colours from a pin.
+
+    Each pixel lights in the colour last latched (``colors``, one "RRGGBB" a pixel, as a string). The ring draws
+    from VDD what its lit pixels need: about 20 mA for each colour at full, in proportion to how bright it is set,
+    so a whole ring at full white is close to a USB port's 500 mA. The board sends it colours a whole frame at a time
+    (``board.neopixel(pin, count)``, then ``.show()``), taking the time the frame takes on the wire."""
+    count: int = 16
+    colors: str = ""
+    kind = "pixel_ring"
+    terminals = ("vdd", "din", "gnd")
+    fidelity = "simplified"
+    assumptions = ("Whole frames only: each pixel takes 24 bits (green, red, blue) at 1.25 µs a bit, and a frame "
+                   "is latched once DIN has been held LOW for 50 µs; no bit's own waveform is solved. Each colour of "
+                   "each pixel draws its share of 20 mA at full, at 5 V, as a resistance from VDD to GND (so less if "
+                   "VDD sags; real pixels hold their current). DIN is a 100 megohm input; a HIGH on it must reach "
+                   "0.7 of VDD, and VDD at least 3.5 V, or no colour is taken.")
+    units = {"count": ("", "pixels on the ring"), "colors": ("", "each pixel's colour as RRGGBB, as last latched")}
+    sources = {"count": ("typical", "a common ring of sixteen"), "colors": ("ideal", "funground's default: all dark")}
+    model_values = (("bits_per_pixel", 24, "", 24), ("bit_seconds", 1.25, "µs", 1.25e-6),
+                    ("reset_seconds", 50, "µs", 50e-6), ("channel_amps", 20, "mA", 0.020),
+                    ("rated_volts", 5, "V", 5.0), ("input_ohms", 100, "megohm", 1e8), ("high_share", 0.7, "", 0.7),
+                    ("min_supply_volts", 3.5, "V", 3.5))
+    unknowns = ("How bright a colour looks is not known: the eye does not see the steps from dark to full as even, "
+                "and the three colours differ in brightness.",
+                "The current a dark pixel's chip draws is not known: here a dark ring draws nothing.",
+                "Rings differ in which colour order they take and in how long a LOW latches a frame: check yours.",
+                "Its DOUT is not modelled: one ring a pin, with nothing chained after it.")
+
+    def __post_init__(self):
+        self.count = int(self.count)
+        if self.count < 1:
+            raise ValueError("a ring has at least one pixel, not %r" % self.count)
+
+    def params(self):
+        return {"count": self.count, "colors": self.colors}
+
+    @property
+    def pixels(self):
+        """Each pixel's (red, green, blue), 0 to 255, as last latched; dark where nothing was latched."""
+        words = self.colors.split()
+        out = [tuple(int(w[k:k + 2], 16) for k in (0, 2, 4)) for w in words[:self.count]]
+        return out + [(0, 0, 0)] * (self.count - len(out))
+
+    def latch(self, pixels):
+        """Take a frame's colours: the first ``count`` of ``pixels``; pixels the frame did not reach keep theirs."""
+        now = self.pixels
+        for k, rgb in enumerate(list(pixels)[:self.count]):
+            now[k] = tuple(min(255, max(0, int(c))) for c in rgb)
+        self.colors = " ".join(_hex(rgb) for rgb in now)
+
+    @property
+    def load_amps(self):
+        """What the lit pixels draw at 5 V: each colour's share of 20 mA."""
+        return PIXELS["channel_amps"] * sum(sum(rgb) for rgb in self.pixels) / 255.0
+
+    def resistors(self):
+        vdd, din, gnd = self.nodes
+        amps = self.load_amps
+        load = PIXELS["rated_volts"] / amps if amps > 0 else 1.0 / GMIN
+        return [("load", vdd, gnd, load), ("din", din, gnd, PIXELS["input_ohms"])]
+
+    def stamp(self, s, x, t):
+        for _, a, b, ohms in self.resistors():
+            s.conductance(a, b, 1.0 / ohms)
+
+    def dc_paths(self):
+        return [(a, b) for _, a, b, _ in self.resistors()]
+
+    def report(self, sol):
+        vdd, din, gnd = self.nodes
+        v = _voltage(sol, vdd, gnd)
+        i = v / self.resistors()[0][3]
+        return {"volts": v, "amps": i, "watts": v * i}
+
 KINDS = {cls.kind: cls for cls in (Resistor, Switch, Potentiometer, LightSensor, VoltageSource, Diode, LED,
-                                   Capacitor)}
+                                   Capacitor, PixelRing)}

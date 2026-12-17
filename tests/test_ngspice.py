@@ -89,3 +89,15 @@ def test_pwm_through_an_rc_filter_agrees_with_ngspice():
         c.run(when - c.time)
         k = min(range(len(times)), key=lambda i: abs(times[i] - when))
         assert c["C1"].volts == pytest.approx(spice["f"][k], abs=0.01 * 5 * 64 / 255)
+
+
+def test_a_lit_pixel_ring_on_a_supply_agrees_with_ngspice():
+    """FC-S-059: a ring of half-bright pixels drawing from a battery with some resistance, its data line on a pin."""
+    c = circuits.Circuit()
+    uno = circuits.Uno(c)
+    c.battery("v", "GND", 5)
+    c.resistor("v", "vdd", 0.5)
+    c.resistor("D6", "din", 330)
+    ring = c.pixel_ring("vdd", "din")
+    ring.latch([(128, 64, 255)] * 16)
+    agree(c, 0.001)

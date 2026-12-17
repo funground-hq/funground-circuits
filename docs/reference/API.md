@@ -26,6 +26,7 @@ before the values are the nets its ends join, in order.
 | `c.potentiometer(a, wiper, b, ohms=10000, turn=0.5, name=None)` | end a, wiper, end b | `turn`: 0 puts the wiper at b, 1 at a |
 | `c.light_sensor(a, b, lux=300.0, name=None)` | a, b | `lux`: the light on it |
 | `c.capacitor(a, b, farads, start_volts=0.0, name=None)` | a, b | `farads`; `start_volts` its charge at the start |
+| `c.pixel_ring(vdd, din, gnd="GND", count=16, name=None)` | VDD, DIN, GND | a ring of WS2812B colour pixels (`RING1`...); `.pixels` its latched colours. Drive it with `nano.neopixel(pin, count)` |
 | `c.add(part, *nets)` *(developer)* | | any `Part` object |
 
 ```python
@@ -106,6 +107,7 @@ with `onboard_led`, the L light on D13.
 | `nano.analog_read(pin)` | 0 to 1023 from the pin's voltage (10 bits, 5 V reference) |
 | `nano.volts(net)` | the voltage at any net now |
 | `nano.advance(seconds)` | move the circuit's time on (capacitors charge) |
+| `nano.neopixel(pin, count)` | a strip of WS2812B pixels on `pin`, as `Adafruit_NeoPixel strip(count, pin)`: `set_pixel_color(n, r, g, b)` or `(n, packed)`, `fill(color, first, count)`, `clear()`, `set_brightness(0..255)`, `color(r, g, b)`, `color_hsv(hue)`, `get_pixel_color(n)`, `num_pixels()`. `show()` checks the wiring and voltages, sends the frame (green, red, blue; `strip.frame`), latches it and moves the board's time on by it (`strip.last_show_seconds`); `False` with `strip.problem` if the ring cannot take it. `strip.current()`: the ring's supply current |
 | `nano.now()` | solve for this moment without moving time; returns the Result (also `nano.result`) |
 | `nano.result` | the last `Result` |
 | `nano.pin(pin)` *(developer)* | the `Pin` part for a pin |

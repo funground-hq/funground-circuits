@@ -379,6 +379,18 @@ class Bench:
             f.line(cx + 12, cy - 10, cx + 20, cy - 18)
         elif isinstance(p, P.Diode):
             _diode(cx, cy)
+        elif isinstance(p, P.PixelRing):                # each pixel a dot round a circle, in the colour it latched
+            f.no_stroke()
+            f.fill(30, 30, 34)                          # the ring's dark board, so white pixels show
+            f.circle(cx, cy - 4, 46)
+            n = p.count
+            for k, rgb in enumerate(p.pixels):
+                angle = 2 * math.pi * k / n - math.pi / 2
+                x, y = cx + 17 * math.cos(angle), cy - 4 + 17 * math.sin(angle)
+                lit = any(rgb)
+                # drawn on a rough eye curve (a quarter of full looks about half as bright); only the picture
+                f.fill(*(tuple(round(40 + 215 * (c / 255) ** 0.45) for c in rgb) if lit else (60, 58, 58)))
+                f.circle(x, y, max(3, min(7, 90 / n)))
         elif isinstance(p, P.LightSensor):
             f.rect(cx - 16, cy - 7, 32, 14)
             f.line(cx - 22, cy - 24, cx - 10, cy - 12)
@@ -562,7 +574,8 @@ def _kind_label(p, board="Nano"):
         return "on the board"
     if isinstance(p, P.Switch) and p.momentary:
         return "push button"
-    return {"led": "LED", "light_sensor": "light sensor (LDR)"}.get(p.kind, p.kind.replace("_", " "))
+    names = {"led": "LED", "light_sensor": "light sensor (LDR)", "pixel_ring": "WS2812B pixel ring"}
+    return names.get(p.kind, p.kind.replace("_", " "))
 
 
 def _value_label(p):
@@ -578,4 +591,6 @@ def _value_label(p):
         return _si(p.volts, "V")
     if isinstance(p, P.Switch):
         return "closed" if p.closed else "open"
+    if isinstance(p, P.PixelRing):
+        return "%d pixels" % p.count
     return ""

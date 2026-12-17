@@ -58,6 +58,7 @@ A knob on A0 of a Nano, as saved:
 | `battery` | `plus`, `minus` | `volts`, `ohms` (internal) |
 | `diode` | `anode`, `cathode` | `saturation` (A), `emission` |
 | `led` | `anode`, `cathode` | `color`, `forward_volts` (at 10 mA) |
+| `pixel_ring` | `vdd`, `din`, `gnd` | `count`, `colors` (each pixel's latched colour as `RRGGBB`, space-separated) |
 | `capacitor` | `a`, `b` | `farads`, `start_volts` |
 
 ## Rules

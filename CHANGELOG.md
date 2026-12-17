@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **A ring of WS2812B colour pixels** (FC-S-059, NEO): `c.pixel_ring(vdd, din)` and `board.neopixel(pin, count)`,
+  the Adafruit_NeoPixel library's calls (`set_pixel_color`, `fill`, `set_brightness` scaling as the library does,
+  `show`). Whole frames: `show()` checks the ring is on the pin, VDD at least 3.5 V and a HIGH at DIN of 0.7 VDD, then
+  sends 24 bits a pixel in green-red-blue order at 1.25 µs a bit and latches after 50 µs LOW, moving the board's time
+  on by it. The ring draws 20 mA a colour at full from its supply, so a full-white ring of sixteen trips the USB
+  supply's 500 mA. A traced record, a bench card drawing the ring's colours, example 40 and lesson 37. Its firmware
+  side is not there yet: fg_link has no command for WS2812B pixels (DEV-28).
 - **An Uno** (FC-S-021, CIR-22): `circuits.Uno(circuit)`, the same chip as the Nano on the bigger board. A0 to A5
   only, the same PWM pins, 5 V and 3.3 V, and the L light driven through a buffer that follows pin 13, as on the R3.
   Its headers are listed in order as printed on the board, and `uno_picture.wiring_svg` draws them with a lead from

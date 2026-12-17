@@ -180,6 +180,8 @@ def test_only_the_bench_imports_funground_and_only_make_solids_imports_its_solid
                     continue
                 if path.name == "bench.py" and "solid" not in name:
                     continue
+                if name.startswith("funground.core_contracts"):    # optional: records use core's honest model if installed (#21)
+                    continue
                 fn = node
                 while fn in parents and not isinstance(fn, ast.FunctionDef):
                     fn = parents[fn]

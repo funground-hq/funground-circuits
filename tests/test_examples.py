@@ -44,3 +44,11 @@ def test_the_shift_register_example_latches_and_counts(capsys):
     assert "shifted, not latched:  ...##...  shift register holds 10110001" in out
     assert "latched:               #.##...#" in out and "count 5: .....#.#" in out
     assert "all eight: ########" in out and "puts out 23.8 mA at VCC" in out
+
+
+def test_the_stepper_example_turns_by_half_steps_and_misses_when_rushed(capsys):
+    runpy.run_path(str(EXAMPLES / "31_stepper.py"))
+    out = capsys.readouterr().out
+    assert "8 half steps, 2 ms apart:      8 half steps, shaft at 0.703°, missed 0" in out
+    assert "512 half steps, shaft at 45.0° (an eighth of a turn)" in out and "256 half steps, shaft at 22.5°" in out
+    assert "64 more with no delay:      moved 1, missed 24" in out

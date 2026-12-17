@@ -54,6 +54,8 @@ A knob on A0 of a Nano, as saved:
 | `resistor` | `a`, `b` | `ohms` |
 | `switch` | `a`, `b` | `closed` (bool), `momentary` (bool) |
 | `potentiometer` | `a`, `wiper`, `b` | `ohms`, `turn` (0 to 1; 0 is at `b`) |
+| `uln2003` | `gnd`, `com`, `in1` … `in7`, `out1` … `out7` | `input_ohms`, `on_ohms` |
+| `28byj48` | `common`, `a`, `b`, `c`, `d` | `coil_ohms` |
 | `74hc595` | `vcc`, `gnd`, `ser`, `srclk`, `rclk`, `oe`, `srclr`, `q0` … `q7`, `q7s` | `output_ohms` |
 | `light_sensor` | `a`, `b` | `lux`, `ohms_at_10_lux`, `gamma`, `dark_ohms` |
 | `battery` | `plus`, `minus` | `volts`, `ohms` (internal) |

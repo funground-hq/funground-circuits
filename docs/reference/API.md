@@ -25,6 +25,8 @@ before the values are the nets its ends join, in order.
 | `c.button(a, b, name=None)` | a, b | a switch that is closed only while held on the bench |
 | `c.potentiometer(a, wiper, b, ohms=10000, turn=0.5, name=None)` | end a, wiper, end b | `turn`: 0 puts the wiper at b, 1 at a |
 | `c.light_sensor(a, b, lux=300.0, name=None)` | a, b | `lux`: the light on it |
+| `c.uln2003(gnd, com, inputs, outputs, name=None)` | GND, COM, IN1–IN7, OUT1–OUT7 | a ULN2003 (`U1`, ...): an input HIGH joins its output to GND. `inputs` and `outputs` are lists of up to seven nets; inputs left out are tied to GND, outputs left out unwired. `part.on()` says which are on |
+| `c.stepper(common, a, b, c, d, name=None)` | red common, coils A–D | a 28BYJ-48 stepper (`M1`, ...). `part.position` counts half steps, `part.degrees` its shaft's angle (4096 half steps a turn), `part.missed` the steps it lost |
 | `c.shift_register(vcc, gnd, ser, srclk, rclk, q, oe="GND", srclr=None, q7s=None, name=None)` | VCC, GND, SER, SRCLK, RCLK, OE, SRCLR, Q0–Q7, Q7S | a 74HC595 (`U1`, ...); `q` is the nets of Q0 to Q7 (None or missing: left unwired); SRCLR is tied to VCC unless given. `part.outputs` is Q7 to Q0 as text (`-` while OE lets them go), `part.shift` and `part.storage` its two registers |
 | `c.capacitor(a, b, farads, start_volts=0.0, name=None)` | a, b | `farads`; `start_volts` its charge at the start |
 | `c.add(part, *nets)` *(developer)* | | any `Part` object |

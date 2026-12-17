@@ -294,6 +294,12 @@ class Bench:
                                         "output" else "reads %d" % self.nano._last_read.get(p.nodes[0], 0))
         elif isinstance(p, P.ShiftRegister):
             lines.append("out " + p.outputs)
+        elif isinstance(p, P.DarlingtonArray):
+            lines.append("on " + ("".join(str(k + 1) for k, v in enumerate(p.on()) if v) or "-"))
+        elif isinstance(p, P.Stepper):
+            lines[1:] = ["I  " + _si(r["amps"], "A"), "%d half steps" % p.position, "shaft %.1f°" % p.degrees]
+            if p.missed:
+                lines[0] = "missed %d steps" % p.missed
         else:
             lines.append("P  " + _si(r["watts"], "W"))
         if hasattr(self.result.solution, "pieces"):   # a pin is doing PWM: every meter shows the average, as a real one
@@ -390,6 +396,18 @@ class Bench:
                 f.circle(cx - 24.5 + 7 * k, cy, 6)
             f.stroke(*INK)
             f.no_fill()
+        elif isinstance(p, P.DarlingtonArray):            # the chip, and its board's LEDs for OUT1 to OUT4
+            f.rect(cx - 26, cy - 12, 52, 24, 3)
+            f.no_stroke()
+            for k, on in enumerate(p.on()[:4]):
+                f.fill(*((235, 50, 40) if on else (215, 210, 200)))
+                f.circle(cx - 15 + 10 * k, cy, 7)
+            f.stroke(*INK)
+            f.no_fill()
+        elif isinstance(p, P.Stepper):                    # its rotor, inside the gears: 5.625° a half step
+            f.circle(cx, cy, 30)
+            turn = math.radians(p.position * 360.0 / 64)
+            f.line(cx, cy, cx + 13 * math.cos(turn - math.pi / 2), cy + 13 * math.sin(turn - math.pi / 2))
         elif isinstance(p, P.LightSensor):
             f.rect(cx - 16, cy - 7, 32, 14)
             f.line(cx - 22, cy - 24, cx - 10, cy - 12)
@@ -573,7 +591,8 @@ def _kind_label(p, board="Nano"):
         return "on the board"
     if isinstance(p, P.Switch) and p.momentary:
         return "push button"
-    return {"led": "LED", "light_sensor": "light sensor (LDR)", "74hc595": "shift register (74HC595)"}.get(p.kind, p.kind.replace("_", " "))
+    return {"led": "LED", "light_sensor": "light sensor (LDR)", "74hc595": "shift register (74HC595)",
+            "uln2003": "driver (ULN2003)", "28byj48": "stepper (28BYJ-48)"}.get(p.kind, p.kind.replace("_", " "))
 
 
 def _value_label(p):
@@ -591,4 +610,8 @@ def _value_label(p):
         return "closed" if p.closed else "open"
     if isinstance(p, P.ShiftRegister):
         return "shift " + format(p.shift, "08b")
+    if isinstance(p, P.DarlingtonArray):
+        return "ULN2003"
+    if isinstance(p, P.Stepper):
+        return "28BYJ-48"
     return ""

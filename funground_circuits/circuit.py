@@ -92,6 +92,19 @@ class Circuit:
         return self.add(P.ShiftRegister(name), vcc, gnd, ser, srclk, rclk, oe, srclr or vcc, *outs,
                         q7s or "%s.Q7S" % name)
 
+    def uln2003(self, gnd, com, inputs, outputs, name=None):
+        """A ULN2003 (``U1``, ...): ``inputs`` and ``outputs`` are lists of up to seven nets, IN1/OUT1 first. Inputs
+        left out are tied to GND, outputs left out are unwired; COM goes to the loads' supply."""
+        name = name or self._auto("U")
+        ins = list(inputs) + ["GND"] * (7 - len(inputs))
+        outs = [n or "%s.OUT%d" % (name, k + 1) for k, n in enumerate(list(outputs) + [None] * (7 - len(outputs)))]
+        return self.add(P.DarlingtonArray(name), gnd, com, *ins, *outs)
+
+    def stepper(self, common, a, b, c, d, name=None):
+        """A 28BYJ-48 stepper motor (``M1``, ...): its red common wire, then coils A to D (blue, pink, yellow,
+        orange), as a ULN2003 board's OUT1 to OUT4 take them. ``part.position`` counts half steps."""
+        return self.add(P.Stepper(name or self._auto("M")), common, a, b, c, d)
+
     def potentiometer(self, a, wiper, b, ohms=10000, turn=0.5, name=None):
         return self.add(P.Potentiometer(name or self._auto("POT"), ohms=ohms, turn=turn), a, wiper, b)
 
@@ -576,6 +589,19 @@ class Result:
             else:
                 text += (" and shows %s on Q7 to Q0 (the last it latched). It puts out %s at VCC and takes %s at "
                          "GND." % (p.outputs, _si(r["source_amps"], "A"), _si(r["sink_amps"], "A")))
+        elif isinstance(p, P.DarlingtonArray):
+            on = [k + 1 for k, v in enumerate(p.on()) if v]
+            text = ("%s, a ULN2003, has %s on, joining %s to GND; the most any one takes is %s."
+                    % (name, ("OUT" + ", OUT".join(map(str, on))) if on else "no output",
+                       "them" if len(on) > 1 else "it" if on else "nothing", _si(r["amps"], "A")))
+        elif isinstance(p, P.Stepper):
+            on = "".join(k for k, v in zip("ABCD", p.coils(self.solution)) if v)
+            text = ("%s, a 28BYJ-48 stepper, has %s, and has turned %d half steps (%.1f° at its shaft) from where it "
+                    "started." % (name, ("coil%s %s on" % ("s" if len(on) > 1 else "", " and ".join(on))) if on
+                                  else "no coil on, so it holds nothing", p.position, p.degrees))
+            if p.missed:
+                text += (" It has missed %d step%s: its coils moved more than two half steps ahead of it, so it lost "
+                         "its place. Step more slowly: at least 2 ms between steps." % (p.missed, "s" * (p.missed > 1)))
         elif isinstance(p, P.LightSensor):
             text = ("%s sees %g lux, so its resistance is %s; %s flows through it with %s across it."
                     % (name, p.lux, _si(p.ohms, "Ω"), _si(r["amps"], "A"), _si(r["volts"], "V")))

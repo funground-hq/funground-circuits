@@ -1,0 +1,39 @@
+{
+  "schema": "funground-circuits/1",
+  "name": "Tilt",
+  "parts": [
+    {
+      "kind": "mpu6050",
+      "name": "IMU1",
+      "nodes": {
+        "vcc": "5V",
+        "gnd": "GND",
+        "sda": "A4",
+        "scl": "A5"
+      },
+      "params": {
+        "pitch": 20,
+        "roll": -60,
+        "turn_x": 0.0,
+        "turn_y": 0.0,
+        "turn_z": 90.0,
+        "celsius": 25.0,
+        "ad0": false
+      }
+    }
+  ],
+  "board": {
+    "type": "uno",
+    "onboard_led": false,
+    "pins": {
+      "A4": {
+        "mode": "input_pullup",
+        "level": 0
+      },
+      "A5": {
+        "mode": "input_pullup",
+        "level": 0
+      }
+    }
+  }
+}

@@ -1,0 +1,68 @@
+{
+  "schema": "funground-circuits/1",
+  "name": "Stepper",
+  "parts": [
+    {
+      "kind": "uln2003",
+      "name": "U1",
+      "nodes": {
+        "gnd": "GND",
+        "com": "5V",
+        "in1": "D8",
+        "in2": "D9",
+        "in3": "D10",
+        "in4": "D11",
+        "in5": "GND",
+        "in6": "GND",
+        "in7": "GND",
+        "out1": "blue",
+        "out2": "pink",
+        "out3": "yellow",
+        "out4": "orange",
+        "out5": "U1.OUT5",
+        "out6": "U1.OUT6",
+        "out7": "U1.OUT7"
+      },
+      "params": {
+        "input_ohms": 4139.784946236559,
+        "on_ohms": 9.0
+      }
+    },
+    {
+      "kind": "28byj48",
+      "name": "M1",
+      "nodes": {
+        "common": "5V",
+        "a": "blue",
+        "b": "pink",
+        "c": "yellow",
+        "d": "orange"
+      },
+      "params": {
+        "coil_ohms": 50.0
+      }
+    }
+  ],
+  "board": {
+    "type": "uno",
+    "onboard_led": false,
+    "pins": {
+      "D8": {
+        "mode": "output",
+        "level": 1
+      },
+      "D9": {
+        "mode": "output",
+        "level": 0
+      },
+      "D10": {
+        "mode": "output",
+        "level": 0
+      },
+      "D11": {
+        "mode": "output",
+        "level": 0
+      }
+    }
+  }
+}

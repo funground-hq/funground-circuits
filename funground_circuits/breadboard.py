@@ -424,11 +424,89 @@ def pin_xy(k):
     return 72.0, TOP + 34 + 22 * k
 
 
+# The Uno (FC-S-004e): drawn at the breadboard's own scale (0.1 inch = PITCH) and turned a quarter clockwise, so its
+# USB socket is at the top and its digital header faces the breadboard. Every header pin is where the R3 has it
+# (uno_picture.pin_positions, the shield grid), so a wire to "pin:D9" lands on the real ~9 hole.
+MM = PITCH / 2.54                               # drawing units a millimetre
+UNO_X0 = LEFT - 2 * PITCH - 53.3 * MM           # where the board's bottom edge (y = 0 mm) is drawn
+UNO_Y0 = TOP + 8 + 6.2 * MM                     # where its left edge (x = 0 mm, by the USB socket) is drawn
+UNO_ORDER = ("power", "analog", "digital high", "digital low")   # where a net on several pins (GND) is wired
+
+
+def uno_xy(x_mm, y_mm):
+    """A point on the Uno (mm from its bottom-left corner, USB on the left, as uno_picture counts) in drawing units."""
+    return UNO_X0 + y_mm * MM, UNO_Y0 + x_mm * MM
+
+
+def _is_uno(layout):
+    board = layout.circuit.board
+    return board is not None and getattr(board, "TYPE", None) == "uno"
+
+
+def board_picture(layout):
+    """What to draw for the circuit's board, the same for the SVG and the bench: None with no board, else a dict:
+
+    ``title``; ``outline`` (x, y, w, h); ``extras`` [(x, y, w, h, label)] (the Uno's USB socket and power jack);
+    ``pins`` [(x, y, label, net, end)] with ``end`` the wire end ("pin:D9") when a wire uses that pin, else None.
+
+    The Nano is a strip of the pins the wires use, in the order they first use them (its real pinout is a later
+    story). The Uno is the R3 itself: every header pin where the board has it."""
+    board = layout.circuit.board
+    if board is None:
+        return None
+    used = pin_ends(layout)
+    if not _is_uno(layout):
+        pins = [(*pin_xy(k), end[len(PIN):], end[len(PIN):], end) for k, end in enumerate(used)]
+        return {"title": board.TITLE, "outline": (16.0, TOP, 62.0, 22.0 * len(used) + 26), "extras": [],
+                "pins": pins}
+    from .board import header_net                 # here, not at the top: board imports circuit, as this does
+    from .uno_picture import BOARD_MM, JACK_MM, USB_MM, pin_positions
+    positions = pin_positions()
+    wanted = {end[len(PIN):]: end for end in used}
+    pins, taken = [], set()
+    for header in UNO_ORDER:
+        for label, x, y in positions[header]:
+            net = header_net(label)
+            end = wanted.get(net) if net not in taken else None
+            if end is not None:
+                taken.add(net)
+            pins.append((*uno_xy(x, y), label, net, end))
+    pins.sort(key=lambda p: (p[1], p[0]))
+    w, h = BOARD_MM
+
+    def rect(x, y, rw, rh, label):
+        x0, y0 = uno_xy(x, y)
+        return (x0, y0, rh * MM, rw * MM, label)
+
+    x0, y0 = uno_xy(0, 0)
+    return {"title": "Uno R3, turned: USB at the top", "outline": (x0, y0, h * MM, w * MM),
+            "extras": [rect(*USB_MM, "USB"), rect(*JACK_MM, "power jack")], "pins": pins}
+
+
+def board_pin_xy(layout):
+    """{wire end: (x, y)} for every board pin a wire uses."""
+    picture = board_picture(layout)
+    return {} if picture is None else {end: (x, y) for x, y, _l, _n, end in picture["pins"] if end}
+
+
 def end_xy(layout, end):
     """Where a wire's end is drawn: its hole, or its board pin."""
     if end.startswith(PIN):
-        return pin_xy(pin_ends(layout).index(end))
+        return board_pin_xy(layout)[end]
     return hole_xy(end)
+
+
+def bounds(layout):
+    """(x_min, y_min, x_max, y_max) of the board and the breadboard, in drawing units (the Uno lies left of x = 0)."""
+    x_min, y_min = 0.0, 0.0
+    x_max, y_max = LEFT + (COLUMNS + 1) * PITCH, TOP + 18 * PITCH
+    picture = board_picture(layout)
+    if picture is not None:
+        x, y, w, h = picture["outline"]
+        for ex, ey, ew, eh, _label in picture["extras"]:
+            y = min(y, ey)
+        x_min, y_max = min(x_min, x - 16), max(y_max, y + h + 8, picture["outline"][1] + h)
+    return x_min, y_min, x_max, y_max
 
 
 def glow_of(part, sol):
@@ -493,8 +571,9 @@ def svg(layout, result=None, title=None):
     use is labelled with its voltage, as a voltmeter from GND would read it. Refuses a layout that does not check."""
     layout.check()
     sol = result.solution if result is not None and getattr(result, "ok", False) else None
-    width = LEFT + (COLUMNS + 2) * PITCH + 230
-    out = [f'<text x="16" y="26" font-size="16" fill="#222">'
+    x_min, _y_min, x_max, y_max = bounds(layout)
+    width = x_max - x_min + PITCH + 230
+    out = [f'<text x="{x_min + 16:.0f}" y="26" font-size="16" fill="#222">'
            f'{escape(title or layout.name + ": on a breadboard")}</text>']
     # the board: body, channel, rails, holes
     x0, y0 = LEFT, TOP
@@ -521,27 +600,33 @@ def svg(layout, result=None, title=None):
         _, hy = hole_xy(row + "1")
         out.append(f'<text x="{x0 + 6:.0f}" y="{hy + 3:.1f}" font-size="8" fill="#777">{row}</text>')
 
-    # the board's pins, stacked on the left, in the order the wires first use them
-    pins = pin_ends(layout)
-    if pins:
-        board = type(layout.circuit.board).__name__
-        out.append(f'<rect x="16" y="{TOP:.0f}" width="62" height="{22 * len(pins) + 26:.0f}" rx="6" '
-                   f'fill="#1b7f8e"/>')
-        out.append(f'<text x="47" y="{TOP + 16:.0f}" font-size="11" fill="white" text-anchor="middle">'
-                   f'{escape(board)}</text>')
-        for k, end in enumerate(pins):
-            px, py = pin_xy(k)
-            out.append(f'<rect x="{px - 4:.0f}" y="{py - 4:.0f}" width="8" height="8" fill="#ffd400"/>'
-                       f'<text x="{px - 10:.0f}" y="{py + 4:.0f}" font-size="10" fill="white" text-anchor="end">'
-                       f'{escape(end[len(PIN):])}</text>')
-    pin_at = {end: pin_xy(k) for k, end in enumerate(pins)}
-
-    def end_xy(end):
-        return pin_at[end] if end.startswith(PIN) else hole_xy(end)
+    # the board: the Nano as a strip of the pins the wires use; the Uno with every header pin where the R3 has it
+    picture = board_picture(layout)
+    if picture is not None:
+        x, y, w, h = picture["outline"]
+        out.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="6" fill="#1b7f8e"/>')
+        for ex, ey, ew, eh, label in picture["extras"]:
+            out.append(f'<rect x="{ex:.1f}" y="{ey:.1f}" width="{ew:.1f}" height="{eh:.1f}" fill="#c9ced2" '
+                       f'stroke="#7a8288"/><text x="{ex + ew / 2:.1f}" y="{ey + eh / 2 + 4:.1f}" font-size="9" '
+                       f'text-anchor="middle" fill="#333">{escape(label)}</text>')
+        ty = y + 16 if not _is_uno(layout) else y + h - 12            # the Uno's USB socket is at its top
+        out.append(f'<text x="{x + w / 2:.1f}" y="{ty:.1f}" font-size="11" fill="white" text-anchor="middle">'
+                   f'{escape(picture["title"])}</text>')
+        uno = _is_uno(layout)
+        for px, py, label, _net, end in picture["pins"]:
+            fill = "#ffd400" if end else "#111"
+            out.append(f'<rect x="{px - 4:.1f}" y="{py - 4:.1f}" width="8" height="8" fill="{fill}"/>')
+            if end or uno:
+                right = uno and px > x + w / 2           # the digital header: labels inside, to its left
+                tx = px - 8 if (right or not uno) else px + 8
+                anchor = "end" if (right or not uno) else "start"
+                out.append(f'<text x="{tx:.1f}" y="{py + 3:.1f}" font-size="{10 if end else 7}" fill="white" '
+                           f'text-anchor="{anchor}">{escape(label)}</text>')
+    pin_at = board_pin_xy(layout)
 
     # wires
     for k, (a, b) in enumerate(layout.wires):
-        (ax, ay), (bx, by) = end_xy(a), end_xy(b)
+        (ax, ay), (bx, by) = [pin_at[e] if e.startswith(PIN) else hole_xy(e) for e in (a, b)]
         colour = WIRE_COLORS[k % len(WIRE_COLORS)]
         lift = -0.45 * PITCH if not (a.startswith(PIN) or b.startswith(PIN)) else 0
         mid = f"{(ax + bx) / 2:.1f},{min(ay, by) + lift:.1f}"
@@ -583,14 +668,15 @@ def svg(layout, result=None, title=None):
             y += 16
         panel_bottom = y
 
-    height = TOP + bh + 70
+    height = y_max + 70
     notes = status(layout, sol is not None)
     for k, line in enumerate(notes):
-        out.append(f'<text x="16" y="{TOP + bh + 30 + 16 * k:.0f}" font-size="11" fill="#555">{escape(line)}</text>')
+        out.append(f'<text x="{x_min + 16:.0f}" y="{y_max + 30 + 16 * k:.0f}" font-size="11" fill="#555">'
+                   f'{escape(line)}</text>')
     height = max(height + 16 * len(notes), panel_bottom + 20)
     head = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width:.0f}" height="{height:.0f}" '
-            f'viewBox="0 0 {width:.0f} {height:.0f}" font-family="Helvetica, Arial, sans-serif">',
-            '<rect width="100%" height="100%" fill="white"/>']
+            f'viewBox="{x_min:.0f} 0 {width:.0f} {height:.0f}" font-family="Helvetica, Arial, sans-serif">',
+            f'<rect x="{x_min:.0f}" width="{width:.0f}" height="{height:.0f}" fill="white"/>']
     return "\n".join(head + out + ["</svg>"])
 
 

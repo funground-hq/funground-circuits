@@ -1,0 +1,33 @@
+{
+  "schema": "funground-circuits/1",
+  "name": "lesson 4 on a simulated Nano",
+  "parts": [
+    {
+      "kind": "potentiometer",
+      "name": "POT1",
+      "nodes": {
+        "a": "5V",
+        "wiper": "A0",
+        "b": "GND"
+      },
+      "params": {
+        "ohms": 10000,
+        "turn": 0.6
+      }
+    }
+  ],
+  "board": {
+    "type": "nano",
+    "onboard_led": true,
+    "pins": {
+      "A0": {
+        "mode": "input",
+        "level": 0
+      },
+      "D13": {
+        "mode": "input",
+        "level": 0
+      }
+    }
+  }
+}

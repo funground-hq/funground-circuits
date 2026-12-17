@@ -1,0 +1,19 @@
+{
+  "schema": "funground-circuits-breadboard/1",
+  "circuit": "What went wrong?",
+  "breadboard": "half-size",
+  "parts": {
+    "no resistor": {"anode": "c5", "cathode": "c6"},
+    "R1": {"a": "c10", "b": "c14"},
+    "backwards": {"anode": "d15", "cathode": "d14"},
+    "loose wire": {"a": "c20", "b": "c24"}
+  },
+  "wires": [
+    ["pin:D9", "a5"],
+    ["a6", "T-6"],
+    ["pin:D10", "a10"],
+    ["a15", "T-15"],
+    ["pin:D11", "a20"],
+    ["pin:GND", "T-1"]
+  ]
+}

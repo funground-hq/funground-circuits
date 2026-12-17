@@ -1,0 +1,13 @@
+{
+  "schema": "funground-circuits-breadboard/1",
+  "circuit": "Counting presses",
+  "breadboard": "half-size",
+  "parts": {
+    "BTN1": {"a": "e10", "b": "f12"}
+  },
+  "wires": [
+    ["pin:D2", "a10"],
+    ["j12", "B-12"],
+    ["pin:GND", "B-1"]
+  ]
+}

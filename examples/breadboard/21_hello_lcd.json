@@ -1,0 +1,76 @@
+{
+  "schema": "funground-circuits/1",
+  "name": "Four displays, each with its own 4.7 kΩ pull-ups",
+  "parts": [
+    {
+      "kind": "i2c_lcd",
+      "name": "LCD1",
+      "nodes": {
+        "vcc": "5V",
+        "gnd": "GND",
+        "sda": "A4",
+        "scl": "A5"
+      },
+      "params": {
+        "address": 39,
+        "pullups": true
+      }
+    },
+    {
+      "kind": "i2c_lcd",
+      "name": "LCD2",
+      "nodes": {
+        "vcc": "5V",
+        "gnd": "GND",
+        "sda": "A4",
+        "scl": "A5"
+      },
+      "params": {
+        "address": 33,
+        "pullups": true
+      }
+    },
+    {
+      "kind": "i2c_lcd",
+      "name": "LCD3",
+      "nodes": {
+        "vcc": "5V",
+        "gnd": "GND",
+        "sda": "A4",
+        "scl": "A5"
+      },
+      "params": {
+        "address": 34,
+        "pullups": true
+      }
+    },
+    {
+      "kind": "i2c_lcd",
+      "name": "LCD4",
+      "nodes": {
+        "vcc": "5V",
+        "gnd": "GND",
+        "sda": "A4",
+        "scl": "A5"
+      },
+      "params": {
+        "address": 35,
+        "pullups": true
+      }
+    }
+  ],
+  "board": {
+    "type": "uno",
+    "onboard_led": true,
+    "pins": {
+      "A4": {
+        "mode": "input",
+        "level": 0
+      },
+      "A5": {
+        "mode": "input",
+        "level": 0
+      }
+    }
+  }
+}

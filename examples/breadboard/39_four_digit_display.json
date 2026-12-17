@@ -1,0 +1,676 @@
+{
+  "schema": "funground-circuits/1",
+  "name": "Minutes and seconds on four digits",
+  "parts": [
+    {
+      "kind": "resistor",
+      "name": "R a",
+      "nodes": {
+        "a": "D2",
+        "b": "display a"
+      },
+      "params": {
+        "ohms": 1200
+      }
+    },
+    {
+      "kind": "resistor",
+      "name": "R b",
+      "nodes": {
+        "a": "D3",
+        "b": "display b"
+      },
+      "params": {
+        "ohms": 1200
+      }
+    },
+    {
+      "kind": "resistor",
+      "name": "R c",
+      "nodes": {
+        "a": "D4",
+        "b": "display c"
+      },
+      "params": {
+        "ohms": 1200
+      }
+    },
+    {
+      "kind": "resistor",
+      "name": "R d",
+      "nodes": {
+        "a": "D5",
+        "b": "display d"
+      },
+      "params": {
+        "ohms": 1200
+      }
+    },
+    {
+      "kind": "resistor",
+      "name": "R e",
+      "nodes": {
+        "a": "D6",
+        "b": "display e"
+      },
+      "params": {
+        "ohms": 1200
+      }
+    },
+    {
+      "kind": "resistor",
+      "name": "R f",
+      "nodes": {
+        "a": "D7",
+        "b": "display f"
+      },
+      "params": {
+        "ohms": 1200
+      }
+    },
+    {
+      "kind": "resistor",
+      "name": "R g",
+      "nodes": {
+        "a": "D8",
+        "b": "display g"
+      },
+      "params": {
+        "ohms": 1200
+      }
+    },
+    {
+      "kind": "resistor",
+      "name": "R dp",
+      "nodes": {
+        "a": "D9",
+        "b": "display dp"
+      },
+      "params": {
+        "ohms": 1200
+      }
+    },
+    {
+      "kind": "segment",
+      "name": "display 1a",
+      "nodes": {
+        "anode": "display a",
+        "cathode": "D10"
+      },
+      "params": {
+        "color": "red",
+        "forward_volts": 2.0,
+        "display": "display",
+        "digit": 1,
+        "segment": "a",
+        "common": "cathode"
+      }
+    },
+    {
+      "kind": "segment",
+      "name": "display 1b",
+      "nodes": {
+        "anode": "display b",
+        "cathode": "D10"
+      },
+      "params": {
+        "color": "red",
+        "forward_volts": 2.0,
+        "display": "display",
+        "digit": 1,
+        "segment": "b",
+        "common": "cathode"
+      }
+    },
+    {
+      "kind": "segment",
+      "name": "display 1c",
+      "nodes": {
+        "anode": "display c",
+        "cathode": "D10"
+      },
+      "params": {
+        "color": "red",
+        "forward_volts": 2.0,
+        "display": "display",
+        "digit": 1,
+        "segment": "c",
+        "common": "cathode"
+      }
+    },
+    {
+      "kind": "segment",
+      "name": "display 1d",
+      "nodes": {
+        "anode": "display d",
+        "cathode": "D10"
+      },
+      "params": {
+        "color": "red",
+        "forward_volts": 2.0,
+        "display": "display",
+        "digit": 1,
+        "segment": "d",
+        "common": "cathode"
+      }
+    },
+    {
+      "kind": "segment",
+      "name": "display 1e",
+      "nodes": {
+        "anode": "display e",
+        "cathode": "D10"
+      },
+      "params": {
+        "color": "red",
+        "forward_volts": 2.0,
+        "display": "display",
+        "digit": 1,
+        "segment": "e",
+        "common": "cathode"
+      }
+    },
+    {
+      "kind": "segment",
+      "name": "display 1f",
+      "nodes": {
+        "anode": "display f",
+        "cathode": "D10"
+      },
+      "params": {
+        "color": "red",
+        "forward_volts": 2.0,
+        "display": "display",
+        "digit": 1,
+        "segment": "f",
+        "common": "cathode"
+      }
+    },
+    {
+      "kind": "segment",
+      "name": "display 1g",
+      "nodes": {
+        "anode": "display g",
+        "cathode": "D10"
+      },
+      "params": {
+        "color": "red",
+        "forward_volts": 2.0,
+        "display": "display",
+        "digit": 1,
+        "segment": "g",
+        "common": "cathode"
+      }
+    },
+    {
+      "kind": "segment",
+      "name": "display 1dp",
+      "nodes": {
+        "anode": "display dp",
+        "cathode": "D10"
+      },
+      "params": {
+        "color": "red",
+        "forward_volts": 2.0,
+        "display": "display",
+        "digit": 1,
+        "segment": "dp",
+        "common": "cathode"
+      }
+    },
+    {
+      "kind": "segment",
+      "name": "display 2a",
+      "nodes": {
+        "anode": "display a",
+        "cathode": "D11"
+      },
+      "params": {
+        "color": "red",
+        "forward_volts": 2.0,
+        "display": "display",
+        "digit": 2,
+        "segment": "a",
+        "common": "cathode"
+      }
+    },
+    {
+      "kind": "segment",
+      "name": "display 2b",
+      "nodes": {
+        "anode": "display b",
+        "cathode": "D11"
+      },
+      "params": {
+        "color": "red",
+        "forward_volts": 2.0,
+        "display": "display",
+        "digit": 2,
+        "segment": "b",
+        "common": "cathode"
+      }
+    },
+    {
+      "kind": "segment",
+      "name": "display 2c",
+      "nodes": {
+        "anode": "display c",
+        "cathode": "D11"
+      },
+      "params": {
+        "color": "red",
+        "forward_volts": 2.0,
+        "display": "display",
+        "digit": 2,
+        "segment": "c",
+        "common": "cathode"
+      }
+    },
+    {
+      "kind": "segment",
+      "name": "display 2d",
+      "nodes": {
+        "anode": "display d",
+        "cathode": "D11"
+      },
+      "params": {
+        "color": "red",
+        "forward_volts": 2.0,
+        "display": "display",
+        "digit": 2,
+        "segment": "d",
+        "common": "cathode"
+      }
+    },
+    {
+      "kind": "segment",
+      "name": "display 2e",
+      "nodes": {
+        "anode": "display e",
+        "cathode": "D11"
+      },
+      "params": {
+        "color": "red",
+        "forward_volts": 2.0,
+        "display": "display",
+        "digit": 2,
+        "segment": "e",
+        "common": "cathode"
+      }
+    },
+    {
+      "kind": "segment",
+      "name": "display 2f",
+      "nodes": {
+        "anode": "display f",
+        "cathode": "D11"
+      },
+      "params": {
+        "color": "red",
+        "forward_volts": 2.0,
+        "display": "display",
+        "digit": 2,
+        "segment": "f",
+        "common": "cathode"
+      }
+    },
+    {
+      "kind": "segment",
+      "name": "display 2g",
+      "nodes": {
+        "anode": "display g",
+        "cathode": "D11"
+      },
+      "params": {
+        "color": "red",
+        "forward_volts": 2.0,
+        "display": "display",
+        "digit": 2,
+        "segment": "g",
+        "common": "cathode"
+      }
+    },
+    {
+      "kind": "segment",
+      "name": "display 2dp",
+      "nodes": {
+        "anode": "display dp",
+        "cathode": "D11"
+      },
+      "params": {
+        "color": "red",
+        "forward_volts": 2.0,
+        "display": "display",
+        "digit": 2,
+        "segment": "dp",
+        "common": "cathode"
+      }
+    },
+    {
+      "kind": "segment",
+      "name": "display 3a",
+      "nodes": {
+        "anode": "display a",
+        "cathode": "D12"
+      },
+      "params": {
+        "color": "red",
+        "forward_volts": 2.0,
+        "display": "display",
+        "digit": 3,
+        "segment": "a",
+        "common": "cathode"
+      }
+    },
+    {
+      "kind": "segment",
+      "name": "display 3b",
+      "nodes": {
+        "anode": "display b",
+        "cathode": "D12"
+      },
+      "params": {
+        "color": "red",
+        "forward_volts": 2.0,
+        "display": "display",
+        "digit": 3,
+        "segment": "b",
+        "common": "cathode"
+      }
+    },
+    {
+      "kind": "segment",
+      "name": "display 3c",
+      "nodes": {
+        "anode": "display c",
+        "cathode": "D12"
+      },
+      "params": {
+        "color": "red",
+        "forward_volts": 2.0,
+        "display": "display",
+        "digit": 3,
+        "segment": "c",
+        "common": "cathode"
+      }
+    },
+    {
+      "kind": "segment",
+      "name": "display 3d",
+      "nodes": {
+        "anode": "display d",
+        "cathode": "D12"
+      },
+      "params": {
+        "color": "red",
+        "forward_volts": 2.0,
+        "display": "display",
+        "digit": 3,
+        "segment": "d",
+        "common": "cathode"
+      }
+    },
+    {
+      "kind": "segment",
+      "name": "display 3e",
+      "nodes": {
+        "anode": "display e",
+        "cathode": "D12"
+      },
+      "params": {
+        "color": "red",
+        "forward_volts": 2.0,
+        "display": "display",
+        "digit": 3,
+        "segment": "e",
+        "common": "cathode"
+      }
+    },
+    {
+      "kind": "segment",
+      "name": "display 3f",
+      "nodes": {
+        "anode": "display f",
+        "cathode": "D12"
+      },
+      "params": {
+        "color": "red",
+        "forward_volts": 2.0,
+        "display": "display",
+        "digit": 3,
+        "segment": "f",
+        "common": "cathode"
+      }
+    },
+    {
+      "kind": "segment",
+      "name": "display 3g",
+      "nodes": {
+        "anode": "display g",
+        "cathode": "D12"
+      },
+      "params": {
+        "color": "red",
+        "forward_volts": 2.0,
+        "display": "display",
+        "digit": 3,
+        "segment": "g",
+        "common": "cathode"
+      }
+    },
+    {
+      "kind": "segment",
+      "name": "display 3dp",
+      "nodes": {
+        "anode": "display dp",
+        "cathode": "D12"
+      },
+      "params": {
+        "color": "red",
+        "forward_volts": 2.0,
+        "display": "display",
+        "digit": 3,
+        "segment": "dp",
+        "common": "cathode"
+      }
+    },
+    {
+      "kind": "segment",
+      "name": "display 4a",
+      "nodes": {
+        "anode": "display a",
+        "cathode": "D13"
+      },
+      "params": {
+        "color": "red",
+        "forward_volts": 2.0,
+        "display": "display",
+        "digit": 4,
+        "segment": "a",
+        "common": "cathode"
+      }
+    },
+    {
+      "kind": "segment",
+      "name": "display 4b",
+      "nodes": {
+        "anode": "display b",
+        "cathode": "D13"
+      },
+      "params": {
+        "color": "red",
+        "forward_volts": 2.0,
+        "display": "display",
+        "digit": 4,
+        "segment": "b",
+        "common": "cathode"
+      }
+    },
+    {
+      "kind": "segment",
+      "name": "display 4c",
+      "nodes": {
+        "anode": "display c",
+        "cathode": "D13"
+      },
+      "params": {
+        "color": "red",
+        "forward_volts": 2.0,
+        "display": "display",
+        "digit": 4,
+        "segment": "c",
+        "common": "cathode"
+      }
+    },
+    {
+      "kind": "segment",
+      "name": "display 4d",
+      "nodes": {
+        "anode": "display d",
+        "cathode": "D13"
+      },
+      "params": {
+        "color": "red",
+        "forward_volts": 2.0,
+        "display": "display",
+        "digit": 4,
+        "segment": "d",
+        "common": "cathode"
+      }
+    },
+    {
+      "kind": "segment",
+      "name": "display 4e",
+      "nodes": {
+        "anode": "display e",
+        "cathode": "D13"
+      },
+      "params": {
+        "color": "red",
+        "forward_volts": 2.0,
+        "display": "display",
+        "digit": 4,
+        "segment": "e",
+        "common": "cathode"
+      }
+    },
+    {
+      "kind": "segment",
+      "name": "display 4f",
+      "nodes": {
+        "anode": "display f",
+        "cathode": "D13"
+      },
+      "params": {
+        "color": "red",
+        "forward_volts": 2.0,
+        "display": "display",
+        "digit": 4,
+        "segment": "f",
+        "common": "cathode"
+      }
+    },
+    {
+      "kind": "segment",
+      "name": "display 4g",
+      "nodes": {
+        "anode": "display g",
+        "cathode": "D13"
+      },
+      "params": {
+        "color": "red",
+        "forward_volts": 2.0,
+        "display": "display",
+        "digit": 4,
+        "segment": "g",
+        "common": "cathode"
+      }
+    },
+    {
+      "kind": "segment",
+      "name": "display 4dp",
+      "nodes": {
+        "anode": "display dp",
+        "cathode": "D13"
+      },
+      "params": {
+        "color": "red",
+        "forward_volts": 2.0,
+        "display": "display",
+        "digit": 4,
+        "segment": "dp",
+        "common": "cathode"
+      }
+    },
+    {
+      "kind": "switch",
+      "name": "slow",
+      "nodes": {
+        "a": "A0",
+        "b": "GND"
+      },
+      "params": {
+        "closed": false,
+        "momentary": false
+      }
+    }
+  ],
+  "board": {
+    "type": "uno",
+    "onboard_led": true,
+    "pins": {
+      "D2": {
+        "mode": "output",
+        "level": 1
+      },
+      "D3": {
+        "mode": "output",
+        "level": 1
+      },
+      "D4": {
+        "mode": "output",
+        "level": 1
+      },
+      "D5": {
+        "mode": "output",
+        "level": 1
+      },
+      "D6": {
+        "mode": "output",
+        "level": 1
+      },
+      "D7": {
+        "mode": "output",
+        "level": 1
+      },
+      "D8": {
+        "mode": "output",
+        "level": 0
+      },
+      "D9": {
+        "mode": "output",
+        "level": 0
+      },
+      "D10": {
+        "mode": "output",
+        "level": 1
+      },
+      "D11": {
+        "mode": "output",
+        "level": 1
+      },
+      "D12": {
+        "mode": "output",
+        "level": 1
+      },
+      "D13": {
+        "mode": "output",
+        "level": 0
+      },
+      "A0": {
+        "mode": "input_pullup",
+        "level": 0
+      }
+    }
+  }
+}

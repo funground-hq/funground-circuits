@@ -95,7 +95,7 @@ and no Rust. Without Repath, a circuit tells you how to get it;
 | 7 | [`07_mistakes.py`](examples/07_mistakes.py) | no resistor, an LED backwards, a loose wire: found and explained |
 | 8 | [`08_board_lesson_simulated.py`](examples/08_board_lesson_simulated.py) | funground's board lesson 4 on a simulated Nano |
 | 9 | [`09_fade.py`](examples/09_fade.py) | a knob dimming an LED with PWM (`analog_write`) |
-| | [`breadboard/draw.py`](examples/breadboard/draw.py) | lessons 1 to 4 on a breadboard, from each circuit document and the layout beside it |
+| | [`breadboard/draw.py`](examples/breadboard/draw.py) | every lesson's circuit on a breadboard, from its document and the layout beside it (the Uno with its real headers) |
 | | [`breadboard/night_light_bench.py`](examples/breadboard/night_light_bench.py) | the night light live on the bench, drawn on its breadboard (B for the cards) |
 
 | | |
@@ -105,7 +105,7 @@ and no Rust. Without Repath, a circuit tells you how to get it;
 
 ## What it does not do (yet)
 
-Inductors, transistors, motors and op-amps (Repath has them; they are not wired in yet); moving parts on the breadboard with the mouse (the first lessons' breadboards are drawn, as pictures and live on the bench) or a schematic; Arduino C
+Inductors, transistors, motors and op-amps (Repath has them; they are not wired in yet); moving parts on the breadboard with the mouse (every lesson's breadboard is drawn, as a picture and live on the bench) or a schematic; Arduino C
 programs. See [Architecture § 9](docs/developer/Architecture.md#9-what-is-deliberately-not-here-yet).
 
 ## Licence and credits

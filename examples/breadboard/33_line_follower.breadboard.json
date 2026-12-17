@@ -1,0 +1,17 @@
+{
+  "schema": "funground-circuits-breadboard/1",
+  "circuit": "Line follower",
+  "breadboard": "half-size",
+  "parts": {
+    "LEFT": {"vcc": "T+2", "gnd": "T-2", "do": "b3", "ao": "b1"},
+    "RIGHT": {"vcc": "T+3", "gnd": "T-3", "do": "b4", "ao": "b2"}
+  },
+  "wires": [
+    ["pin:5V", "T+1"],
+    ["pin:GND", "T-1"],
+    ["pin:A0", "a1"],
+    ["pin:A1", "a2"],
+    ["pin:D4", "a3"],
+    ["pin:D5", "a4"]
+  ]
+}

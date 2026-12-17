@@ -213,3 +213,18 @@ def test_the_lesson_files_open_live_on_the_bench():
     c = fc.Circuit.from_dict(json.loads(document.read_text(encoding="utf-8")))
     bench = fc.Bench(c.board, breadboard=BB.Layout.load(BB.beside(str(document)), c))
     assert bench.view == "breadboard" and bench.result.ok
+
+
+@pytest.mark.skipif(not LESSONS.is_dir(), reason="no examples folder here")
+def test_an_uno_lesson_on_the_bench_draws_its_headers_and_parts_are_still_found(monkeypatch):
+    pytest.importorskip("funground")
+    os.environ["FUNGROUND_HEADLESS"] = "1"
+    document = LESSONS / "12_uno.json"
+    c = fc.Circuit.from_dict(json.loads(document.read_text(encoding="utf-8")))
+    bench = fc.Bench(c.board, breadboard=BB.Layout.load(BB.beside(str(document)), c))
+    x_min = bench._pane_bounds()[0]
+    assert x_min < 0                                                  # the Uno lies left of the breadboard
+    point(monkeypatch, bench, "LED1")
+    assert bench.selected is c["LED1"]
+    x, y = bench._pane_xy(*BB.end_xy(bench.breadboard, "pin:D9"))
+    assert bench.x + 16 <= x < bench._pane_xy(BB.LEFT, BB.TOP)[0]     # the ~9 pin, on the Uno, left of the board

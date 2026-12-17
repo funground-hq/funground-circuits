@@ -1,0 +1,28 @@
+{
+  "schema": "funground-circuits/1",
+  "name": "Counting presses",
+  "parts": [
+    {
+      "kind": "switch",
+      "name": "BTN1",
+      "nodes": {
+        "a": "D2",
+        "b": "GND"
+      },
+      "params": {
+        "closed": false,
+        "momentary": true
+      }
+    }
+  ],
+  "board": {
+    "type": "nano",
+    "onboard_led": true,
+    "pins": {
+      "D13": {
+        "mode": "input",
+        "level": 0
+      }
+    }
+  }
+}

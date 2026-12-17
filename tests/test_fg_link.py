@@ -144,13 +144,11 @@ def test_a_timed_tone_ends_by_itself_and_leaves_the_pin_low():
     assert ask(link, clock, "PWM 3 10") == ["OK PWM 3 10"]                 # Timer2 is free again
 
 
-def test_what_the_simulation_cannot_do_is_refused_in_the_same_form_and_left_out_of_caps():
-    _, link, clock, _, _ = bench()
-    for word, what in FG.NOT_SIMULATED.items():
-        line = word + " 1 2 3 4 5"
-        (reply,) = ask(link, clock, line)
-        assert reply == f"ERR {line} not simulated: it needs {what}, and the simulation has none (CAPS lists what it does)"
-        assert word not in FG.CAPS.split()
+def test_every_command_of_the_firmware_is_simulated_and_in_caps():
+    """Integration branch: PULSE, SHIFT, STEP, DHT and I2C are wired (tests/test_integration_evidence.py)."""
+    assert FG.NOT_SIMULATED == {}
+    assert FG.CAPS.split() == ["CAPS", "DOUT", "DIN", "AIN", "PWM", "TONE", "SERVO", "WATCH", "PULSE", "SHIFT", "STEP",
+                               "DHT", "I2C", "COUNT"]
 
 
 # --- reports the board makes by itself ---------------------------------------------------------------------------

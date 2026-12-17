@@ -33,7 +33,7 @@ clock[0] += 0.1
 port.in_waiting
 say("PWM 9 200")                                # the sketch heard A0 drop, so it lights the LED
 say("PWM 13 200")                               # a mistake: 13 cannot dim
-say("PULSE 7 6")                                # not on this simulated board
+say("PULSE 7 6")                                # no HC-SR04 on this bench: no echo, so -1
 say("STOP")
 
 print(serial.links[0].transcript_text())

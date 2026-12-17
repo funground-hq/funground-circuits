@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Circuits over time** (FC-S-028, CIR-12): every capacitor's time constant is a line in `Result.assumptions()`,
+  `time constant, C1: τ = R × C = …`, with R the resistance the capacitor actually sees (a divider halves it), and
+  `Result.time_constants()` gives the numbers. The scope gets a **time base**: `Bench(..., scope_time_base=0.1)` is
+  100 ms a division, ten across, with grid lines at fixed circuit times; on the shared clock a division is a whole
+  number of steps. Lesson 14, *Smoothing PWM*, builds an RC filter (`examples/15_smoothing_pwm.py`).
 - **An Uno** (FC-S-021, CIR-22): `circuits.Uno(circuit)`, the same chip as the Nano on the bigger board. A0 to A5
   only, the same PWM pins, 5 V and 3.3 V, and the L light driven through a buffer that follows pin 13, as on the R3.
   Its headers are listed in order as printed on the board, and `uno_picture.wiring_svg` draws them with a lead from

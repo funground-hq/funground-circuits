@@ -1,0 +1,15 @@
+{
+  "schema": "funground-circuits-breadboard/1",
+  "circuit": "Clock on an I2C LCD",
+  "breadboard": "half-size",
+  "parts": {
+    "RTC": {"vcc": "T+2", "gnd": "T-2", "sda": "b1", "scl": "b2"},
+    "LCD1": {"vcc": "T+3", "gnd": "T-3", "sda": "c1", "scl": "c2"}
+  },
+  "wires": [
+    ["pin:5V", "T+1"],
+    ["pin:GND", "T-1"],
+    ["pin:A4", "a1"],
+    ["pin:A5", "a2"]
+  ]
+}

@@ -1,0 +1,57 @@
+{
+  "schema": "funground-circuits/1",
+  "name": "Indoors and out",
+  "parts": [
+    {
+      "kind": "resistor",
+      "name": "R pull-up",
+      "nodes": {
+        "a": "5V",
+        "b": "D2"
+      },
+      "params": {
+        "ohms": 4700
+      }
+    },
+    {
+      "kind": "ds18b20",
+      "name": "indoors",
+      "nodes": {
+        "vdd": "5V",
+        "dq": "D2",
+        "gnd": "GND"
+      },
+      "params": {
+        "celsius": 21.0,
+        "bits": 12,
+        "converted": 85.0,
+        "module": false
+      }
+    },
+    {
+      "kind": "ds18b20",
+      "name": "outdoors",
+      "nodes": {
+        "vdd": "5V",
+        "dq": "D2",
+        "gnd": "GND"
+      },
+      "params": {
+        "celsius": 4.0,
+        "bits": 12,
+        "converted": 85.0,
+        "module": false
+      }
+    }
+  ],
+  "board": {
+    "type": "uno",
+    "onboard_led": true,
+    "pins": {
+      "D2": {
+        "mode": "input",
+        "level": 0
+      }
+    }
+  }
+}

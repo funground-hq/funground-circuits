@@ -1,0 +1,14 @@
+{
+  "schema": "funground-circuits-breadboard/1",
+  "circuit": "Distance",
+  "breadboard": "half-size",
+  "parts": {
+    "US1": {"vcc": "T+2", "trig": "b2", "echo": "b1", "gnd": "T-2"}
+  },
+  "wires": [
+    ["pin:5V", "T+1"],
+    ["pin:GND", "T-1"],
+    ["pin:D10", "a1"],
+    ["pin:D9", "a2"]
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "schema": "funground-circuits/1",
+  "name": "Wheel speed",
+  "parts": [
+    {
+      "kind": "slot_sensor",
+      "name": "U1",
+      "nodes": {
+        "vcc": "5V",
+        "gnd": "GND",
+        "out": "D2"
+      },
+      "params": {
+        "slots": 20,
+        "turns_per_second": 5.0,
+        "phase": 0.7500000000000007
+      }
+    }
+  ],
+  "board": {
+    "type": "uno",
+    "onboard_led": false,
+    "pins": {
+      "D2": {
+        "mode": "input",
+        "level": 0
+      }
+    }
+  }
+}

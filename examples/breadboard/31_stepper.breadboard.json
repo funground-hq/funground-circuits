@@ -1,0 +1,17 @@
+{
+  "schema": "funground-circuits-breadboard/1",
+  "circuit": "Stepper",
+  "breadboard": "half-size",
+  "parts": {
+    "U1": {"gnd": "T-2", "com": "T+2", "in1": "b7", "in2": "b8", "in3": "b5", "in4": "b6", "in5": "T-3", "in6": "T-4", "in7": "T-5", "out1": "a1", "out2": "a3", "out3": "a4", "out4": "a2", "out5": "a9", "out6": "a10", "out7": "a11"},
+    "M1": {"common": "T+3", "a": "b1", "b": "b3", "c": "b4", "d": "b2"}
+  },
+  "wires": [
+    ["pin:GND", "T-1"],
+    ["pin:5V", "T+1"],
+    ["pin:D10", "a5"],
+    ["pin:D11", "a6"],
+    ["pin:D8", "a7"],
+    ["pin:D9", "a8"]
+  ]
+}

@@ -1,0 +1,75 @@
+{
+  "schema": "funground-circuits/1",
+  "name": "Big loads",
+  "parts": [
+    {
+      "kind": "battery",
+      "name": "B1",
+      "nodes": {
+        "plus": "12V",
+        "minus": "GND"
+      },
+      "params": {
+        "volts": 12,
+        "ohms": 0.0
+      }
+    },
+    {
+      "kind": "resistor",
+      "name": "LAMP",
+      "nodes": {
+        "a": "12V",
+        "b": "k"
+      },
+      "params": {
+        "ohms": 12.0
+      }
+    },
+    {
+      "kind": "1n4007",
+      "name": "D1",
+      "nodes": {
+        "anode": "k",
+        "cathode": "12V"
+      },
+      "params": {
+        "saturation": 7.02767e-09,
+        "emission": 1.80803
+      }
+    },
+    {
+      "kind": "resistor",
+      "name": "RB",
+      "nodes": {
+        "a": "D9",
+        "b": "b"
+      },
+      "params": {
+        "ohms": 1000.0
+      }
+    },
+    {
+      "kind": "tip120",
+      "name": "Q1",
+      "nodes": {
+        "collector": "k",
+        "base": "b",
+        "emitter": "GND"
+      },
+      "params": {
+        "beta": 50.0,
+        "saturation": 1e-12
+      }
+    }
+  ],
+  "board": {
+    "type": "uno",
+    "onboard_led": false,
+    "pins": {
+      "D9": {
+        "mode": "output",
+        "level": 1
+      }
+    }
+  }
+}

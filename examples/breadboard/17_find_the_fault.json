@@ -1,0 +1,41 @@
+{
+  "schema": "funground-circuits/1",
+  "name": "dark LED",
+  "parts": [
+    {
+      "kind": "battery",
+      "name": "B1",
+      "nodes": {
+        "plus": "plus",
+        "minus": "GND"
+      },
+      "params": {
+        "volts": 9,
+        "ohms": 0.0
+      }
+    },
+    {
+      "kind": "resistor",
+      "name": "R1",
+      "nodes": {
+        "a": "plus",
+        "b": "a"
+      },
+      "params": {
+        "ohms": 470
+      }
+    },
+    {
+      "kind": "led",
+      "name": "LED1",
+      "nodes": {
+        "anode": "GND",
+        "cathode": "a"
+      },
+      "params": {
+        "color": "red",
+        "forward_volts": 2.0
+      }
+    }
+  ]
+}

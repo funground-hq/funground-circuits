@@ -1,0 +1,16 @@
+{
+  "schema": "funground-circuits-breadboard/1",
+  "circuit": "An infrared remote lamp",
+  "breadboard": "half-size",
+  "parts": {
+    "receiver": {"out": "b2", "gnd": "T-2", "vcc": "T+2"},
+    "lamp": {"anode": "b1", "cathode": "T-3"},
+    "R lamp": {"a": "b3", "b": "a1"}
+  },
+  "wires": [
+    ["pin:GND", "T-1"],
+    ["pin:5V", "T+1"],
+    ["pin:D2", "a2"],
+    ["pin:D9", "a3"]
+  ]
+}

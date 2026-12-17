@@ -1,0 +1,36 @@
+{
+  "schema": "funground-circuits/1",
+  "name": "A clock",
+  "parts": [
+    {
+      "kind": "ds3231",
+      "name": "RTC1",
+      "nodes": {
+        "vcc": "5V",
+        "gnd": "GND",
+        "sda": "A4",
+        "scl": "A5"
+      },
+      "params": {
+        "time": "2026-06-17 07:30:00",
+        "weekday": 3,
+        "set_at": 10.0,
+        "celsius": 25.0
+      }
+    }
+  ],
+  "board": {
+    "type": "uno",
+    "onboard_led": false,
+    "pins": {
+      "A4": {
+        "mode": "input_pullup",
+        "level": 0
+      },
+      "A5": {
+        "mode": "input_pullup",
+        "level": 0
+      }
+    }
+  }
+}

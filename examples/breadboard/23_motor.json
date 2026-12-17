@@ -1,0 +1,81 @@
+{
+  "schema": "funground-circuits/1",
+  "name": "Motor",
+  "parts": [
+    {
+      "kind": "battery",
+      "name": "B1",
+      "nodes": {
+        "plus": "6V",
+        "minus": "GND"
+      },
+      "params": {
+        "volts": 6,
+        "ohms": 0.0
+      }
+    },
+    {
+      "kind": "dc_motor",
+      "name": "M1",
+      "nodes": {
+        "plus": "6V",
+        "minus": "k"
+      },
+      "params": {
+        "ohms": 2.5,
+        "henries": 0.001,
+        "k": 0.005,
+        "inertia": 1e-06,
+        "friction": 6.25e-07,
+        "load_torque": 0.0,
+        "stalled": false
+      }
+    },
+    {
+      "kind": "1n4007",
+      "name": "D1",
+      "nodes": {
+        "anode": "k",
+        "cathode": "6V"
+      },
+      "params": {
+        "saturation": 7.02767e-09,
+        "emission": 1.80803
+      }
+    },
+    {
+      "kind": "resistor",
+      "name": "RB",
+      "nodes": {
+        "a": "D9",
+        "b": "b"
+      },
+      "params": {
+        "ohms": 1000
+      }
+    },
+    {
+      "kind": "tip120",
+      "name": "Q1",
+      "nodes": {
+        "collector": "k",
+        "base": "b",
+        "emitter": "GND"
+      },
+      "params": {
+        "beta": 50.0,
+        "saturation": 1e-12
+      }
+    }
+  ],
+  "board": {
+    "type": "uno",
+    "onboard_led": false,
+    "pins": {
+      "D9": {
+        "mode": "output",
+        "level": 1
+      }
+    }
+  }
+}

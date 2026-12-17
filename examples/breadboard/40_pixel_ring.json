@@ -1,0 +1,73 @@
+{
+  "schema": "funground-circuits/1",
+  "name": "A ring of colour pixels",
+  "parts": [
+    {
+      "kind": "resistor",
+      "name": "R data",
+      "nodes": {
+        "a": "D6",
+        "b": "din"
+      },
+      "params": {
+        "ohms": 330
+      }
+    },
+    {
+      "kind": "pixel_ring",
+      "name": "ring",
+      "nodes": {
+        "vdd": "5V",
+        "din": "din",
+        "gnd": "GND"
+      },
+      "params": {
+        "count": 16,
+        "colors": "7F1800 7F4700 7F7700 577F00 287F00 007F08 007F38 007F67 00677F 00387F 00087F 28007F 57007F 7F0077 7F0047 7F0018"
+      }
+    },
+    {
+      "kind": "potentiometer",
+      "name": "brightness",
+      "nodes": {
+        "a": "5V",
+        "wiper": "A0",
+        "b": "GND"
+      },
+      "params": {
+        "ohms": 10000,
+        "turn": 0.5
+      }
+    },
+    {
+      "kind": "switch",
+      "name": "white",
+      "nodes": {
+        "a": "D2",
+        "b": "GND"
+      },
+      "params": {
+        "closed": false,
+        "momentary": false
+      }
+    }
+  ],
+  "board": {
+    "type": "uno",
+    "onboard_led": true,
+    "pins": {
+      "D6": {
+        "mode": "output",
+        "level": 0
+      },
+      "A0": {
+        "mode": "input",
+        "level": 0
+      },
+      "D2": {
+        "mode": "input_pullup",
+        "level": 0
+      }
+    }
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "schema": "funground-circuits-breadboard/1",
+  "circuit": "LCD",
+  "breadboard": "half-size",
+  "parts": {
+    "CONTRAST": {"a": "T+2", "wiper": "a2", "b": "T-2"},
+    "LCD1": {"vss": "T-3", "vdd": "T+3", "vo": "b2", "rs": "b4", "rw": "T-4", "e": "b3", "d0": "a9", "d1": "a10", "d2": "a11", "d3": "a12", "d4": "b8", "d5": "b7", "d6": "b6", "d7": "b5"},
+    "LCD1 R8": {"a": "T+4", "b": "a1"},
+    "LCD1 backlight": {"anode": "b1", "cathode": "T-5"}
+  },
+  "wires": [
+    ["pin:5V", "T+1"],
+    ["pin:GND", "T-1"],
+    ["pin:D11", "a3"],
+    ["pin:D12", "a4"],
+    ["pin:D2", "a5"],
+    ["pin:D3", "a6"],
+    ["pin:D4", "a7"],
+    ["pin:D5", "a8"]
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "schema": "funground-circuits/1",
+  "name": "A knob that turns forever",
+  "parts": [
+    {
+      "kind": "rotary_encoder",
+      "name": "K1",
+      "nodes": {
+        "vcc": "5V",
+        "gnd": "GND",
+        "clk": "D2",
+        "dt": "D3",
+        "sw": "D4"
+      },
+      "params": {
+        "steps": 0,
+        "pressed": false
+      }
+    }
+  ],
+  "board": {
+    "type": "uno",
+    "onboard_led": true,
+    "pins": {
+      "D2": {
+        "mode": "input",
+        "level": 0
+      },
+      "D3": {
+        "mode": "input",
+        "level": 0
+      },
+      "D4": {
+        "mode": "input_pullup",
+        "level": 0
+      }
+    }
+  }
+}

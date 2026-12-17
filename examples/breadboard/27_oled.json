@@ -1,0 +1,50 @@
+{
+  "schema": "funground-circuits/1",
+  "name": "OLED",
+  "parts": [
+    {
+      "kind": "ssd1306",
+      "name": "OLED1",
+      "nodes": {
+        "vcc": "5V",
+        "gnd": "GND",
+        "sda": "A4",
+        "scl": "A5"
+      },
+      "params": {
+        "sa0": false
+      }
+    },
+    {
+      "kind": "potentiometer",
+      "name": "POT1",
+      "nodes": {
+        "a": "5V",
+        "wiper": "A0",
+        "b": "GND"
+      },
+      "params": {
+        "ohms": 10000,
+        "turn": 0.5
+      }
+    }
+  ],
+  "board": {
+    "type": "uno",
+    "onboard_led": false,
+    "pins": {
+      "A4": {
+        "mode": "input_pullup",
+        "level": 0
+      },
+      "A5": {
+        "mode": "input_pullup",
+        "level": 0
+      },
+      "A0": {
+        "mode": "input",
+        "level": 0
+      }
+    }
+  }
+}

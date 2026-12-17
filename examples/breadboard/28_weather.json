@@ -1,0 +1,31 @@
+{
+  "schema": "funground-circuits/1",
+  "name": "Weather",
+  "parts": [
+    {
+      "kind": "dht11",
+      "name": "DHT1",
+      "nodes": {
+        "vcc": "5V",
+        "data": "D2",
+        "gnd": "GND"
+      },
+      "params": {
+        "celsius": 8,
+        "humidity": 35,
+        "module": true,
+        "powered_at": 0.0
+      }
+    }
+  ],
+  "board": {
+    "type": "uno",
+    "onboard_led": false,
+    "pins": {
+      "D2": {
+        "mode": "input_pullup",
+        "level": 0
+      }
+    }
+  }
+}

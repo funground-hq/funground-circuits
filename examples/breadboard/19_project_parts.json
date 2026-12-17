@@ -1,0 +1,76 @@
+{
+  "schema": "funground-circuits/1",
+  "name": "Thermometer with a dial and an alarm",
+  "parts": [
+    {
+      "kind": "tmp36",
+      "name": "TEMP1",
+      "nodes": {
+        "vs": "5V",
+        "out": "A0",
+        "gnd": "GND"
+      },
+      "params": {
+        "celsius": 35
+      }
+    },
+    {
+      "kind": "servo",
+      "name": "SERVO1",
+      "nodes": {
+        "plus": "5V",
+        "gnd": "GND",
+        "signal": "D9"
+      },
+      "params": {
+        "load": "stalled",
+        "angle": 90.0
+      }
+    },
+    {
+      "kind": "resistor",
+      "name": "R1",
+      "nodes": {
+        "a": "D8",
+        "b": "p"
+      },
+      "params": {
+        "ohms": 100
+      }
+    },
+    {
+      "kind": "piezo",
+      "name": "PZ1",
+      "nodes": {
+        "a": "p",
+        "b": "GND"
+      },
+      "params": {
+        "farads": 2e-08,
+        "start_volts": 0.0
+      }
+    }
+  ],
+  "board": {
+    "type": "uno",
+    "onboard_led": false,
+    "pins": {
+      "A0": {
+        "mode": "input",
+        "level": 0
+      },
+      "D9": {
+        "mode": "output",
+        "level": 0,
+        "duty": 0.10830937499999999,
+        "hertz": 50.0
+      },
+      "D8": {
+        "mode": "output",
+        "level": 0,
+        "duty": 0.5,
+        "hertz": 880.0
+      }
+    }
+  }
+}

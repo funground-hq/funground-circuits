@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **The DS18B20's error, noise and response** (CIR-16, part 4 of 4): `error_celsius` reads off (its datasheet
+  allows 0.5 °C from −10 to 85 °C); `noise=True` makes each conversion wander by 0.03 °C rms before rounding
+  (typical); `respond=True` follows the air with a 60 s time constant (typical). Its range and conversion time were
+  already its datasheet's. All off by default. The arithmetic is `funground_circuits.sensing`, shared with the
+  LDR's (#67), the TMP36's and HC-SR04's (#68) and the DHT11's (#69).
 - **Circuits over time** (FC-S-028, CIR-12): every capacitor's time constant is a line in `Result.assumptions()`,
   `time constant, C1: τ = R × C = …`, with R the resistance the capacitor actually sees (a divider halves it), and
   `Result.time_constants()` gives the numbers. The scope gets a **time base**: `Bench(..., scope_time_base=0.1)` is

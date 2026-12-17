@@ -20,6 +20,8 @@ import math
 import random
 from dataclasses import dataclass, field
 
+from .sensing import Figure, Lag, Noise, saturate
+
 THERMAL_VOLTAGE = 1.380649e-23 * 300.15 / 1.602176634e-19   # kT/q at 27 °C (25.865 mV), as SPICE uses
 GMIN = 1e-12                     # a tiny leak (siemens) across every junction and open gap, so no node is ever cut off
 
@@ -3015,7 +3017,13 @@ class TemperatureProbe(Part):
     The board asks every sensor on the wire to convert (``board.ds18b20_request``), waits up to 750 ms at 12 bits, then
     reads each one by its address (``board.ds18b20_read``). ``celsius`` is what it feels; ``converted`` is the last
     temperature it worked out, 85 °C from power-up until its first conversion. ``serial`` makes its address (none:
-    from its name). ``module=True``: on a breakout board with its own 4.7 kilohm pull-up."""
+    from its name). ``module=True``: on a breakout board with its own 4.7 kilohm pull-up.
+
+    Its range, error, noise and response (CIR-16, :data:`FIGURES`): it keeps to -55 to 125 °C; ``error_celsius``
+    reads that much off (its datasheet: within 0.5 °C from -10 to 85 °C); ``noise=True`` makes each conversion
+    wander by 0.03 °C rms before rounding (typical, from ``seed``); ``respond=True`` makes it follow the air with a
+    time constant of a minute (typical, its small package in still air). Its delay is its conversion time, already
+    modelled. Off by default: it measures exactly, at once."""
     celsius: float = DS18B20["celsius"]
     bits: int = DS18B20["bits"]
     converted: float = DS18B20["power_on_celsius"]
@@ -3023,15 +3031,22 @@ class TemperatureProbe(Part):
     module: bool = False
     pullup_ohms: float = DS18B20["pullup_ohms"]
     standby_ohms: float = DS18B20["standby_ohms"]
+    error_celsius: float = 0.0
+    respond: bool = False
+    noise: bool = False
+    seed: int = 0
     min_volts = DS18B20["min_volts"]
     kind = "ds18b20"
     terminals = ("vdd", "dq", "gnd")
     fidelity = "simplified"
     assumptions = ("Simplified: a protocol-level one-wire device, read at the level of whole commands, not bits. A "
                    "conversion takes its datasheet's longest time, 750 ms at 12 bits and half as long for each bit "
-                   "less, down to 93.75 ms at 9; it measures what it feels when asked, exactly, with none of its "
-                   "error (up to 0.5 °C), rounded to its step (0.0625 °C at 12 bits, 0.5 °C at 9) and kept in its "
-                   "range (-55 to 125 °C). Until its first conversion it reads 85 °C. A read by address takes the "
+                   "less, down to 93.75 ms at 9; it measures what it feels when asked, ``error_celsius`` off (its "
+                   "datasheet allows 0.5 °C from -10 to 85 °C, 2 °C beyond), rounded to its step (0.0625 °C at 12 "
+                   "bits, 0.5 °C at 9) and kept in its range (-55 to 125 °C). With ``noise``, each conversion "
+                   "wanders by 0.03 °C rms before rounding (typical; assumed). With ``respond``, what it feels "
+                   "follows the air with a 60 s time constant (typical for its small package in still air; "
+                   "assumed); otherwise at once. Until its first conversion it reads 85 °C. A read by address takes the "
                    "board 12 ms of circuit time (a reset, the address, nine bytes back, about 70 µs a bit). On the "
                    "circuit: its standby draw (5 megohms, 1 µA at 5 V; the 1 mA it draws converting is not on the "
                    "circuit) and, on a module, its 4.7 kilohm pull-up on DQ. Parasite power (VDD to GND) is not "
@@ -3040,14 +3055,21 @@ class TemperatureProbe(Part):
              "converted": ("°C", "the last temperature it worked out"),
              "serial": ("", "the 48 bits of its address after the family code"),
              "module": ("", "on a breakout board, with a pull-up on DQ"),
-             "pullup_ohms": ("Ω", "a module's pull-up on DQ"), "standby_ohms": ("Ω", "its standby draw, as a resistance")}
+             "pullup_ohms": ("Ω", "a module's pull-up on DQ"), "standby_ohms": ("Ω", "its standby draw, as a resistance"),
+             "error_celsius": ("°C", "how far off it reads"),
+             "respond": ("", "follows a change slowly, as a real one"), "noise": ("", "its noise on every reading"),
+             "seed": ("", "where its noise starts")}
     sources = {"celsius": ("typical", "funground's default: a room"),
                "bits": ("datasheet", "its resolution at power-up"),
                "converted": ("datasheet", "its temperature register at power-up"),
                "serial": ("ideal", "funground's default: made from its name"),
                "module": ("typical", "the bare sensor, or a waterproof probe, with a pull-up of your own"),
                "pullup_ohms": ("datasheet", "the pull-up its datasheet shows"),
-               "standby_ohms": ("datasheet", "its standby current, about 1 µA")}
+               "standby_ohms": ("datasheet", "its standby current, about 1 µA"),
+               "error_celsius": ("ideal", "funground's default: none (its datasheet allows 0.5 °C)"),
+               "respond": ("ideal", "funground's default: at once"),
+               "noise": ("ideal", "funground's default: no noise"),
+               "seed": ("ideal", "funground's default: 0")}
     model_values = (("convert_ms_12", 750, "ms", 0.75), ("bits_12", 12, "bits", 12), ("convert_ms_9", 93.75, "ms",
                     0.09375), ("bits_9", 9, "bits", 9), ("error_celsius", 0.5, "°C", 0.5),
                     ("step_12", 0.0625, "°C", 0.0625), ("step_9", 0.5, "°C", 0.5),
@@ -3055,22 +3077,54 @@ class TemperatureProbe(Part):
                     ("power_on_celsius", 85, "°C", 85.0), ("read_ms", 12, "ms", 0.012), ("bytes", 9, "", 9),
                     ("bit_us", 70, "µs", 70e-6), ("standby_ohms", 5, "MΩ", 5e6), ("standby", 1, "µA", 1e-6),
                     ("supply", 5, "V", 5.0), ("converting", 1, "mA", 1e-3), ("pullup_ohms", 4.7, "kΩ", 4700.0),
-                    ("min_volts", 3, "V", 3.0))
-    unknowns = ("Its own error, within its datasheet's limit, is not modelled: a real one reads a little off, and "
-                "each one by a different amount.",
-                "How long it takes to follow a change of temperature is not modelled: a real one, in a probe, lags.",
+                    ("min_volts", 3, "V", 3.0), ("accurate_low", -10, "°C", -10.0),
+                    ("accurate_high", 85, "°C", 85.0), ("error_beyond", 2, "°C", 2.0), ("noise", 0.03, "°C", 0.03),
+                    ("time_constant", 60, "s", 60.0))
+    unknowns = ("How far off a given one reads, within its datasheet's limit, is not known: each differs.",
+                "How fast it follows the air depends on how it is mounted (a steel probe, in water or in air); the "
+                "figure is a guess for one case.",
                 "The wire's length and the bits' timing are not modelled: a long wire with too weak a pull-up fails "
                 "on a real board and not here.")
+
+    FIGURES = {
+        "low": Figure(-55.0, "°C", "datasheet", "DS18B20: -55 to +125 °C"),
+        "high": Figure(125.0, "°C", "datasheet", "DS18B20: -55 to +125 °C"),
+        "accuracy": Figure(0.5, "°C", "datasheet", "DS18B20: within 0.5 °C from -10 to +85 °C"),
+        "convert_12": Figure(0.75, "s", "datasheet", "DS18B20: conversion at most 750 ms at 12 bits"),
+        "convert_9": Figure(0.09375, "s", "datasheet", "DS18B20: 93.75 ms at 9 bits"),
+        "power_on": Figure(85.0, "°C", "datasheet", "DS18B20: its temperature register at power-up"),
+        "noise": Figure(0.03, "°C rms", "typical", "assumed: about half its 12-bit step"),
+        "time_constant": Figure(60.0, "s", "typical", "its small package (TO-92) in still air (assumed; a probe in water is far quicker)"),
+    }
 
     def __post_init__(self):
         self.done_at = None                            # circuit time its conversion in progress ends
         self.pending = None                            # what that conversion will give
+        self._lag = Lag(self.FIGURES["time_constant"].value)
+        self._noise = Noise(self.seed)
+        self._sensed = None                            # what it feels now, while responding or noisy
 
     def params(self):
         out = {"celsius": self.celsius, "bits": self.bits, "converted": self.converted, "module": self.module}
         if self.serial is not None:
             out["serial"] = self.serial
+        if self.error_celsius or self.respond or self.noise or self.seed:    # a document without them reads as before
+            out.update(error_celsius=self.error_celsius, respond=self.respond, noise=self.noise, seed=self.seed)
         return out
+
+    def sense_at(self, time):
+        """The circuit's time is ``time`` (the circuit calls this before each solve, the board when it asks for a
+        conversion): move its response on, and draw its noise for this moment."""
+        if not (self.respond or self.noise):
+            self._sensed = None
+            self._lag.reset()
+            return
+        c = self.celsius + self.error_celsius
+        if self.respond:
+            c = self._lag.follow(c, time)
+        if self.noise:
+            c += self._noise.at(time, self.FIGURES["noise"].value)
+        self._sensed = c
 
     @property
     def address(self):
@@ -3094,8 +3148,10 @@ class TemperatureProbe(Part):
         return DS18B20["convert_seconds"][self.bits]
 
     def measure(self):
-        """What a conversion now gives: what it feels, kept in its range and rounded to its step."""
-        c = min(DS18B20["max_celsius"], max(DS18B20["min_celsius"], self.celsius))
+        """What a conversion now gives: what it feels (with its error, and while responding or noisy, where it has
+        got to), kept in its range and rounded to its step."""
+        c = self._sensed if self._sensed is not None else self.celsius + self.error_celsius
+        c = saturate(c, self.FIGURES["low"].value, self.FIGURES["high"].value)
         return round(c / self.step) * self.step
 
     def scratchpad(self):

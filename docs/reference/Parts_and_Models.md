@@ -60,6 +60,17 @@ Maxim's datasheet:
 - On the circuit: its standby draw (1 µA), and with `module=True` a 4.7 kΩ pull-up on DQ.
 - A bus with no pull-up, a sensor with too little on VDD, and parasite power (VDD to GND, not simulated) each give
   −127 °C and a reason in `board.onewire_problem`.
+
+Its error, noise and response (CIR-16; each figure labelled, all off by default, so a plain DS18B20 measures exactly
+and at once):
+
+| Figure | Value | Label | Keyword |
+|---|---|---|---|
+| Range | −55 to 125 °C: beyond it, it gives the edge | datasheet | always |
+| Accuracy | within ±0.5 °C from −10 to 85 °C | datasheet | `error_celsius=` (how far off this one reads) |
+| Noise | 0.03 °C rms before rounding, a fresh draw each conversion | typical | `noise=True`, `seed=` |
+| Response | follows the air with a 60 s time constant (its small package in still air) | typical | `respond=True` |
+| Delay | its conversion, 93.75 to 750 ms; 85 °C until the first | datasheet | always |
 - It reads exactly: a real one can be 0.5 °C off, and lags. Checked against ngspice.
 
 ## Potentiometer (knob) · `ideal`

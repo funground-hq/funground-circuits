@@ -56,7 +56,7 @@ before the values are the nets its ends join, in order.
 | `c.ultrasonic(vcc, trig, echo, gnd, distance_cm=100.0, name=None)` | vcc, trig, echo, gnd | an HC-SR04 distance sensor (`US1`, ...); `None` means nothing in range; Repath only |
 | `c.i2c_lcd(vcc, gnd, sda, scl, address=0x27, pullups=True, name=None)` | vcc, gnd, sda, scl | a 16×2 display on an I2C backpack (`LCD1`, ...), with its own 4.7 kΩ pull-ups unless `pullups=False`; a compiled sketch fills it (`firmware.run`); Repath only |
 | `c.rotary_encoder(vcc, gnd, clk, dt, sw, name=None)` | VCC, GND, CLK (A), DT (B), SW (push) | a rotary encoder module (`K1`...): `.turn(clicks, seconds=None)` turns it in the circuit's time, `.pressed` pushes the knob, `.clicks` and `.steps` say where it is |
-| `c.ds18b20(vdd, dq, gnd, celsius=22.0, module=False, name=None)` | VDD, DQ, GND | a DS18B20 temperature sensor (`T1`...). Many can share one DQ, with one 4.7 kΩ pull-up to VDD (`module=True`: a breakout board that has one) |
+| `c.ds18b20(vdd, dq, gnd, celsius=22.0, module=False, error_celsius=0.0, respond=False, noise=False, seed=0, name=None)` | VDD, DQ, GND | a DS18B20 temperature sensor (`T1`...). Many can share one DQ, with one 4.7 kΩ pull-up to VDD (`module=True`: a breakout board that has one). The error, noise (`seed`) and response are off by default (CIR-16) |
 | `c.add(part, *nets)` *(developer)* | | any `Part` object |
 
 ```python

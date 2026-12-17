@@ -144,11 +144,16 @@ class Circuit:
         return self.add(P.LcdBackpack(name or self._auto("LCD"), address=address, contrast=contrast),
                         vcc, gnd, sda, scl)
 
-    def dht11(self, vcc, data, gnd, celsius=22.0, humidity=45.0, module=True, name=None):
+    def dht11(self, vcc, data, gnd, celsius=22.0, humidity=45.0, module=True, error_celsius=0.0, error_humidity=0.0,
+              respond=False, noise=False, seed=0, name=None):
         """A DHT11 temperature and humidity sensor (``DHT1``, ...), on a module with a 10 kilohm pull-up on DATA
-        (``module=False``: the bare sensor). Read it with ``board.dht_read(pin)``; it is powered from now."""
+        (``module=False``: the bare sensor). Read it with ``board.dht_read(pin)``; it is powered from now.
+        ``error_celsius`` and ``error_humidity`` read that far off; ``noise`` makes each reading wander (from
+        ``seed``); ``respond`` follows a change with time constants of 15 s (temperature) and 10 s (humidity)."""
         return self.add(P.HumiditySensor(name or self._auto("DHT"), celsius=celsius, humidity=humidity, module=module,
-                                         powered_at=self.time), vcc, data, gnd)
+                                         powered_at=self.time, error_celsius=error_celsius,
+                                         error_humidity=error_humidity, respond=respond, noise=noise, seed=seed),
+                        vcc, data, gnd)
 
     def potentiometer(self, a, wiper, b, ohms=10000, turn=0.5, name=None):
         return self.add(P.Potentiometer(name or self._auto("POT"), ohms=ohms, turn=turn), a, wiper, b)
@@ -298,6 +303,7 @@ class Circuit:
 
         With a switching pin (PWM) it is the average over one period, as a meter shows it.
         """
+        self._sense()
         problems = self._check_before_solving()
         if any(p.kind in ("short", "no_ground") for p in problems):
             return Result(self, None, problems)
@@ -321,6 +327,7 @@ class Circuit:
         """
         if not any(_remembers(p) for p in self.parts):
             return self.solve()
+        self._sense()
         problems = self._check_before_solving()
         if any(p.kind in ("short", "no_ground") for p in problems):
             return Result(self, None, problems)
@@ -346,6 +353,7 @@ class Circuit:
         equal steps of that size instead. With a switching pin (PWM) the run stops at every edge, and the Result is
         the average over the run, as a meter shows it.
         """
+        self._sense()
         problems = self._check_before_solving()
         if any(p.kind in ("short", "no_ground") for p in problems):
             return Result(self, None, problems)
@@ -506,6 +514,12 @@ class Circuit:
         """Everything a learner or a sketch can change: when it differs from the last run's, a step starts afresh."""
         return (self.revision, tuple((p.name, p.nodes, repr(sorted(p.params().items())), p.state())
                                      for p in self.parts))
+
+    def _sense(self):
+        """Tell each sensor the circuit's time, so it can answer as it would now (its response and noise, CIR-16)."""
+        for p in self.parts:
+            if hasattr(p, "sense"):
+                p.sense(self.time)
 
     def _start_or_continue(self, caps):
         """The stepping state, kept between runs while nothing changes; started afresh when anything has changed."""

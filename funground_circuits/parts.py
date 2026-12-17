@@ -20,6 +20,8 @@ import math
 import random
 from dataclasses import dataclass, field
 
+from .sensing import Figure, Lag, Noise, saturate
+
 THERMAL_VOLTAGE = 1.380649e-23 * 300.15 / 1.602176634e-19   # kT/q at 27 °C (25.865 mV), as SPICE uses
 GMIN = 1e-12                     # a tiny leak (siemens) across every junction and open gap, so no node is ever cut off
 
@@ -1907,13 +1909,24 @@ class HumiditySensor(Part):
     temperature (whole °C, then tenths), and a checksum, the low byte of the other four added up. FC-S-046 (CIR-5).
 
     ``celsius`` and ``humidity`` are what it feels. It answers once it has been powered a second (``powered_at`` is
-    when that began, in the circuit's time), and at most once a second."""
+    when that began, in the circuit's time), and at most once a second.
+
+    Its range, error, noise and response (CIR-16, :data:`FIGURES`): it sends 0 to 50 °C and 20 to 90 %, in whole
+    numbers; ``error_celsius`` and ``error_humidity`` read that much off (its datasheet: within 2 °C and 5 %);
+    ``noise=True`` makes each reading wander (typical: 0.5 °C and 1 % rms, from ``seed``); ``respond=True`` makes it
+    follow a change with time constants of 10 s for humidity (datasheet) and 15 s for temperature (typical). Off by
+    default: it reads exactly, at once."""
     celsius: float = DHT11["celsius"]
     humidity: float = DHT11["humidity"]
     module: bool = True
     powered_at: float = 0.0
     pullup_ohms: float = DHT11["pullup_ohms"]
     supply_ohms: float = DHT11["supply_ohms"]
+    error_celsius: float = 0.0
+    error_humidity: float = 0.0
+    respond: bool = False
+    noise: bool = False
+    seed: int = 0
     min_volts = 3.0                                    # its datasheet's lowest VCC
     settle_seconds = 1.0                               # after power, and between two readings
     kind = "dht11"
@@ -1921,32 +1934,86 @@ class HumiditySensor(Part):
     fidelity = "simplified"
     assumptions = ("Simplified: a protocol-level one-wire device. It answers a read with five bytes: humidity and "
                    "temperature in whole numbers, rounded and kept in its range (20 to 90 % humidity, 0 to 50 °C), "
-                   "their tenths as 0, and the checksum. It reads exactly, with none of its error (up to 5 % "
-                   "humidity and 2 °C), and at once: a real one takes a while to follow a change. It does not answer "
-                   "in its first second of power, nor a second read within a second of the last. A read takes the "
-                   "board 23 ms of circuit time (an 18 ms start signal, then its answer). On the circuit: its standby "
-                   "draw (50 kilohms, 100 µA at 5 V) and, on a module, its 10 kilohm pull-up on DATA.")
+                   "their tenths as 0, and the checksum. It reads ``error_humidity`` and ``error_celsius`` off (its "
+                   "datasheet allows 5 % humidity and 2 °C). With ``noise``, each reading wanders by 1 % humidity and "
+                   "0.5 °C rms before rounding (typical; assumed), a fresh draw each read. With ``respond``, it "
+                   "follows a change with a time constant of 10 s for humidity (its datasheet's typical, in moving "
+                   "air) and 15 s for temperature (assumed, within its datasheet's 6 to 30 s); otherwise at once. It "
+                   "does not answer in its first second of power, nor a second read within a second of the last. A "
+                   "read takes the board 23 ms of circuit time (an 18 ms start signal, then its answer). On the "
+                   "circuit: its standby draw (50 kilohms, 100 µA at 5 V) and, on a module, its 10 kilohm pull-up on "
+                   "DATA.")
     units = {"celsius": ("°C", "temperature it feels"), "humidity": ("%", "relative humidity it feels"),
-             "module": ("", "on a module, with a pull-up on DATA"), "powered_at": ("s", "circuit time it was powered")}
+             "module": ("", "on a module, with a pull-up on DATA"), "powered_at": ("s", "circuit time it was powered"),
+             "error_celsius": ("°C", "how far off its temperature reads"),
+             "error_humidity": ("%", "how far off its humidity reads"),
+             "respond": ("", "follows a change slowly, as a real one"), "noise": ("", "its noise on every reading"),
+             "seed": ("", "where its noise starts")}
     sources = {"celsius": ("typical", "funground's default: a room"),
                "humidity": ("typical", "funground's default: a room"),
                "module": ("typical", "the three-pin module most kits have"),
-               "powered_at": ("ideal", "funground's default: from the start")}
+               "powered_at": ("ideal", "funground's default: from the start"),
+               "error_celsius": ("ideal", "funground's default: none (its datasheet allows 2 °C)"),
+               "error_humidity": ("ideal", "funground's default: none (its datasheet allows 5 %)"),
+               "respond": ("ideal", "funground's default: at once"),
+               "noise": ("ideal", "funground's default: no noise"),
+               "seed": ("ideal", "funground's default: 0")}
     model_values = (("humidity_min", 20, "%", 20.0), ("humidity_max", 90, "%", 90.0), ("celsius_min", 0, "°C", 0.0),
                     ("celsius_max", 50, "°C", 50.0), ("tenths", 0, "", 0.0), ("humidity_error", 5, "%", 5.0),
                     ("celsius_error", 2, "°C", 2.0), ("read_ms", 23, "ms", 0.023), ("start_ms", 18, "ms", 0.018),
                     ("supply_ohms", 50, "kΩ", DHT11["supply_ohms"]), ("standby", 100, "µA", 100e-6),
-                    ("supply", 5, "V", 5.0), ("pullup_ohms", 10, "kΩ", DHT11["pullup_ohms"]))
-    unknowns = ("Its own error, and how long it takes to follow a change, are not modelled: a real one reads a little "
-                "off and lags.",
+                    ("supply", 5, "V", 5.0), ("pullup_ohms", 10, "kΩ", DHT11["pullup_ohms"]),
+                    ("humidity_noise", 1, "%", 1.0), ("celsius_noise", 0.5, "°C", 0.5),
+                    ("humidity_time_constant", 10, "s", 10.0), ("celsius_time_constant", 15, "s", 15.0),
+                    ("celsius_time_constant_min", 6, "s", 6.0), ("celsius_time_constant_max", 30, "s", 30.0),
+                    ("settle", 1, "s", 1.0))
+    unknowns = ("How fast it follows a change depends on how the air moves round it; the figures are for one case.",
+                "How much its readings wander from one to the next is not given as a figure; the model's is a guess.",
                 "Some DHT11s send the temperature's tenths too; this one sends nothing there, as its datasheet says.")
+    FIGURES = {
+        "celsius_low": Figure(0.0, "°C", "datasheet", "DHT11: 0 to 50 °C"),
+        "celsius_high": Figure(50.0, "°C", "datasheet", "DHT11: 0 to 50 °C"),
+        "humidity_low": Figure(20.0, "%", "datasheet", "DHT11: 20 to 90 % RH"),
+        "humidity_high": Figure(90.0, "%", "datasheet", "DHT11: 20 to 90 % RH"),
+        "celsius_accuracy": Figure(2.0, "°C", "datasheet", "DHT11: within 2 °C"),
+        "humidity_accuracy": Figure(5.0, "%", "datasheet", "DHT11: within 5 % RH"),
+        "celsius_noise": Figure(0.5, "°C rms", "typical", "assumed: half its 1 °C resolution"),
+        "humidity_noise": Figure(1.0, "% rms", "typical", "assumed: its datasheet's repeatability, 1 % RH"),
+        "humidity_time_constant": Figure(10.0, "s", "datasheet", "DHT11: 1/e (63 %) at 25 °C in 1 m/s air, 6 to 15 s, typically 10"),
+        "celsius_time_constant": Figure(15.0, "s", "typical", "assumed, within the DHT11's 6 to 30 s"),
+        "sampling": Figure(1.0, "s", "datasheet", "DHT11: no more than one reading a second"),
+    }
 
     def __post_init__(self):
         self.last_read = None                          # the circuit time of its last answer
+        self._lag_c = Lag(self.FIGURES["celsius_time_constant"].value)
+        self._lag_h = Lag(self.FIGURES["humidity_time_constant"].value)
+        self._noise_c, self._noise_h = Noise(self.seed), Noise(self.seed + 1)
+        self._sensed = None                            # (°C, %) it reads now, while responding or noisy
 
     def params(self):
-        return {"celsius": self.celsius, "humidity": self.humidity, "module": self.module,
-                "powered_at": self.powered_at}
+        out = {"celsius": self.celsius, "humidity": self.humidity, "module": self.module,
+               "powered_at": self.powered_at}
+        if self.error_celsius or self.error_humidity or self.respond or self.noise or self.seed:
+            out.update(error_celsius=self.error_celsius, error_humidity=self.error_humidity, respond=self.respond,
+                       noise=self.noise, seed=self.seed)  # a document without them reads as before
+        return out
+
+    def sense(self, time):
+        """The circuit's time is ``time`` (the circuit calls this before each solve, the board before each read):
+        move its response on, and draw its noise for this moment."""
+        if not (self.respond or self.noise):
+            self._sensed = None
+            self._lag_c.reset()
+            self._lag_h.reset()
+            return
+        c, h = self.celsius + self.error_celsius, self.humidity + self.error_humidity
+        if self.respond:
+            c, h = self._lag_c.follow(c, time), self._lag_h.follow(h, time)
+        if self.noise:
+            c += self._noise_c.at(time, self.FIGURES["celsius_noise"].value)
+            h += self._noise_h.at(time, self.FIGURES["humidity_noise"].value)
+        self._sensed = (c, h)
 
     def resistors(self):
         """Its parts on the circuit, as (suffix, a, b, ohms): its draw, and the module's pull-up."""
@@ -1971,9 +2038,12 @@ class HumiditySensor(Part):
         return {"volts": v, "amps": i, "watts": v * i}
 
     def reading(self):
-        """The five bytes it sends now: humidity, 0, temperature, 0, checksum."""
-        h = int(round(min(90.0, max(20.0, self.humidity))))
-        c = int(round(min(50.0, max(0.0, self.celsius))))
+        """The five bytes it sends now: humidity, 0, temperature, 0, checksum. What it reads (with its error, and
+        while responding or noisy, where it has got to) is rounded and kept in its range."""
+        c, h = self._sensed or (self.celsius + self.error_celsius, self.humidity + self.error_humidity)
+        f = self.FIGURES
+        h = int(round(saturate(h, f["humidity_low"].value, f["humidity_high"].value)))
+        c = int(round(saturate(c, f["celsius_low"].value, f["celsius_high"].value)))
         return [h, 0, c, 0, (h + c) & 0xFF]
 
 

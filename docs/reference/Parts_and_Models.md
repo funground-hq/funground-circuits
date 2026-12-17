@@ -81,7 +81,21 @@ the pin's pull-up, and advances the circuit 23 ms in all. The sensor answers fiv
 rounded to whole numbers and kept in its range (20 to 90 %, 0 to 50 °C), each followed by 0 for tenths, then the
 checksum (the four added, low byte). It does not answer within 1 s of `powered_at`, nor within 1 s of its last
 answer; nor with less than 3 V on VCC, with DATA still LOW after the start, or with another DHT11 on the same pin.
-Each is named in `board.dht_problem`. Not modelled: its error (±2 °C, ±5 %), its lag, and the bits as pulses.
+Each is named in `board.dht_problem`.
+
+Its range, error, noise and response (CIR-16; each figure labelled, all off by default, so a plain DHT11 reads
+exactly and at once):
+
+| Figure | Value | Label | Keyword |
+|---|---|---|---|
+| Range | 0 to 50 °C and 20 to 90 %: beyond them it sends the edge | datasheet | always |
+| Accuracy | within ±2 °C and ±5 % | datasheet | `error_celsius=`, `error_humidity=` (how far off this one reads) |
+| Noise | 0.5 °C and 1 % rms before rounding, a fresh draw each read | typical | `noise=True`, `seed=` |
+| Response, humidity | 10 s time constant (6 to 15 s, in 1 m/s air) | datasheet | `respond=True` |
+| Response, temperature | 15 s time constant (the datasheet gives 6 to 30 s) | typical | `respond=True` |
+| Sampling | at most one reading a second | datasheet | always |
+
+Not modelled: the bits as pulses.
 
 ## Diode · `simplified`
 

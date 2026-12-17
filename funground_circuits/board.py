@@ -764,16 +764,36 @@ class LineLink:
         pass
 
 
-def serial_module(nano: Nano, clock=None):
-    """A stand-in for pyserial's ``serial`` module whose every port is this simulated board."""
+def _link(board, clock, firmware):
+    if firmware == "line_link":
+        return LineLink(board, clock)
+    if firmware == "fg_link":
+        from .fg_link import FgLink                    # here: fg_link imports this module
+        return FgLink(board, clock)
+    raise ValueError("firmware is 'line_link' or 'fg_link', not %r" % (firmware,))
+
+
+def serial_module(nano: Nano, clock=None, firmware="line_link"):
+    """A stand-in for pyserial's ``serial`` module whose every port is this simulated board, running ``firmware``:
+    "line_link" (the board lessons' first program) or "fg_link" (funground's one firmware for the Uno; an Uno only).
+    ``module.links`` keeps every connection made, so its transcript can be read afterwards."""
+    if firmware not in ("line_link", "fg_link"):
+        raise ValueError("firmware is 'line_link' or 'fg_link', not %r" % (firmware,))
     module = types.ModuleType("serial")
-    module.Serial = lambda *args, **kwargs: LineLink(nano, clock)
+    module.links = []
+
+    def connect(*args, **kwargs):
+        link = _link(nano, clock, firmware)
+        module.links.append(link)
+        return link
+    module.Serial = connect
     module.SerialException = OSError
     return module
 
 
-def plug_in(nano: Nano, clock=None):
-    """Make ``import serial`` (and so funground's lesson helper ``board.py``) talk to this simulated board."""
-    sys.modules["serial"] = serial_module(nano, clock)
+def plug_in(nano: Nano, clock=None, firmware="line_link"):
+    """Make ``import serial`` (and so funground's lesson helper ``board.py``) talk to this simulated board, running
+    ``firmware`` ("line_link" or "fg_link")."""
+    sys.modules["serial"] = serial_module(nano, clock, firmware)
     sys.modules.pop("board", None)                             # a helper imported before would keep the old serial
     return nano

@@ -155,6 +155,10 @@
 - The Repath binding gains `send_serial` and `mcu_state`, as Repath's WebAssembly build has them: type into a simulated
   ATmega328P's serial port, and read what it printed, its notices and faults (FC-S-025). No `funground_circuits` name
   changes. Design note: `docs/developer/AVR_Device.md`.
+- **fg_link on the simulated Uno** (FC-S-023, CIR-24): `plug_in(uno, firmware="fg_link")` answers funground's fg_link 2
+  as the firmware does: pins, PWM, tones and servos as switching pins, WATCH, COUNT, STOP and the wire report. Every
+  refusal is the firmware's own words; what needs parts the simulation lacks (PULSE, SHIFT, STEP, DHT, I2C) is refused
+  in the same form and left out of CAPS. A two-way transcript keeps every line with the board's time.
 
 ## 0.1.0 (not yet on PyPI)
 

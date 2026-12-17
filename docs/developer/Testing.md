@@ -26,6 +26,7 @@ Optional layers switch on by themselves when their tool is there:
 | The night light's case as solids | funground-solid (`pip install -e ".[case]"`; until its release, from funground's `fs-scene-resources` branch, as CI does) | the solid half of `tests/test_case.py` (its plan half always runs) |
 | The committed test firmware matches its C source | `avr-gcc` and `avr-libc` (`apt install gcc-avr avr-libc binutils-avr`; `tests/firmware/build.sh` rebuilds them) | the last test in `tests/test_avr_serial.py` |
 | The committed Arduino sketch's `.hex` matches its source | the same, plus git and GitHub (`tools/arduino/build_sketch.sh` fetches the pinned ArduinoCore-avr once) | the last test in `tests/test_arduino_sketch.py` |
+| fg_link's words, against its source | `FUNGROUND_EXAMPLES` as below (the checkout's `fg_link/fg_link/fg_link.ino`) | the last test in `tests/test_fg_link.py` (the rest always run) |
 | funground's board lessons, unchanged | funground, and `FUNGROUND_EXAMPLES` set to a funground checkout's `examples/lessons/board` | `tests/test_lesson_sketches.py` |
 
 ## What each file holds

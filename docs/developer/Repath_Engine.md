@@ -74,6 +74,22 @@ Every part keeps its own model numbers. Repath is given exactly them, as the spi
 | Pin, PWM | a `pulse` source 0 to 5 V, 1 ns edges, `width` = duty × period − 1 ns, `delay` = −(time now mod period) | the negative delay keeps the edges where the native pin has them: at whole periods of the circuit's own time |
 | Pin, input | 100 MΩ to GND | |
 | Pin, input with pull-up | 5 V behind 35 kΩ | |
+| NPN | `bjt`, `polarity: npn`, `is`, `bf`, `br`, `vaf`, 300.15 K | its currents are Repath's terminal currents `Q1` (collector) and `Q1:b` |
+| N-channel MOSFET | `mosfet`, `channel: n`, `vto`, `kp`, `lambda = 0`, W = L = 1 | its current is Repath's `M1` (the drain) |
+| Regulator | five parts, `U1~ref`, `~amp`, `~rb`, `~q`, `~iq` (`_regulator`) | see below |
+| Piezo | `capacitor`, as a capacitor | |
+| Servo | `supply_current` `~draw` (its state's amps) from plus to gnd, and a 10 kΩ `resistor` `~signal` to gnd | its current is `~draw`'s |
+| HC-SR04 | a 15 mA `supply_current` `~iq`, a 10 kΩ `resistor` `~trig`, and an `op_amp` `~amp` following a `voltage_source` `~level` (5 V while its echo is HIGH, else 0), powered from vcc | its echo state is `Part.state()`, in the circuit's signature, so a change starts a new run |
+| TMP36 | `voltage_source` `~line` at its output volts, an `op_amp` `~amp` following it, powered from vs, and a 50 µA `supply_current` `~iq` | into vs: `~iq` + `~amp:vp` (the amplifier's supply current); out of out: minus `~amp` |
+
+**A regulator** is made of Repath's own parts, on three nets of its own (`U1~ref`, `U1~drive`, `U1~base`): a
+`voltage_source` `U1~ref` at `volts` above gnd; an `op_amp` `U1~amp` (gain 1e5, no offset, no bias current, 1 Ω out)
+with + at the reference, − at `out`, powered from `in` and gnd, whose output stops `dropout − 0.8 V` short of `in`; a
+100 Ω `resistor` `U1~rb` to the base of a `bjt` `U1~q` (β = 100; collector at `in`, emitter at `out`); and a
+`supply_current` `U1~iq` of `quiescent` from `in` to gnd. The op-amp's output current is drawn from its positive
+supply, so the current into `in` is `I(U1~q) + I(U1~rb) + I(U1~iq)`, which the tests check equals the battery's. The
+0.8 V is the pass transistor's base-emitter drop and the base resistor's, so the input-to-output dropout is close to
+`dropout` (1.8 V at 5 mA, 2 V near 1 A).
 
 Nets keep their names. GND, `0` and `gnd` are Repath's ground too. A part this table does not list raises
 `ValueError` rather than being guessed. A number Repath refuses (a negative or infinite resistance) is a `SolveError`,
@@ -117,7 +133,12 @@ engine, which works them out as before):
 - **A capacitor's current:** by Kirchhoff's current law at one of its ends, from the other parts there. Repath's own
   element current for a capacitor is the mean over the step just taken, not the current at the sample: 9 % off the
   resistor in series with it (FC-S-011 review). Only when both ends also have another capacitor (or ground) on them is
-  Repath's mean used. In a steady state a capacitor carries nothing, as in the native engine.
+  Repath's mean used. In a steady state a capacitor carries nothing, as in the native engine. A transistor's,
+  a MOSFET's or a regulator's supply current at that end counts too: Repath gives each terminal's current into the
+  part (`Q1`, `Q1:b`, `Q1:e`). An op-amp's output or supply at that end does not: its current there is not measured,
+  so the other end, or Repath's mean, is used.
+- **A transistor's, a MOSFET's and a regulator's currents:** Repath's terminal currents, carried as `element` (one
+  terminal) or `sum` (a regulator's: the currents of its inner parts added up).
 
 ## Where Repath runs
 

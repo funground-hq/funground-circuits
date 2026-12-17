@@ -72,6 +72,16 @@ On the circuit, assumed from typical modules: 4.7 kΩ pull-ups on SDA and SCL; 3
 250 Ω more while the backlight is on (20 mA). The contrast trimmer's share of VCC shows the dots clearly at 4 V,
 faintly from 3.5 V. It does nothing below 2.7 V. Not modelled: other pin orders, bit-level signals on SDA and SCL,
 and resetting its controller when power returns.
+## Temperature and humidity sensor (DHT11) · `simplified`
+
+`c.dht11(vcc, data, gnd, celsius, humidity, module)`: a DHT11, on a three-pin module by default. On the circuit: its
+standby draw (50 kΩ, 100 µA at 5 V, the datasheet's standby current) and, on a module, a 10 kΩ pull-up from DATA to
+VCC. On its wire, the protocol, not the voltages: `board.dht_read(pin)` pulls the pin LOW for 18 ms, lets it go with
+the pin's pull-up, and advances the circuit 23 ms in all. The sensor answers five bytes: humidity and temperature,
+rounded to whole numbers and kept in its range (20 to 90 %, 0 to 50 °C), each followed by 0 for tenths, then the
+checksum (the four added, low byte). It does not answer within 1 s of `powered_at`, nor within 1 s of its last
+answer; nor with less than 3 V on VCC, with DATA still LOW after the start, or with another DHT11 on the same pin.
+Each is named in `board.dht_problem`. Not modelled: its error (±2 °C, ±5 %), its lag, and the bits as pulses.
 
 ## Diode · `simplified`
 

@@ -50,6 +50,11 @@
   own I2C master, `board.i2c_write(address, data)` and `board.i2c_read(address, count, register)`, meaning what
   fg_link's `I2C W` and `I2C R` mean. A transfer is answered only with SDA and SCL on A4 and A5, the lines resting
   HIGH and the device powered; `board.i2c_problem` says why not. Lesson 22, "A clock on I2C"; `examples/25_clock.py`.
+- **A weather station** (FC-S-046, CIR-5): `c.dht11(...)`, a DHT11 temperature and humidity sensor on a module, and
+  `board.dht_read(pin)`, which asks it as Arduino's DHT libraries do and gives its five bytes (humidity, 0,
+  temperature, 0, checksum). It keeps to its range, needs a second after power and between readings, and the board
+  names why it did not answer in `dht_problem`. The bench shows its readings with a temperature slider. Lesson 25,
+  "A weather station with a DHT11"; `examples/28_weather.py`.
 - **An Uno** (FC-S-021, CIR-22): `circuits.Uno(circuit)`, the same chip as the Nano on the bigger board. A0 to A5
   only, the same PWM pins, 5 V and 3.3 V, and the L light driven through a buffer that follows pin 13, as on the R3.
   Its headers are listed in order as printed on the board, and `uno_picture.wiring_svg` draws them with a lead from

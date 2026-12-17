@@ -51,6 +51,9 @@ def everything():
 
 
     c.lcd_backpack("V+", "GND", "w", "b")
+
+
+    c.dht11("V+", "b", "GND")
     uno, nano = Uno(), Nano()
     for board in (uno, nano):
         pwm = board.pin("D9")

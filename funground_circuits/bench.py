@@ -187,7 +187,7 @@ class Bench:
                 elif isinstance(p, (P.MotionSensor, P.SoundSensor)) and pressed:   # held: motion, or a sound
                     setattr(p, "motion" if isinstance(p, P.MotionSensor) else "loud", True)
                     self._holding.add(p.name)
-                elif isinstance(p, (P.Potentiometer, P.LightSensor, P.SoilProbe)) and clicked and slider:
+                elif isinstance(p, (P.Potentiometer, P.LightSensor, P.SoilProbe, P.HumiditySensor)) and clicked and slider:
                     self._dragging = (p, x, w)
         self._scope_mouse(mx, my, clicked)
         for p in self.cards():                          # a button let go of outside its card opens again
@@ -206,6 +206,9 @@ class Bench:
                     p.turn = round(t, 3)
                 elif isinstance(p, P.SoilProbe):
                     p.moisture = round(t, 3)
+
+                elif isinstance(p, P.HumiditySensor):
+                    p.celsius = round(50 * t, 1)              # its range: 0 to 50 °C
                 else:
                     p.lux = round(10 ** (t * 4), 1)          # 1 to 10,000 lux, on a log scale
 
@@ -296,6 +299,9 @@ class Bench:
             f.fill(*FAINT)
             f.text_size(10)
             f.text("hold to wave" if isinstance(p, P.MotionSensor) else "hold to clap", x + 12, y + h - 8)
+
+        elif isinstance(p, P.HumiditySensor):
+            self._slider(x, y, w, h, min(1.0, max(0.0, p.celsius / 50)), "%g °C" % p.celsius)
         elif isinstance(p, P.Switch):
             f.fill(*FAINT)
             f.text_size(10)
@@ -370,6 +376,9 @@ class Bench:
             lines.append(p.now(self.circuit.time)[0].strftime("%Y-%m-%d %H:%M:%S"))
         elif isinstance(p, P.MotionSensor6050):
             lines.append("asleep" if p.asleep else "pitch %g° roll %g°" % (p.pitch, p.roll))
+
+        elif isinstance(p, P.HumiditySensor):
+            lines.append("%g °C · %g %%" % (p.celsius, p.humidity))
         else:
             lines.append("P  " + _si(r["watts"], "W"))
         if hasattr(self.result.solution, "pieces"):   # a pin is doing PWM: every meter shows the average, as a real one
@@ -458,6 +467,10 @@ class Bench:
             f.line(cx + 12, cy - 10, cx + 20, cy - 18)
         elif isinstance(p, P.Diode):
             _diode(cx, cy)
+        elif isinstance(p, P.HumiditySensor):            # its grille
+            f.rect(cx - 12, cy - 16, 24, 32, 3)
+            for k in range(-10, 12, 5):
+                f.line(cx - 8, cy + k, cx + 8, cy + k)
         elif isinstance(p, P.LightSensor):
             f.rect(cx - 16, cy - 7, 32, 14)
             f.line(cx - 22, cy - 24, cx - 10, cy - 12)
@@ -737,7 +750,7 @@ def _kind_label(p, board="Nano"):
             "inductor": "inductor (coil)", "dc_motor": "DC motor", "relay": "relay", "pir": "PIR motion sensor",
             "sound_sensor": "sound sensor", "soil_probe": "soil moisture probe", "ds3231": "clock (DS3231, I2C)",
             "mpu6050": "motion sensor (MPU-6050, I2C)", "ssd1306": "OLED display (SSD1306, I2C)",
-            "lcd_i2c": "16x2 LCD, I2C backpack"}.get(p.kind, p.kind.replace("_", " "))
+            "lcd_i2c": "16x2 LCD, I2C backpack", "dht11": "temperature + humidity (DHT11)"}.get(p.kind, p.kind.replace("_", " "))
 
 
 def _value_label(p):
@@ -790,4 +803,7 @@ def _value_label(p):
         return "MOSFET 2N7000"
     if isinstance(p, P.Regulator):
         return "%s regulator" % _si(p.volts, "V")
+
+    if isinstance(p, P.HumiditySensor):
+        return "DHT11 · %s" % p.nodes[1]
     return ""

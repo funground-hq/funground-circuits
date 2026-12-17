@@ -81,6 +81,10 @@ Short of time, or want a goal? [The learner ladder](ladder/README.md) takes one 
 | 37 | [A ring of colour pixels](37_a_ring_of_colour_pixels.md) | WS2812B pixels: a frame down one wire, GRB, latching, and the power budget | 25 |
 | 38 | [A card lock](38_a_card_lock.md) | An RC522 reader over SPI, register by register; 5 V into a 3.3 V part; a servo | 30 |
 | 39 | [An infrared remote](39_an_infrared_remote.md) | A VS1838B receiver, the NEC code, decoding and repeats; a remote lamp | 25 |
+| 40 | [Logic gates](40_logic_gates.md) | AND, OR, XOR and NAND chips: truth tables, a NOT from a NAND, adding two bits, a floating input | 25 |
+| 41 | [A memory bit](41_a_memory_bit.md) | A latch from two NANDs, the race when both let go, and a 74HC74 D flip-flop | 25 |
+| 42 | [Counting in binary](42_counting_in_binary.md) | A 74HC393: counting falls, overflow at 16, reset, and eight bits from two counters | 20 |
+| 43 | [A number on one digit](43_a_number_on_one_digit.md) | A 74HC4511 decoder on one digit; an AND gate makes the counter stop at 9; lamp test | 25 |
 
 ## Words you will meet
 
@@ -138,6 +142,11 @@ Each word is explained again in the lesson where it first comes up.
 | **piezo buzzer** | A thin disc that bends a little with every change of voltage, and so makes a sound at a tone's frequency. |
 | **servo** | A small motor that turns its arm to the angle its signal's pulses ask for, from 0 to 180 degrees. |
 | **stall** | A motor held so it cannot turn: it draws the most current it ever does. |
+| **logic gate** | A small circuit whose output is HIGH or LOW by a fixed rule of its inputs: AND, OR, XOR, NAND, NOT. |
+| **truth table** | A gate's rule written out: every way its inputs can be, and its output for each. |
+| **flip-flop** | One bit of memory: it takes its input at the rise of its clock, and holds it until the next. |
+| **binary** | Numbers in bits, each place worth twice the one to its right: `1011` is 8 + 2 + 1 = 11. |
+| **decoder** | A chip that turns a code into outputs: a 74HC4511 turns a number in binary into the segments that draw it. |
 | **dropout** | How far above its output a regulator's input must be, about 2 V for a 7805, for it to hold the output. |
 
 ## How true is it?

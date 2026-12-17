@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Digital logic** (CIR-14): four 74HC logic chips on the logic hook the 74HC595 uses. `c.gates(chip, vcc, gnd, gates)`
+  is a 74HC00 (NAND), 74HC08 (AND), 74HC32 (OR) or 74HC86 (XOR); `c.flip_flops(...)` a 74HC74; `c.counter(...)` a
+  74HC393; `c.decoder(...)` a 74HC4511. What they share is one base class, `parts._LogicChip`. Gates wired into each
+  other settle over several solves; two gates of one chip racing each other are settled by the faster one, fixed by
+  the chip's name. `circuits.OneDigitDisplay` is one seven-segment digit, with `number()` and `art()`. A floating
+  logic input is named in the "floating" problem, with its fix. Four lessons: 40, *Logic gates*
+  (`examples/43_logic_gates.py`); 41, *A memory bit* (`44_memory_bit.py`); 42, *Counting in binary*
+  (`45_counter.py`); 43, *A number on one digit* (`46_number_display.py`). `tests/test_logic.py`, also in Pyodide.
 - **Circuits over time** (FC-S-028, CIR-12): every capacitor's time constant is a line in `Result.assumptions()`,
   `time constant, C1: τ = R × C = …`, with R the resistance the capacitor actually sees (a divider halves it), and
   `Result.time_constants()` gives the numbers. The scope gets a **time base**: `Bench(..., scope_time_base=0.1)` is

@@ -244,7 +244,7 @@ class LightSensor(Part):
         """Its resistance now: settled on its light, or, responding or noisy, where it has got to."""
         return self.steady_ohms() if self._sensed is None else self._sensed
 
-    def sense(self, time):
+    def sense_at(self, time):
         """The circuit's time is ``time`` (the circuit calls this before each solve): move its response on."""
         if not (self.respond or self.noise):
             self._sensed = None

@@ -217,6 +217,8 @@ class Bench:
                     p.touched = pressed                 # a finger on the foil while the mouse is held on its card
                 elif isinstance(p, P.CardReader) and clicked:   # no card, then each card it knows in turn
                     p.present = p.present + 1 if p.present + 1 < len(p.cards) else -1
+                elif isinstance(p, P.IRReceiver) and clicked and p.remote is not None:
+                    p.remote.press_next()
                 elif isinstance(p, (P.Potentiometer, P.LightSensor, P.SoilProbe, P.HumiditySensor, P.SlotSensor,
                                     P.LineSensor, P.TemperatureProbe)) and clicked and slider:
                     self._dragging = (p, x, w)
@@ -370,6 +372,10 @@ class Bench:
             f.fill(*FAINT)
             f.text_size(10)
             f.text("click to hold the next card", x + 12, y + h - 8)
+        elif isinstance(p, P.IRReceiver) and p.remote is not None:
+            f.fill(*FAINT)
+            f.text_size(10)
+            f.text("click: the next button", x + 12, y + h - 8)
 
     def _oled(self, p, x, y, w, h):
         """Its screen, a pixel a pixel, black with its lit pixels pale blue; under it, why it is dark if it is."""
@@ -761,6 +767,12 @@ class Bench:
                 f.no_stroke()
                 f.fill(90, 120, 200, 200)
                 f.rect(cx - 8, cy - 20, 30, 20, 3)
+        elif isinstance(p, P.IRReceiver):               # its dome, glowing while a burst arrives
+            f.rect(cx - 14, cy - 6, 28, 18, 2)
+            if p.hearing():
+                f.fill(200, 60, 60)
+            f.circle(cx, cy - 6, 16)
+            f.no_fill()
         elif isinstance(p, P.LightSensor):
             f.rect(cx - 16, cy - 7, 32, 14)
             f.line(cx - 22, cy - 24, cx - 10, cy - 12)
@@ -1052,7 +1064,8 @@ def _kind_label(p, board="Nano"):
             "ds18b20": "temperature (DS18B20)",
             "touch_plate": "touch plate (foil)",
             "pixel_ring": "WS2812B pixel ring",
-            "rc522": "RC522 card reader"}.get(p.kind, p.kind.replace("_", " "))
+            "rc522": "RC522 card reader",
+            "vs1838b": "infrared receiver"}.get(p.kind, p.kind.replace("_", " "))
 
 
 def _value_label(p):
@@ -1130,4 +1143,8 @@ def _value_label(p):
         return "%d pixels" % p.count
     if isinstance(p, P.CardReader):
         return ("card %s" % p.card.hex().upper()) if p.card is not None else "no card"
+    if isinstance(p, P.IRReceiver):
+        if p.remote is None or not p.remote.pressed:
+            return "nothing sent yet"
+        return "last sent: %s" % p.remote.pressed[-1][0]
     return ""

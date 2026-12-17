@@ -242,6 +242,14 @@ No authentication or block reads, one card at a time, no IRQ pin. SPI bytes take
 answer comes after its bits at 106 kbit/s. Electrically: 26 mA from VCC (*typical*), VCC 2.5 to 3.6 V, an input reads
 HIGH at 0.7 of VCC and takes at most VCC + 0.5 V (*datasheet*), each input 100 MΩ and MISO behind 50 Ω (*assumed*).
 A 5 V HIGH on an input is an `over_rating` problem, whether it is there at rest or only while sending.
+## Infrared receiver (VS1838B) · `simplified`
+
+A 38 kHz infrared receiver module (FC-S-061): OUT is LOW exactly while a burst from an aimed `infrared.Remote`
+arrives, through 100 Ω (*assumed*), and HIGH between bursts through its own 30 kΩ pull-up (*assumed*). It draws
+1.5 mA from VCC (*typical*), modelled as a resistor; VCC 2.7 to 5.5 V (*typical*), and under 2.7 V the board hears
+nothing. The bursts are kept in the circuit's time and played as the board's time moves on, so `nano.advance` in big
+steps loses nothing. Not modelled: the receiver's delay and its stretching of marks, range and angle, sunlight and
+other remotes, carriers other than 38 kHz.
 
 ## LED · `simplified`
 

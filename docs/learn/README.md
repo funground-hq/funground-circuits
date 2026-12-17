@@ -80,6 +80,7 @@ Short of time, or want a goal? [The learner ladder](ladder/README.md) takes one 
 | 36 | [Four digits on twelve pins](36_four_digits_on_twelve_pins.md) | A seven-segment display, multiplexed: one digit at a time, flicker, and one pin carrying a whole digit | 25 |
 | 37 | [A ring of colour pixels](37_a_ring_of_colour_pixels.md) | WS2812B pixels: a frame down one wire, GRB, latching, and the power budget | 25 |
 | 38 | [A card lock](38_a_card_lock.md) | An RC522 reader over SPI, register by register; 5 V into a 3.3 V part; a servo | 30 |
+| 39 | [An infrared remote](39_an_infrared_remote.md) | A VS1838B receiver, the NEC code, decoding and repeats; a remote lamp | 25 |
 
 ## Words you will meet
 

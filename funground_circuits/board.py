@@ -978,6 +978,51 @@ class Nano:
         if self._counters:
             self._count_changes()
 
+    # --- infrared (FC-S-061) ---------------------------------------------------------------------------------------
+    def ir_receiver(self, pin):
+        """Read the infrared receiver whose OUT is on ``pin``, as IRremote's ``IrReceiver.begin(pin)``: an
+        ``infrared.IRIn`` with ``decode()``, ``decoded`` and ``resume()``."""
+        from .infrared import IRIn
+        return IRIn(self, pin)
+
+    def _ir_levels(self, rx, pin):
+        """Whether the receiver's LOW and HIGH reach ``pin`` as LOW and HIGH, and it has the supply it needs: solved
+        once with OUT pulled LOW and once with it let go, then kept until a part is added or taken away."""
+        cache = getattr(self, "_ir_checked", {})
+        key = (rx.name, pin, self.circuit.revision)
+        if key in cache:
+            return cache[key]
+        out, gnd, vcc = rx.nodes
+        saved = rx.active
+        seen = {}
+        for active in (True, False):
+            rx.active = active
+            self._solve()
+            if not self.result.ok:
+                seen = None
+                break
+            sol = self.result.solution
+            seen[active] = (sol.v(pin), sol.v(vcc) - sol.v(gnd))
+        rx.active = saved
+        self._solve()
+        if seen is None:
+            problem = "the circuit could not be solved"
+        elif seen[False][1] < P.IR["min_volts"]:
+            problem = ("%s's VCC is %.2f V, under the %.1f V a VS1838B needs: it hears nothing"
+                       % (rx.name, seen[False][1], P.IR["min_volts"]))
+        elif seen[False][0] < PIN_MODEL["high_above"]:
+            problem = ("%s's OUT, let go, reaches %s at %.2f V, under the %.1f V the board reads as HIGH: something "
+                       "pulls it down harder than its own pull-up" % (rx.name, pin, seen[False][0],
+                                                                    PIN_MODEL["high_above"]))
+        elif seen[True][0] > PIN_MODEL["low_below"]:
+            problem = ("%s's OUT, pulling LOW, reaches %s at %.2f V, over the %.1f V the board reads as LOW"
+                       % (rx.name, pin, seen[True][0], PIN_MODEL["low_below"]))
+        else:
+            problem = None
+        cache[key] = problem
+        self._ir_checked = cache
+        return problem
+
 
 class Uno(Nano):
     """A simulated Arduino Uno (R3) wired into ``circuit``. Nets named D2..D13, A0..A5, 5V, 3V3 and GND are its

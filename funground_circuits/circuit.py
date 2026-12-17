@@ -289,6 +289,11 @@ class Circuit:
         digits each). Drive it with ``rfid.MFRC522(board, ss, rst)``; ``.hold(card)`` puts a card on it."""
         return self.add(P.CardReader(name or self._auto("RFID"), uids=uids), vcc, gnd, sda, sck, mosi, miso, rst)
 
+    def ir_receiver(self, out, vcc="5V", gnd="GND", name=None):
+        """An infrared receiver module (``IR1``, ...), a VS1838B: OUT goes LOW for each burst of 38 kHz light. Aim an
+        ``infrared.Remote`` at it, and read it with ``board.ir_receiver(pin)``."""
+        return self.add(P.IRReceiver(name or self._auto("IR")), out, gnd, vcc)
+
     def records(self, board=False):
         """Every part's record (``Part.record``); the board's own parts too with ``board=True``."""
         return [p.record() for p in self.parts if board or not getattr(p, "board_part", False)]
@@ -1115,6 +1120,10 @@ class Result:
             text = ("%s, an RC522 card reader, has %s on it and draws %s at %s."
                     % (name, ("card %s" % card.hex().upper()) if card else "no card", _si(r["amps"], "A"),
                        _si(r["volts"], "V")))
+        elif isinstance(p, P.IRReceiver):
+            text = ("%s, an infrared receiver, %s: its OUT is at %s; it draws %s."
+                    % (name, "is hearing a burst" if p.active else "hears nothing now", _si(r["out_volts"], "V"),
+                       _si(r["amps"], "A")))
         elif isinstance(p, P.Switch):
             text = "%s is %s: %s flows through it." % (name, "closed" if p.closed else "open", _si(r["amps"], "A"))
         elif isinstance(p, P.SoilProbe):

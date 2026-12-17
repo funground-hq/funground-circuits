@@ -194,3 +194,14 @@ def test_a_card_reader_behind_dividers_agrees_with_ngspice():
     reader = c.card_reader("sda", "sck", "mosi", "D12", "rst")
     reader.chip.miso_level = 1
     agree(c, 0.001)
+
+
+def test_an_infrared_receiver_pulling_low_agrees_with_ngspice():
+    """FC-S-061: the receiver's supply current, its output's pull-up, and its pull-down during a burst."""
+    for active in (False, True):
+        c = circuits.Circuit()
+        circuits.Uno(c)
+        rx = c.ir_receiver("D2")
+        c.resistor("D2", "GND", 100000)
+        rx.active = active
+        agree(c, 0.001)

@@ -147,6 +147,13 @@
   of FC-S-035, whose arm now turns at its own speed in the circuit's time, drawing more while it turns. Traced records, bench cards (click the reader to hold the
   next card), example 41 and lesson 38. Its firmware side is not there yet: fg_link has no command for SPI or servos
   (DEV-28).
+- **An infrared remote: a VS1838B receiver and NEC codes** (FC-S-061, IR): `c.ir_receiver(out)` pulls OUT LOW for
+  each burst from an aimed `infrared.Remote`, which sends NEC codes (leader, address, ~address, command, ~command,
+  stop) and a repeat code every 108 ms while a button is held. `board.ir_receiver(pin)` decodes them as the IRremote
+  library does (50 µs ticks, 25 % tolerance, a code whole after 5 ms of HIGH, `resume()` to listen again), and
+  refuses, with the reason, a receiver that is unpowered or whose LOW or HIGH doesn't reach the pin. Traced record,
+  a bench card (click it to press the remote's next button), example 42 and lesson 39. Its firmware side is not there
+  yet: fg_link has no command for infrared (DEV-28).
 - **An Uno** (FC-S-021, CIR-22): `circuits.Uno(circuit)`, the same chip as the Nano on the bigger board. A0 to A5
   only, the same PWM pins, 5 V and 3.3 V, and the L light driven through a buffer that follows pin 13, as on the R3.
   Its headers are listed in order as printed on the board, and `uno_picture.wiring_svg` draws them with a lead from

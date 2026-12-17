@@ -176,8 +176,20 @@ modelled: the motor, its speed and torque, and the bursts a moving servo really 
 `c.tmp36(vs, out, gnd, celsius=25.0)`. Its output is 0.5 V + 10 mV per °C (the datasheet's line, −40 to 125 °C), so
 25 °C gives 0.75 V and `analog_read` 153. The output is held by an amplifier (Repath's `op_amp`) powered from `vs`, so
 what a load takes from `out` is drawn from `vs`, and the output cannot rise above `vs`; it draws 50 µA itself. A
-supply outside 2.7 to 5.5 V is reported (`unpowered` below, `over_rating` above). Not modelled: its accuracy (±1 to
-2 °C), self-heating, and how slowly it follows the air.
+supply outside 2.7 to 5.5 V is reported (`unpowered` below, `over_rating` above).
+
+Its range, error, noise and speed (CIR-16; each figure labelled, all off by default, so a plain TMP36 reads the air
+exactly and at once):
+
+| Figure | Value | Label | Keyword |
+|---|---|---|---|
+| Range | −40 to 125 °C: below it the output stays at 0.1 V, above it at 1.75 V | datasheet | always |
+| Accuracy | within ±2 °C | datasheet | `error_celsius=` (how far off this one reads) |
+| Noise | 0.5 mV rms on the output, a fresh draw each moment of circuit time | typical | `noise=True`, `seed=` |
+| Response | follows the air with a 60 s time constant (its small package in still air) | typical | `respond=True` |
+
+When it reads other than the air, `explain()` says both: "is at 25 °C and reads 26.5 °C". Not modelled: self-heating,
+and moving air, which makes it quicker.
 
 ## HC-SR04 ultrasonic distance sensor · `simplified` · Repath only
 
@@ -187,8 +199,17 @@ sound takes to reach the nearest thing and come back, at 343 m/s (air at 20 °C)
 in its 2 to 400 cm range (`distance_cm=None`, or outside it) the echo lasts 38 ms. It draws 15 mA; its trig input is
 10 kΩ to gnd (assumed); its echo is driven from its own supply by Repath's `op_amp`, so it must read HIGH on the pin.
 It needs 4.5 V or more. `pulse_in` returns the echo in microseconds, as Arduino's `pulseIn`, and moves the circuit's
-time on by it; with no trigger, a trigger under 10 µs or no supply, it waits `timeout` (1 s) and returns 0. Not
-modelled: the beam's spread, soft or angled things that send little back, and the speed of sound changing with the
+time on by it; with no trigger, a trigger under 10 µs or no supply, it waits `timeout` (1 s) and returns 0.
+
+Its range, noise and delay (CIR-16; off by default):
+
+| Figure | Value | Label | Keyword |
+|---|---|---|---|
+| Range | 2 to 400 cm; outside it no echo comes back (38 ms) | datasheet | always |
+| Noise | each measurement off by 0.3 cm rms (its datasheet's resolution is 3 mm) | typical | `noise=True`, `seed=` |
+| Burst | eight cycles of 40 kHz, 200 µs, sent before the echo starts | datasheet | `respond=True` |
+
+Not modelled: the beam's spread, soft or angled things that send little back, and the speed of sound changing with the
 temperature.
 
 These six are solved by Repath only (the piezo is a capacitor, which both engines solve; the NPN, MOSFET, regulator, servo, TMP36 and HC-SR04 are not): with `FUNGROUND_CIRCUITS_ENGINE=native` a circuit that has one raises

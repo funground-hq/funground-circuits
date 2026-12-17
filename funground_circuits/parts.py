@@ -19,6 +19,8 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 
+from .sensing import Figure, Lag, Noise, saturate
+
 THERMAL_VOLTAGE = 1.380649e-23 * 300.15 / 1.602176634e-19   # kT/q at 27 °C (25.865 mV), as SPICE uses
 GMIN = 1e-12                     # a tiny leak (siemens) across every junction and open gap, so no node is ever cut off
 
@@ -741,32 +743,91 @@ TMP36_RANGE = (2.7, 5.5)         # volts: the supply it works from (datasheet)
 @dataclass
 class TMP36(_RepathOnly):
     """A TMP36 temperature sensor: its output is 0.5 V plus 10 mV for every degree Celsius, from -40 to 125 °C, while
-    its supply is between 2.7 and 5.5 V."""
+    its supply is between 2.7 and 5.5 V.
+
+    Its range, error, noise and response (CIR-16, :data:`FIGURES`): past -40 or 125 °C its output stops at 0.1 or
+    1.75 V; ``error_celsius`` reads that much off, as a real one does (its datasheet: within 2 °C); ``noise=True``
+    adds 0.5 mV (typical) from ``seed``; ``respond=True`` makes it follow the air with a time constant of a minute
+    (typical, its small plastic package in still air). Off by default: it reads the air at once, exactly."""
     celsius: float = 25.0
+    error_celsius: float = 0.0
+    respond: bool = False
+    noise: bool = False
+    seed: int = 0
     kind = "tmp36"
     terminals = ("vs", "out", "gnd")
     fidelity = "typical"
     assumptions = ("The datasheet's line, 0.5 V at 0 °C and 10 mV per degree, held at its output by an amplifier "
                    "powered from its supply (so what the output gives is drawn from vs, and the output cannot rise "
-                   "above vs), drawing 50 microamps for itself. It answers at once, with no error and no "
-                   "self-heating. Below its supply's 2.7 V it would not work: that is reported, not modelled.")
+                   "above vs), drawing 50 microamps for itself. Its range is -40 to 125 °C (datasheet): past it, the "
+                   "output stops at its ends (assumed: the sheet says nothing beyond). It reads ``error_celsius`` "
+                   "off (the datasheet allows 2 °C). With ``noise``, 0.5 mV rms on its output (typical; assumed), "
+                   "a fresh draw each moment. With ``respond``, it follows the air with a 60 s time constant "
+                   "(typical for its small plastic package in still air; assumed), taken at the start of each run; otherwise at once. "
+                   "No self-heating. Below its supply's 2.7 V it would not work: that is reported, not modelled.")
     rating: Rating = field(default_factory=lambda: Rating(source="TMP36 datasheet: 2.7 to 5.5 V supply",
                                                          label="datasheet"))
-    units = {"celsius": ("°C", "temperature")}
-    sources = {"celsius": ("typical", "funground's default: a room")}
+    units = {"celsius": ("°C", "temperature"), "error_celsius": ("°C", "how far off it reads"),
+             "respond": ("", "follows a change slowly, as a real one"), "noise": ("", "its noise on every reading"),
+             "seed": ("", "where its noise starts")}
+    sources = {"celsius": ("typical", "funground's default: a room"),
+               "error_celsius": ("ideal", "funground's default: none (its datasheet allows 2 °C)"),
+               "respond": ("ideal", "funground's default: at once"),
+               "noise": ("ideal", "funground's default: no noise"),
+               "seed": ("ideal", "funground's default: 0")}
     model_values = (("offset_volts", 0.5, "V", 0.5), ("zero_celsius", 0, "°C", 0.0), ("per_degree", 10, "mV", 0.010),
                     ("supply_amps", 50, "µA", 50e-6),
-                    ("min_supply", 2.7, "V", TMP36_RANGE[0]))
-    unknowns = ("Its accuracy is not modelled: a real one reads a degree or two off.",
-                "How much current its output can give is not known: the model gives whatever the load takes.",
-                "It warms itself a little and follows the air slowly; the model does neither.")
+                    ("min_supply", 2.7, "V", TMP36_RANGE[0]), ("low", -40, "°C", -40.0), ("high", 125, "°C", 125.0),
+                    ("accuracy", 2, "°C", 2.0), ("noise", 0.5, "mV", 0.5e-3), ("time_constant", 60, "s", 60.0))
+    unknowns = ("How much current its output can give is not known: the model gives whatever the load takes.",
+                "How fast it follows the air depends on how it is mounted and how the air moves; the figure is a "
+                "guess for one case.",
+                "It warms itself a little; the model does not.")
+    FIGURES = {
+        "low": Figure(-40.0, "°C", "datasheet", "TMP36: -40 to +125 °C"),
+        "high": Figure(125.0, "°C", "datasheet", "TMP36: -40 to +125 °C"),
+        "accuracy": Figure(2.0, "°C", "datasheet", "TMP36: within 2 °C over its range (1 °C at 25 °C)"),
+        "noise": Figure(0.5e-3, "V rms", "typical", "on its output (assumed: no noise figure is given here)"),
+        "time_constant": Figure(60.0, "s", "typical", "its small plastic package (TO-92) in still air (assumed; moving air is quicker)"),
+    }
+
+    def __post_init__(self):
+        self._lag = Lag(self.FIGURES["time_constant"].value)
+        self._noise = Noise(self.seed)
+        self._sensed = None                        # its output now, while responding or noisy
+
+    def reading_celsius(self, celsius=None):
+        """The temperature it reads, settled, at ``celsius`` (the air's by default): with its error, in its range."""
+        celsius = self.celsius if celsius is None else celsius
+        return saturate(celsius + self.error_celsius, self.FIGURES["low"].value, self.FIGURES["high"].value)
 
     @property
     def out_volts(self):
-        return 0.5 + 0.010 * self.celsius
+        """Its output now: 0.5 V and 10 mV a degree of what it reads (or, responding or noisy, where it has got to)."""
+        if self._sensed is not None:
+            return self._sensed
+        return 0.5 + 0.010 * self.reading_celsius()
+
+    def sense(self, time):
+        """The circuit's time is ``time`` (the circuit calls this before each solve): move its response on."""
+        if not (self.respond or self.noise):
+            self._sensed = None
+            self._lag.reset()
+            return
+        reads = self._lag.follow(self.reading_celsius(), time) if self.respond else self.reading_celsius()
+        volts = 0.5 + 0.010 * reads
+        if self.noise:
+            volts += self._noise.at(time, self.FIGURES["noise"].value)
+        self._sensed = volts
+
+    def state(self):
+        return None if self._sensed is None else round(self._sensed, 9)
 
     def params(self):
-        return {"celsius": self.celsius}
+        out = {"celsius": self.celsius}
+        if self.error_celsius or self.respond or self.noise or self.seed:     # a document without them reads as before
+            out.update(error_celsius=self.error_celsius, respond=self.respond, noise=self.noise, seed=self.seed)
+        return out
 
     def dc_paths(self):
         vs, out, gnd = self.nodes
@@ -790,43 +851,86 @@ ULTRASONIC = {"supply_amps": 0.015, "trigger_seconds": 10e-6, "no_echo_seconds":
 class Ultrasonic(_RepathOnly):
     """An HC-SR04 ultrasonic distance sensor. A HIGH pulse of at least 10 µs on ``trig`` makes it send a burst of
     sound; ``echo`` then goes HIGH for as long as the sound takes to reach the nearest thing and come back.
-    ``distance_cm`` is where that thing is; None means nothing in range (the echo then lasts 38 ms)."""
+    ``distance_cm`` is where that thing is; None means nothing in range (the echo then lasts 38 ms).
+
+    Its range, noise and delay (CIR-16, :data:`FIGURES`): it measures from 2 to 400 cm; nearer or further, no echo
+    comes back and it gives up after 38 ms, as a real one does. ``noise=True`` makes each measurement wander by 3 mm
+    (its datasheet's accuracy) from ``seed``; ``respond=True`` adds its burst, eight cycles of 40 kHz (200 µs),
+    before the echo rises. Off by default: each echo is exact and starts at once."""
     distance_cm: float | None = 100.0
+    noise: bool = False
+    respond: bool = False
+    seed: int = 0
     kind = "hcsr04"
     terminals = ("vcc", "trig", "echo", "gnd")
     fidelity = "simplified"
     assumptions = ("Sound at 343 m/s (air at 20 °C), so the echo lasts 58 µs for every centimetre; 38 ms when "
                    "nothing is in its range of 2 to 400 cm. It draws 15 mA, its trig input is 10 kilohms to gnd "
                    "(assumed), and its echo is driven to its own supply when HIGH. It needs 4.5 V or more and a trig "
-                   "pulse of 10 µs or more. The sound's spread, angle and what it bounces off are not modelled.")
+                   "pulse of 10 µs or more. With ``noise`` each measurement is off by 0.3 cm rms (its datasheet's 3 mm "
+                   "accuracy, taken as the noise), a fresh draw each time it measures. With ``respond`` the echo rises "
+                   "after its burst, eight cycles of sound at 40 kHz (datasheet), not at once. The sound's spread, "
+                   "angle and what it bounces off are not modelled.")
     rating: Rating = field(default_factory=Rating)
-    units = {"distance_cm": ("cm", "distance to the nearest thing")}
-    sources = {"distance_cm": ("typical", "funground's default: a metre away")}
+    units = {"distance_cm": ("cm", "distance to the nearest thing"), "noise": ("", "each measurement a little off"),
+             "respond": ("", "its burst before the echo"), "seed": ("", "where its noise starts")}
+    sources = {"distance_cm": ("typical", "funground's default: a metre away"),
+               "noise": ("ideal", "funground's default: exact"), "respond": ("ideal", "funground's default: at once"),
+               "seed": ("ideal", "funground's default: 0")}
     model_values = (("sound_speed", 343, "m/s", SOUND_METRES_PER_SECOND), ("air_celsius", 20, "°C", 20.0),
                     ("per_cm", 58, "µs", 2 * 0.01 / SOUND_METRES_PER_SECOND),
                     ("no_echo", 38, "ms", ULTRASONIC["no_echo_seconds"]), ("min_cm", 2, "cm", 2.0),
                     ("max_cm", 400, "cm", 400.0), ("supply_amps", 15, "mA", ULTRASONIC["supply_amps"]),
                     ("trig_ohms", 10, "kΩ", ULTRASONIC["trig_ohms"]),
                     ("min_supply", 4.5, "V", ULTRASONIC["min_supply"]),
-                    ("trigger", 10, "µs", ULTRASONIC["trigger_seconds"]))
+                    ("trigger", 10, "µs", ULTRASONIC["trigger_seconds"]), ("accuracy", 3, "mm", 0.003),
+                    ("noise_cm", 0.3, "cm", 0.3), ("burst_cycles", 8, "", 8.0), ("burst_hz", 40, "kHz", 40e3))
+    FIGURES = {
+        "min_cm": Figure(2.0, "cm", "datasheet", "HC-SR04: 2 cm to 400 cm"),
+        "max_cm": Figure(400.0, "cm", "datasheet", "HC-SR04: 2 cm to 400 cm"),
+        "no_echo": Figure(0.038, "s", "datasheet", "HC-SR04: a 38 ms echo when nothing is in range"),
+        "noise_cm": Figure(0.3, "cm rms", "typical", "its datasheet's 3 mm accuracy, taken as the noise"),
+        "burst": Figure(8 / 40e3, "s", "datasheet", "HC-SR04: eight cycles of 40 kHz sound before it listens"),
+    }
     unknowns = ("Soft or angled things that send little sound back are not modelled: every echo comes back.",
                 "The speed of sound changes with the air's temperature; the model keeps it fixed.")
 
     def __post_init__(self):
         self.echoing = False                           # True while its echo is HIGH (the board's pulse_in sets it)
+        self._noise = Noise(self.seed)
 
     def params(self):
-        return {"distance_cm": self.distance_cm}
+        out = {"distance_cm": self.distance_cm}
+        if self.noise or self.respond or self.seed:    # a document without them reads as before
+            out.update(noise=self.noise, respond=self.respond, seed=self.seed)
+        return out
+
+    def burst_seconds(self):
+        """How long after its trig the echo rises: its burst with ``respond``, otherwise at once."""
+        return self.FIGURES["burst"].value if self.respond else 0.0
+
+    def measured_cm(self, time=None):
+        """The distance it measures at the circuit's ``time``: the thing's, a little off with ``noise``; None when
+        nothing is in its range (nearer than 2 cm or further than 400)."""
+        if self.distance_cm is None:
+            return None
+        cm = self.distance_cm
+        if self.noise:
+            cm += self._noise.at(time, self.FIGURES["noise_cm"].value)
+        if not self.FIGURES["min_cm"].value <= cm <= self.FIGURES["max_cm"].value:
+            return None
+        return cm
 
     def state(self):
         return self.echoing
 
-    def echo_seconds(self):
-        """How long the echo stays HIGH: there and back at the speed of sound, or 38 ms with nothing in range."""
-        low, high = ULTRASONIC["range_cm"]
-        if self.distance_cm is None or not low <= self.distance_cm <= high:
+    def echo_seconds(self, time=None):
+        """How long the echo stays HIGH: there and back at the speed of sound, or 38 ms with nothing in range. With
+        ``noise``, as measured at the circuit's ``time``."""
+        cm = self.measured_cm(time)
+        if cm is None:
             return ULTRASONIC["no_echo_seconds"]
-        return 2 * self.distance_cm / 100.0 / SOUND_METRES_PER_SECOND
+        return 2 * cm / 100.0 / SOUND_METRES_PER_SECOND
 
     def dc_paths(self):
         vcc, trig, echo, gnd = self.nodes

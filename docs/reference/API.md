@@ -31,8 +31,8 @@ before the values are the nets its ends join, in order.
 | `c.regulator(inp, gnd, out, volts=5.0, name=None)` | in, gnd, out | a 7805-like linear regulator (`U1`, ...); Repath only |
 | `c.piezo(a, b, farads=20e-9, name=None)` | a, b | a passive piezo buzzer (`PZ1`, ...); play it with `board.tone` |
 | `c.servo(plus, gnd, signal, load="moving", name=None)` | plus (red), gnd (brown), signal (orange) | an SG90-like servo as a load: `load` is idle, moving or stalled; Repath only |
-| `c.tmp36(vs, out, gnd, celsius=25.0, name=None)` | vs, out, gnd | a TMP36 temperature sensor (`TEMP1`, ...); Repath only |
-| `c.ultrasonic(vcc, trig, echo, gnd, distance_cm=100.0, name=None)` | vcc, trig, echo, gnd | an HC-SR04 distance sensor (`US1`, ...); `None` means nothing in range; Repath only |
+| `c.tmp36(vs, out, gnd, celsius=25.0, error_celsius=0.0, respond=False, noise=False, seed=0, name=None)` | vs, out, gnd | a TMP36 temperature sensor (`TEMP1`, ...): range −40 to 125 °C, an error you choose, 0.5 mV noise, a 60 s lag; Repath only |
+| `c.ultrasonic(vcc, trig, echo, gnd, distance_cm=100.0, noise=False, respond=False, seed=0, name=None)` | vcc, trig, echo, gnd | an HC-SR04 distance sensor (`US1`, ...); `None` means nothing in range; 0.3 cm noise, the 200 µs burst before the echo; Repath only |
 | `c.add(part, *nets)` *(developer)* | | any `Part` object |
 
 ```python

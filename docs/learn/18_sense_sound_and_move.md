@@ -42,8 +42,9 @@ The TMP36 turns temperature into a voltage: **0.5 V at 0 °C, and 10 mV more for
 celsius = (reading * 5.0 / 1024 - 0.5) * 100       # 153 → 24.7 °C
 ```
 
-24.7 °C, not 25: one step of the converter is 4.9 mV, half a degree. A real TMP36 adds an error of a degree or two of
-its own, which the model leaves out. It needs a supply of 2.7 to 5.5 V; give it less and the solver says its reading
+24.7 °C, not 25: one step of the converter is 4.9 mV, half a degree. A real TMP36 adds an error of up to two degrees of
+its own, and takes about a minute to catch up with the air: try `c.tmp36(..., error_celsius=1.5, respond=True,
+noise=True)` to get both, and a little noise (lesson 9 says why the model starts without them). It needs a supply of 2.7 to 5.5 V; give it less and the solver says its reading
 means nothing.
 
 ## Move: the servo
@@ -96,7 +97,8 @@ Forgot delayMicroseconds(10)? pulse_in gives 0 after waiting a whole second.
 
 `uno.pulse_in(10)` is Arduino's `pulseIn(10, HIGH)`: it waits for the echo and times it. If the trig pulse was too
 short (or never sent), the sensor never answers, and `pulseIn` gives up after a second and returns 0. With nothing in
-range the echo lasts 38 ms: that means "nothing there", not 655 cm.
+range the echo lasts 38 ms: that means "nothing there", not 655 cm. A real one's readings wander by a few
+millimetres: `c.ultrasonic(..., noise=True)` makes them.
 
 ## Explain
 

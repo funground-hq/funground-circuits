@@ -109,13 +109,18 @@ class Circuit:
         ``board.servo_write(pin, degrees)``."""
         return self.add(P.Servo(name or self._auto("SERVO"), load=load), plus, gnd, signal)
 
-    def tmp36(self, vs, out, gnd, celsius=25.0, name=None):
-        """A TMP36 temperature sensor: ``out`` is 0.5 V plus 10 mV per degree Celsius."""
-        return self.add(P.TMP36(name or self._auto("TEMP"), celsius=celsius), vs, out, gnd)
+    def tmp36(self, vs, out, gnd, celsius=25.0, error_celsius=0.0, respond=False, noise=False, seed=0, name=None):
+        """A TMP36 temperature sensor: ``out`` is 0.5 V plus 10 mV per degree Celsius, from -40 to 125 °C.
+        ``error_celsius`` reads that far off; ``noise`` adds 0.5 mV (from ``seed``); ``respond`` follows the air with
+        a time constant of a minute."""
+        return self.add(P.TMP36(name or self._auto("TEMP"), celsius=celsius, error_celsius=error_celsius,
+                                respond=respond, noise=noise, seed=seed), vs, out, gnd)
 
-    def ultrasonic(self, vcc, trig, echo, gnd, distance_cm=100.0, name=None):
-        """An HC-SR04 ultrasonic distance sensor; time its echo with ``board.pulse_in(echo)``."""
-        return self.add(P.Ultrasonic(name or self._auto("US"), distance_cm=distance_cm), vcc, trig, echo, gnd)
+    def ultrasonic(self, vcc, trig, echo, gnd, distance_cm=100.0, noise=False, respond=False, seed=0, name=None):
+        """An HC-SR04 ultrasonic distance sensor; time its echo with ``board.pulse_in(echo)``. ``noise`` makes each
+        measurement wander by 3 mm (from ``seed``); ``respond`` adds its 200 µs burst before the echo rises."""
+        return self.add(P.Ultrasonic(name or self._auto("US"), distance_cm=distance_cm, noise=noise, respond=respond,
+                                     seed=seed), vcc, trig, echo, gnd)
 
     def records(self, board=False):
         """Every part's record (``Part.record``); the board's own parts too with ``board=True``."""
@@ -229,6 +234,7 @@ class Circuit:
 
         With a switching pin (PWM) it is the average over one period, as a meter shows it.
         """
+        self._sense()
         problems = self._check_before_solving()
         if any(p.kind in ("short", "no_ground") for p in problems):
             return Result(self, None, problems)
@@ -252,6 +258,7 @@ class Circuit:
         """
         if not any(hasattr(p, "accept") for p in self.parts):
             return self.solve()
+        self._sense()
         problems = self._check_before_solving()
         if any(p.kind in ("short", "no_ground") for p in problems):
             return Result(self, None, problems)
@@ -276,7 +283,10 @@ class Circuit:
         (short while things change fast, long once they settle; docs/developer/Time_Steps.md). Give ``step`` to force
         equal steps of that size instead. With a switching pin (PWM) the run stops at every edge, and the Result is
         the average over the run, as a meter shows it.
+
+        A sensor responding to a change (``respond=True``, CIR-16) is moved on at the start of each run.
         """
+        self._sense()
         problems = self._check_before_solving()
         if any(p.kind in ("short", "no_ground") for p in problems):
             return Result(self, None, problems)
@@ -437,6 +447,12 @@ class Circuit:
         """Everything a learner or a sketch can change: when it differs from the last run's, a step starts afresh."""
         return (self.revision, tuple((p.name, p.nodes, repr(sorted(p.params().items())), p.state())
                                      for p in self.parts))
+
+    def _sense(self):
+        """Tell each sensor the circuit's time, so it can answer as it would now (its response and noise, CIR-16)."""
+        for p in self.parts:
+            if hasattr(p, "sense"):
+                p.sense(self.time)
 
     def _start_or_continue(self, caps):
         """The stepping state, kept between runs while nothing changes; started afresh when anything has changed."""
@@ -661,8 +677,11 @@ class Result:
         elif isinstance(p, P.Servo):
             text = _explain_servo(p, r, self.circuit)
         elif isinstance(p, P.TMP36):
-            text = ("%s is at %g °C, so its output is %s (0.5 V and 10 mV a degree); it draws %s from its %s supply."
-                    % (name, p.celsius, _si(r["volts"], "V"), _si(r["amps"], "A"), _si(r["supply_volts"], "V")))
+            reads = (p.out_volts - 0.5) / 0.010
+            at = ("is at %g °C" % p.celsius if abs(reads - p.celsius) < 0.05 else
+                  "is at %g °C and reads %.1f °C" % (p.celsius, reads))
+            text = ("%s %s, so its output is %s (0.5 V and 10 mV a degree); it draws %s from its %s supply."
+                    % (name, at, _si(r["volts"], "V"), _si(r["amps"], "A"), _si(r["supply_volts"], "V")))
         elif isinstance(p, P.Ultrasonic):
             seen = ("sees something %g cm away" % p.distance_cm if p.distance_cm is not None and
                     P.ULTRASONIC["range_cm"][0] <= p.distance_cm <= P.ULTRASONIC["range_cm"][1] else

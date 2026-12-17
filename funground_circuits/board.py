@@ -329,8 +329,10 @@ class Nano:
                 high = self.digital_read(net) == 1
             finally:
                 s.echoing = False
-            seconds = s.echo_seconds()
+            seconds = s.echo_seconds(self.circuit.time)
             if high and seconds <= timeout:
+                if s.burst_seconds():                  # its burst first: the echo rises after it (CIR-16)
+                    self.advance(s.burst_seconds())
                 self.advance(seconds)
                 self._solve()
                 return round(seconds * 1e6)

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **The TMP36's and HC-SR04's range, noise and response** (CIR-16, part 2 of 4): the TMP36 stops at its −40 and
+  125 °C ends (0.1 V and 1.75 V), reads `error_celsius` off, and with `noise=True` and `respond=True` wanders by
+  0.5 mV and follows the air with a 60 s time constant. The HC-SR04 answers only from 2 to 400 cm, with `noise=True`
+  each measurement is off by 0.3 cm rms, and with `respond=True` its 200 µs burst comes before the echo. Every figure
+  is labelled datasheet or typical; all are off by default. The arithmetic is `funground_circuits.sensing`, shared
+  with the LDR's.
 - **Circuits over time** (FC-S-028, CIR-12): every capacitor's time constant is a line in `Result.assumptions()`,
   `time constant, C1: τ = R × C = …`, with R the resistance the capacitor actually sees (a divider halves it), and
   `Result.time_constants()` gives the numbers. The scope gets a **time base**: `Bench(..., scope_time_base=0.1)` is

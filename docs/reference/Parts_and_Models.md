@@ -117,6 +117,83 @@ makers' datasheets, rounded down). Any other voltage has no capacity until it is
 hours = mAh × 0.8 (the usable share, an estimate) ÷ mA drawn, assuming a steady draw (a switching pin's average) and no
 loss on the shelf. The simulation itself never runs a battery down. No rating is known for a battery.
 
+## NPN transistor · `typical` · Repath only
+
+`c.npn(collector, base, emitter)`. A small current into the base lets a current up to about β (beta) times larger
+flow from collector to emitter. The model is Ebers-Moll with the Early effect, Repath's `bjt`, with the 2N3904's
+published SPICE numbers: Is = 6.734 fA, BF (β) = 416.4, BR = 0.7371, VAF = 74.03 V. Its report adds `base_amps`
+and `base_volts` (base to emitter); `volts` is collector to emitter, `amps` into the collector, and `watts` counts
+both junctions. Rated 200 mA and 625 mW (2N3904 datasheet, so labelled `datasheet`). Not modelled: junction
+capacitance (how fast it switches), series resistances, heating, and the spread of β between transistors of one type
+(several times over, in life).
+
+`explain()` says which of three states it is in: **off** (no base current), **fully on** (*saturated*: less than
+0.3 V from collector to emitter, so the load sets the current) or **part-way on** (the current is β times the base
+current and the transistor drops the rest of the voltage, as heat).
+
+## N-channel MOSFET · `simplified` · Repath only
+
+`c.nmos(drain, gate, source, threshold=2.1)`. A voltage on the gate, above its **threshold**, lets current flow from
+drain to source; the gate takes no current. The square-law model (Repath's `mosfet`, level 1), fitted to a 2N7000:
+Vth = 2.1 V, Kp = 0.2 A/V² (W = L = 1), so about 1.7 Ω from drain to source with 5 V on the gate. Its report adds
+`gate_volts`. Rated 200 mA and 400 mW (2N7000 datasheet). Not modelled: the body diode (a real MOSFET conducts
+backwards from source to drain), heating, and the spread of the threshold (0.8 to 3 V on the datasheet). A gate joined
+to nothing is reported: a real one picks up charge and turns on or off by itself.
+
+## Regulator · `simplified` · Repath only
+
+`c.regulator(inp, gnd, out, volts=5.0)`. A 7805-like linear regulator: it holds `out` at `volts` above `gnd` while
+`inp` is at least its **dropout** (2 V, the 7805 datasheet's typical figure at 1 A) higher, and turns the difference
+into heat. Made of Repath's parts: a reference source, an error amplifier (an `op_amp`, gain 100 000, powered from
+`inp`), a 100 Ω base resistor and a pass NPN (β = 100), with a 5 mA quiescent draw (a `supply_current`) from `inp`
+to `gnd`. Its report: `volts` and `amps` at `out`, `in_volts` and `in_amps` at `inp`, `watts` the heat. Below its
+dropout the output follows the input down and a `dropout` problem says so. Rated 1 A and 1.5 W (a TO-220 without a
+heatsink, so labelled `typical`). Not modelled: the current limit and the thermal shutdown a real 7805 has, reverse
+protection, and how it answers a fast change of load.
+
+## Piezo buzzer · `simplified`
+
+`c.piezo(a, b, farads=20e-9)`, played with `board.tone(pin, hertz)` and stopped with `board.no_tone(pin)`. A passive
+piezo disc taken as its capacitance alone: 20 nF, from a 27 mm disc's datasheet (Murata 7BB-27-4). A tone is a square
+wave, HIGH half of each period, as Arduino's `tone` (any digital pin, 31 Hz and up). Each edge charges or empties the
+disc in a fraction of a microsecond, through the pin's 25 Ω: a spike of 200 mA straight from the pin (past its 40 mA
+absolute maximum, so it is reported), 40 mA through 100 Ω, 20 mA through 220 Ω. `explain()` names the pin, its
+frequency and the nearest note (A4 = 440 Hz). Not modelled: loudness and the disc's resonance. Both engines solve it.
+Its average current over a tone reads a little off zero (tens of µA), because Repath's steps do not stop at the
+pin's edges ([Repath_Engine.md § Limits](../developer/Repath_Engine.md#limits)).
+
+## Servo · `typical` · Repath only
+
+`c.servo(plus, gnd, signal, load="moving")`, turned with `board.servo_write(pin, degrees)`: a pulse every 20 ms,
+544 µs for 0° and 2400 µs for 180°, as Arduino's `Servo` library sends them. As a load: it draws 10 mA `idle`,
+250 mA `moving` and 650 mA `stalled` from its supply (an SG90 as commonly measured, not a datasheet, so `typical`),
+falling away as the supply falls towards nothing; its signal input is 10 kΩ to gnd (assumed). A stalled servo on the
+board's 5V passes the USB supply's 500 mA and is reported. `explain()` gives the angle its pulses ask for. Not
+modelled: the motor, its speed and torque, and the bursts a moving servo really draws.
+
+## TMP36 temperature sensor · `typical` · Repath only
+
+`c.tmp36(vs, out, gnd, celsius=25.0)`. Its output is 0.5 V + 10 mV per °C (the datasheet's line, −40 to 125 °C), so
+25 °C gives 0.75 V and `analog_read` 153. The output is held by an amplifier (Repath's `op_amp`) powered from `vs`, so
+what a load takes from `out` is drawn from `vs`, and the output cannot rise above `vs`; it draws 50 µA itself. A
+supply outside 2.7 to 5.5 V is reported (`unpowered` below, `over_rating` above). Not modelled: its accuracy (±1 to
+2 °C), self-heating, and how slowly it follows the air.
+
+## HC-SR04 ultrasonic distance sensor · `simplified` · Repath only
+
+`c.ultrasonic(vcc, trig, echo, gnd, distance_cm=100.0)`, timed with `board.pulse_in(echo)`. A HIGH pulse of 10 µs or
+more on `trig` (`write(trig, 1)`, `advance(10e-6)`, `write(trig, 0)`) makes it answer: its echo goes HIGH for the time
+sound takes to reach the nearest thing and come back, at 343 m/s (air at 20 °C), so 58 µs a centimetre. With nothing
+in its 2 to 400 cm range (`distance_cm=None`, or outside it) the echo lasts 38 ms. It draws 15 mA; its trig input is
+10 kΩ to gnd (assumed); its echo is driven from its own supply by Repath's `op_amp`, so it must read HIGH on the pin.
+It needs 4.5 V or more. `pulse_in` returns the echo in microseconds, as Arduino's `pulseIn`, and moves the circuit's
+time on by it; with no trigger, a trigger under 10 µs or no supply, it waits `timeout` (1 s) and returns 0. Not
+modelled: the beam's spread, soft or angled things that send little back, and the speed of sound changing with the
+temperature.
+
+These six are solved by Repath only (the piezo is a capacitor, which both engines solve; the NPN, MOSFET, regulator, servo, TMP36 and HC-SR04 are not): with `FUNGROUND_CIRCUITS_ENGINE=native` a circuit that has one raises
+`ValueError` naming the part, rather than solving it wrong.
+
 ## Nano pin · `simplified`
 
 See [Nano_and_line_link.md](Nano_and_line_link.md): an output is 5 V or 0 V behind 25 Ω; an input leaks 100 MΩ; a

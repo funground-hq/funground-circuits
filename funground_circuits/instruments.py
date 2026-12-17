@@ -45,7 +45,7 @@ def flow(part, solution):
 
     The sign of each part's reported amps has a meaning of its own (parts.py): for a two-ended part it is from its
     first net to its second; for a battery, out of its plus end; for a pin, out of the pin; for a potentiometer, from
-    its first end into the wiper. This turns each into the same plain form: from one net to another.
+    its first end into the wiper; for a transistor, into the collector (drain); for a regulator, out of its out end. This turns each into the same plain form: from one net to another.
     """
     amps = P.report(part, solution).get("amps", 0.0)
     if abs(amps) < STILL_AMPS:
@@ -54,6 +54,18 @@ def flow(part, solution):
         ends = (BOARD, part.nodes[0])
     elif isinstance(part, P.VoltageSource):
         ends = (part.nodes[1], part.nodes[0])          # inside a battery the current goes from minus to plus
+    elif isinstance(part, P.NPN):
+        ends = (part.nodes[0], part.nodes[2])          # collector to emitter: the current the base switches
+    elif isinstance(part, P.NMOS):
+        ends = (part.nodes[0], part.nodes[2])          # drain to source
+    elif isinstance(part, P.Servo):
+        ends = (part.nodes[0], part.nodes[1])          # plus to gnd: what it draws from its supply
+    elif isinstance(part, P.TMP36):
+        ends = (part.nodes[0], part.nodes[2])          # vs to gnd
+    elif isinstance(part, P.Ultrasonic):
+        ends = (part.nodes[0], part.nodes[3])          # vcc to gnd
+    elif isinstance(part, P.Regulator):
+        ends = (part.nodes[0], part.nodes[2])          # in to out: the current it passes (its own draw goes to gnd)
     else:
         ends = (part.nodes[0], part.nodes[1])          # a potentiometer: its first end to the wiper
     source, to = ends if amps > 0 else ends[::-1]

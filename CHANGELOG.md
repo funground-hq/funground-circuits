@@ -42,6 +42,22 @@
   assumptions (steady draw, 80 % usable, no shelf loss) as labelled lines. A closed switch across a battery that has
   internal resistance is now solved and reported as a `short`, with the current. Lesson 15 and
   `examples/16_battery_life.py`.
+- **A transistor, a MOSFET and a regulator** (FC-S-034, CIR-21): `c.npn(collector, base, emitter)` (2N3904's SPICE
+  numbers, `typical`), `c.nmos(drain, gate, source)` (2N7000-like, `simplified`) and `c.regulator(inp, gnd, out)`
+  (7805-like, `simplified`, made of Repath's reference, op-amp and transistor), each with a record, a datasheet
+  rating, a bench card and an explanation that says off, fully on or part-way on. A regulator below its dropout is a
+  `dropout` problem; a gate joined to nothing is reported. The transistor and the MOSFET agree with ngspice to 2 mV.
+  Repath only: the native engine refuses them by name. Lesson 17 switches five LEDs from one pin with each.
+- **A piezo buzzer, a servo and a TMP36** (FC-S-035, CIR-5), the three parts that unlock the most projects in
+  funground's catalogue of 55 (a tone: 9 projects; an analogue sensor: 12; a servo: 4). `c.piezo` with
+  `board.tone` / `no_tone`; `c.servo` (a load of 10, 250 or 650 mA) with `board.servo_write`; `c.tmp36` (0.5 V and
+  10 mV a degree, from an amplifier powered by its own supply). Each has a record; the explanations name the note, the
+  angle and the temperature; a stalled servo on USB and a TMP36 below 2.7 V are reported. Lesson 18 and
+  `examples/19_project_parts.py`: a thermometer with a dial and an alarm.
+- **An HC-SR04 distance sensor** (FC-S-036, CIR-5; PULSE: 3 projects): `c.ultrasonic(vcc, trig, echo, gnd)` and
+  `board.pulse_in(echo)`, which times the echo in µs as Arduino's `pulseIn` and moves the circuit's time on with it.
+  It answers only a trig pulse of 10 µs or more and only on 4.5 V or more, so a sketch that forgets
+  `delayMicroseconds(10)` gets 0, as on a real one. `examples/20_distance.py`; lesson 18 measures with it.
 
 ## 0.1.0 (not yet on PyPI)
 

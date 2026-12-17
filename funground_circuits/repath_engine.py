@@ -29,6 +29,10 @@ EDGE = 1e-9                   # seconds: a PWM pin's rise and fall in Repath (th
 # resistance of n Vt (45 mOhm for a 1N4148, 52 mOhm for an LED) gives Repath's the same slope far past the knee and
 # adds half a millivolt at an LED's 12 mA. See Repath_Engine.md, "Limits".
 GROUND = "gnd"
+# A regulator (parts.Regulator) inside: the pass transistor's base-emitter drop and its base resistor take about this
+# much of the dropout; the error amplifier's output stops the rest short of the input.
+REGULATOR_VBE = 0.8           # volts
+REGULATOR_BASE_OHMS = 100.0   # ohms, between the error amplifier and the pass transistor's base
 
 
 # --- reaching Repath ------------------------------------------------------------------------------------------------
@@ -140,6 +144,23 @@ def _behind(part, plus, minus, waveform, ohms, out):
     return [_source(part.name, plus, minus, waveform)]
 
 
+def _regulator(p):
+    """A regulator as Repath's parts: a reference ``<part>~ref`` held at ``volts`` above gnd; an error amplifier
+    ``~amp`` comparing it with ``out`` and powered from ``in``, whose output stops ``dropout`` less the pass
+    transistor's drop short of ``in``; the base resistor ``~rb``; the pass NPN ``~q`` (collector at in, emitter at
+    out); and the part's own draw ``~iq`` from in to gnd."""
+    i, g, o = (_net(n) for n in p.nodes)
+    ref, drive, base = _inner(p, "ref"), _inner(p, "drive"), _inner(p, "base")
+    return [_source(ref, ref, g, _dc(p.volts)),
+            {"type": "op_amp", "name": _inner(p, "amp"), "output": drive, "input_plus": ref, "input_minus": o,
+             "gain": 1e5, "v_os": 0.0, "i_bias": 0.0, "r_out": 1.0, "supply_plus": i, "supply_minus": g,
+             "headroom_high": max(0.0, p.dropout - REGULATOR_VBE), "headroom_low": 0.0},
+            _resistor(_inner(p, "rb"), drive, base, REGULATOR_BASE_OHMS),
+            {"type": "bjt", "name": _inner(p, "q"), "collector": i, "base": base, "emitter": o,
+             "model": {"polarity": "npn", "is": 1e-12, "bf": 100.0, "br": 1.0, "temp": TEMPERATURE}},
+            {"type": "supply_current", "name": _inner(p, "iq"), "plus": i, "minus": g, "current": p.quiescent}]
+
+
 def netlist(circuit, capacitors_held, pins_switch):
     """The circuit as Repath's netlist (a dict), and the names of the Repath parts that carry each part's current.
 
@@ -196,12 +217,61 @@ def netlist(circuit, capacitors_held, pins_switch):
             out.append(_resistor(p.name, *p.nodes, p.on_ohms if p.closed else 1.0 / P.GMIN))
         elif isinstance(p, (P.Resistor, P.LightSensor)):
             out.append(_resistor(p.name, *p.nodes, p.ohms))
+        elif isinstance(p, P.NPN):                     # Repath names its terminal currents Q1 (collector), Q1:b, Q1:e
+            c, b, e = p.nodes
+            out.append({"type": "bjt", "name": p.name, "collector": _net(c), "base": _net(b), "emitter": _net(e),
+                        "model": dict(p.repath_model(), temp=TEMPERATURE)})
+            carriers[p.name] = ("element", p.name)
+            carriers[p.name + ":b"] = ("element", p.name + ":b")
+        elif isinstance(p, P.NMOS):                    # M1 (drain), M1:g, M1:s
+            d, g, s = p.nodes
+            out.append({"type": "mosfet", "name": p.name, "drain": _net(d), "gate": _net(g), "source": _net(s),
+                        "model": p.repath_model()})
+            carriers[p.name] = ("element", p.name)
+        elif isinstance(p, P.Servo):                   # what it draws, and its signal input
+            plus, gnd, signal = (_net(n) for n in p.nodes)
+            out += [{"type": "supply_current", "name": _inner(p, "draw"), "plus": plus, "minus": gnd,
+                     "current": p.amps_drawn},
+                    _resistor(_inner(p, "signal"), signal, gnd, P.SERVO_SIGNAL_OHMS)]
+            carriers[p.name] = ("sum", ((1.0, _inner(p, "draw")),))
+        elif isinstance(p, P.TMP36):                   # its line, followed by an amplifier powered from vs
+            vs, o, gnd = (_net(n) for n in p.nodes)
+            line, amp = _inner(p, "line"), _inner(p, "amp")
+            out += [_source(line, line, gnd, _dc(p.out_volts)),
+                    {"type": "op_amp", "name": amp, "output": o, "input_plus": line, "input_minus": o, "gain": 1e5,
+                     "v_os": 0.0, "i_bias": 0.0, "r_out": 10.0, "supply_plus": vs, "supply_minus": gnd,
+                     "headroom_high": 0.0, "headroom_low": 0.0},
+                    {"type": "supply_current", "name": _inner(p, "iq"), "plus": vs, "minus": gnd, "current": 50e-6}]
+            # The amplifier's output current is drawn from its supply (Repath's ``:vp``), as the regulator's is.
+            carriers[p.name] = ("sum", ((1.0, _inner(p, "iq")), (1.0, amp + ":vp")))
+            carriers[p.name + ":out"] = ("sum", ((-1.0, amp),))     # an element's current is into it: out is minus
+        elif isinstance(p, P.Ultrasonic):              # its draw, its trig input, and its echo driven from vcc
+            vcc, trig, echo, gnd = (_net(n) for n in p.nodes)
+            level, amp = _inner(p, "level"), _inner(p, "amp")
+            out += [{"type": "supply_current", "name": _inner(p, "iq"), "plus": vcc, "minus": gnd,
+                     "current": P.ULTRASONIC["supply_amps"]},
+                    _resistor(_inner(p, "trig"), trig, gnd, P.ULTRASONIC["trig_ohms"]),
+                    _source(level, level, gnd, _dc(5.0 if p.echoing else 0.0)),
+                    {"type": "op_amp", "name": amp, "output": echo, "input_plus": level, "input_minus": echo,
+                     "gain": 1e5, "v_os": 0.0, "i_bias": 0.0, "r_out": 10.0, "supply_plus": vcc, "supply_minus": gnd,
+                     "headroom_high": 0.0, "headroom_low": 0.0}]
+            carriers[p.name] = ("sum", ((1.0, _inner(p, "iq")), (1.0, amp + ":vp")))
+        elif isinstance(p, P.Regulator):
+            out += _regulator(p)
+            q, rb, iq = _inner(p, "q"), _inner(p, "rb"), _inner(p, "iq")
+            carriers[p.name + ":in"] = ("sum", ((1.0, q), (1.0, rb), (1.0, iq)))   # into in: collector, the amplifier
+            carriers[p.name + ":out"] = ("sum", ((-1.0, q + ":e"),))                # (its drive), its own draw
         else:
             raise ValueError("the repath engine cannot represent %s %r yet" % (p.kind, p.name))
     for part, (how, name) in list(carriers.items()):
         if how == "capacitor":
             carriers[part] = _kcl_plan(name, out)
     return {"components": out, "temperature": TEMPERATURE}, carriers
+
+
+# Repath's terminal currents for parts with more than two ends: the netlist's field, and the suffix on the part's name.
+_TERMINALS = {"bjt": (("collector", ""), ("base", ":b"), ("emitter", ":e")),
+              "mosfet": (("drain", ""), ("gate", ":g"), ("source", ":s"))}
 
 
 def _kcl_plan(cap, components):
@@ -225,6 +295,14 @@ def _kcl_plan(cap, components):
                 terms.append(("src", c["name"], 1.0 if c["plus"] == end else -1.0))
             elif kind == "diode" and end in (c["anode"], c["cathode"]):
                 terms.append(("el", c["name"], 1.0 if c["anode"] == end else -1.0))
+            elif kind in _TERMINALS:                   # each terminal's current is into the part: what leaves the end
+                for field, suffix in _TERMINALS[kind]:
+                    if c[field] == end:
+                        terms.append(("el", c["name"] + suffix, 1.0))
+            elif kind == "supply_current" and end in (c["plus"], c["minus"]):
+                terms.append(("el", c["name"], 1.0 if c["plus"] == end else -1.0))
+            elif kind == "op_amp" and end in (c["output"], c["supply_plus"], c["supply_minus"]):
+                break                                  # its output's current is not measured: the mean instead
             elif kind == "capacitor" and end in (c["a"], c["b"]):
                 break
         else:
@@ -278,6 +356,8 @@ def _measured(carriers, values, index, branch_row, element_amps):
                 else:
                     leaving += t[2] * element_amps[t[1]]
             out[part] = sign * leaving
+        elif how == "sum":                             # a part made of Repath's parts: their currents added up
+            out[part] = sum(sign * element_amps[n] for sign, n in name)
         elif how == "zero":                            # a capacitor in a steady state
             out[part] = 0.0
         elif how == "resistor_from_pin":               # an input pin: the current into the chip's leak, as out of it
@@ -365,6 +445,7 @@ class RepathEngine:
         elements = meta["element_names"]
         wanted = {name for how, name in carriers.values() if how in ("element", "resistor_from_pin")}
         wanted |= {t[1] for how, plan in carriers.values() if how == "kcl" for t in plan[2] if t[0] == "el"}
+        wanted |= {n for how, plan in carriers.values() if how == "sum" for _, n in plan}
         live = {"sim": sim, "count": len(names), "carriers": carriers,
                 "index": _rows(names, "v"), "branch": _rows(names, "i"),
                 "element_rows": [(i, n) for i, n in enumerate(elements) if n in wanted],

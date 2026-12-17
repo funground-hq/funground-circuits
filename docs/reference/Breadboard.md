@@ -94,6 +94,7 @@ circuit has them on different nets (a and GND). Move one of them to a strip of i
 ```
 
 The same error covers:
+- two of the board's pins joined through wires (the 5V and GND rails wired together: a short), new in FC-S-004j;
 - a hole that does not exist;
 - a hole already in use;
 - a part the circuit does not have;
@@ -106,6 +107,38 @@ The following are **not** refused, because a half-built breadboard is normal:
 |---|---|
 | a part with legs not placed yet | `layout.unplaced()` → `["B1"]` |
 | two legs on one net, in strips not yet joined | `layout.gaps()` → `[("a", ["R1 b", "LED1 anode"])]` |
+
+### Mistakes on purpose
+
+*FC-S-004j.* For lesson 7's "make mistakes on purpose", a join the rule refuses can be made anyway:
+
+```python
+layout.place("LED1", anode="d25", cathode="d24", on_purpose=True)   # an LED turned round
+layout.place("R2", "c20", "b20", on_purpose=True)                    # a resistor with both legs in one column
+layout.wire("T+3", "T-3", on_purpose=True)                           # a wire across the rails: a short
+```
+
+- **Opt-in, one placement at a time.** `place` and `wire` still refuse by default. A clash is allowed only when a
+  part or wire placed on purpose is in the strips it joins. Anything else is still refused, and so is a hole that
+  does not exist or is taken.
+- **It stays a mistake.** `layout.mistakes()` lists each one, ending "Made on purpose.".
+  `checks.matches_circuit(layout)` still fails, with "(all made on purpose)".
+- **Ending it.** Placing the part again without `on_purpose`, `lift` or `unwire` ends it, and the part is checked as
+  usual.
+- **Kept in the file.** It is saved under an `"on_purpose"` key (`{"parts": [...], "wires": [[a, b]]}`), only when
+  there is one. A file without that key is checked as before, so a clash written by hand is still refused on
+  `load`.
+- **The built run shows what it does** (`breadboard.build`, `checks.run(..., as_built=layout)`), with the circuit's
+  own problems:
+
+| Mistake made on purpose | What the built run shows |
+|---|---|
+| an LED turned round | `reversed`: "LED1 is reverse biased: its cathode is 5 V above its anode"; `lit` fails |
+| a resistor with both legs in one column | the resistor joins D9 to D9; `open`: "The anode end of LED1 (net a) is not joined to anything"; `lit` fails |
+| a wire across the rails | first `short`: "5V supply is shorted: something joins its two ends with almost no resistance, so it pushes all it can, 98 A through its own 50 mΩ, and only 98 mV is left across them"; then `over_rating`: "more than the 500 mA it is rated for". A real USB port would cut the power; the simulator keeps going and says so |
+
+`examples/breadboard/mistakes_on_purpose.py` makes all three on lesson 13's night light. For each, it shows the
+refusal you get as a slip, then the program's run on what the breadboard builds.
 
 ## API
 
@@ -284,10 +317,12 @@ one net:
 | `renamed` | board net → its legs' own net, when no wire reaches its pin |
 | `differences()` | all of that in words, one line each |
 
-What it cannot show yet: a breadboard that joins two nets as it is being built is refused by `place` and `wire`
-(the rule above). So the mistakes it runs are gaps (a leg one column off, a missing wire, a part not placed) and
-layouts made before the circuit changed. Running a refused placement, such as an LED turned round, is a later story
-(FC-S-004j).
+The mistakes it runs:
+- gaps: a leg one column off, a missing wire, a part not placed;
+- layouts made before the circuit changed;
+- joins made on purpose ([Mistakes on purpose](#mistakes-on-purpose)), such as an LED turned round or a short.
+
+A join made by a slip is refused before it can be run.
 
 ## How true it is
 
@@ -308,4 +343,3 @@ layouts made before the circuit changed. Running a refused placement, such as an
 | FC-S-004c | move a part or a wire with the mouse; a refused move snaps back and shows the reason |
 | FC-S-004d | lead spacing per part (an LED's legs are 0.1 inch apart, a resistor's bend to 0.4–0.5 inch), as a warning |
 | FC-S-004h | the Nano's real pinout (two rows of 15, 0.6 inch apart), so a Nano sits on the breadboard as a real one does |
-| FC-S-004j | let a placement the rule refuses be made on purpose (an LED turned round, a short), and run it as built |

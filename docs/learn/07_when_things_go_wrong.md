@@ -132,6 +132,10 @@ current. A real battery would get hot and its voltage would fall.
 A **short circuit** joins two nets with (almost) no resistance. Ohm's law says I = V ÷ R, and R is almost 0, so the
 current is enormous. The solver stops here: `result.ok` is `False`, and there are no voltages to show.
 
+A source with a little resistance of its own (`c.battery("plus", "GND", 9, ohms=0.5)`, or a board's 5V pin) can be
+solved even when shorted. Then you do get an answer, still a `short` and listed first: all the current it can push,
+and almost no voltage left across it.
+
 ## 6. `no_ground`: nothing called GND
 
 ```
@@ -170,6 +174,40 @@ meters there read 0. Join the island to the rest of the circuit.
 (Behind the scenes the solver puts a tiny conductance, a millionth of a millionth of a siemens, from every net to GND.
 That is what lets it give an answer at all, the way SPICE does. It is far too small to change any reading you will
 see.)
+
+## Mistakes on purpose, on a breadboard
+
+On a breadboard these mistakes are easy to make by accident. The [breadboard view](on_a_breadboard.md) refuses them
+as you place the parts, and tells you why. To see what one would do, make it **on purpose**:
+
+```python
+layout.place("LED1", anode="d25", cathode="d24", on_purpose=True)   # turned round
+layout.wire("T+3", "T-3", on_purpose=True)                           # 5V straight to GND
+```
+
+Then run the program on the circuit the breadboard really builds (`as_built=layout`). The problems are the same
+ones as above, now caused by where a leg went:
+
+```
+python examples/breadboard/mistakes_on_purpose.py
+```
+
+```
+== An LED turned round ==
+Run on the circuit the breadboard builds: not the document's:
+      - in column 25, a–e, the breadboard puts legs the document has on GND and a together, on one net (GND)
+      - in column 24, a–e, the breadboard puts legs the document has on GND and a together, on one net (a)
+FAIL  LED1 is lit at 1.5 s (at 1.500 s): it carries 0.00 mA
+  The circuit says: LED1 is reverse biased: its cathode is 5 V above its anode, so only 0 A flows. An LED
+  conducts only from anode (+) to cathode (-).
+```
+
+(Long lines are wrapped here.)
+
+The wire across the rails is the worst one. It is a `short` (section 5), on a real supply this time: one with a
+little resistance of its own, so there is an answer, and a frightening one: `5V supply is shorted: ... it pushes
+all it can, 98 A through its own 50 mΩ`, then `5V supply carries 98 A, more than the 500 mA it is rated for`. A
+real USB port cuts the power, or worse. Here, nothing is harmed.
 
 ## Your turn
 

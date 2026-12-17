@@ -133,6 +133,10 @@ FAIL  LED1 is lit at 1.5 s (at 1.500 s): it carries 0.00 mA
 The program is the same and the circuit drawing is the same. Only where one leg went is different, and that is
 enough.
 
+Some mistakes are refused as you make them: an LED turned round, or a wire from the + rail to the − rail. To see what
+they would do, make them on purpose (`on_purpose=True`). [Lesson 7](07_when_things_go_wrong.md#mistakes-on-purpose-on-a-breadboard)
+does.
+
 ## Your turn
 
 Lay out lesson 5's button on a breadboard. A push button's two legs must go in different strips. Which strips, and

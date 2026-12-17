@@ -180,6 +180,8 @@ class Bench:
                         p.closed = pressed
                     elif clicked:
                         p.closed = not p.closed
+                elif isinstance(p, P.IRReceiver) and clicked and p.remote is not None:
+                    p.remote.press_next()
                 elif isinstance(p, (P.Potentiometer, P.LightSensor)) and clicked and slider:
                     self._dragging = (p, x, w)
         self._scope_mouse(mx, my, clicked)
@@ -277,6 +279,10 @@ class Bench:
             f.fill(*FAINT)
             f.text_size(10)
             f.text("hold to press" if p.momentary else "click to switch", x + 12, y + h - 8)
+        elif isinstance(p, P.IRReceiver) and p.remote is not None:
+            f.fill(*FAINT)
+            f.text_size(10)
+            f.text("click: the next button", x + 12, y + h - 8)
 
     def _readings(self, p):
         if not self.result or not self.result.ok:
@@ -379,6 +385,12 @@ class Bench:
             f.line(cx + 12, cy - 10, cx + 20, cy - 18)
         elif isinstance(p, P.Diode):
             _diode(cx, cy)
+        elif isinstance(p, P.IRReceiver):               # its dome, glowing while a burst arrives
+            f.rect(cx - 14, cy - 6, 28, 18, 2)
+            if p.hearing():
+                f.fill(200, 60, 60)
+            f.circle(cx, cy - 6, 16)
+            f.no_fill()
         elif isinstance(p, P.LightSensor):
             f.rect(cx - 16, cy - 7, 32, 14)
             f.line(cx - 22, cy - 24, cx - 10, cy - 12)
@@ -562,7 +574,8 @@ def _kind_label(p, board="Nano"):
         return "on the board"
     if isinstance(p, P.Switch) and p.momentary:
         return "push button"
-    return {"led": "LED", "light_sensor": "light sensor (LDR)"}.get(p.kind, p.kind.replace("_", " "))
+    names = {"led": "LED", "light_sensor": "light sensor (LDR)", "vs1838b": "infrared receiver"}
+    return names.get(p.kind, p.kind.replace("_", " "))
 
 
 def _value_label(p):
@@ -578,4 +591,8 @@ def _value_label(p):
         return _si(p.volts, "V")
     if isinstance(p, P.Switch):
         return "closed" if p.closed else "open"
+    if isinstance(p, P.IRReceiver):
+        if p.remote is None or not p.remote.pressed:
+            return "nothing sent yet"
+        return "last sent: %s" % p.remote.pressed[-1][0]
     return ""

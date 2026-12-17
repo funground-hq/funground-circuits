@@ -48,6 +48,8 @@ class Circuit:
         self.parts.append(part)
         self._x = None
         self.revision += 1
+        if hasattr(part, "watch"):                     # a part that moves with time (a servo) is told of it
+            self.__dict__.setdefault("watchers", []).append(part)
         return part
 
     def _auto(self, prefix):
@@ -85,6 +87,11 @@ class Circuit:
     def capacitor(self, a, b, farads, start_volts=0.0, name=None):
         return self.add(P.Capacitor(name or self._auto("C"), farads=farads, start_volts=start_volts), a, b)
 
+    def ir_receiver(self, out, vcc="5V", gnd="GND", name=None):
+        """An infrared receiver module (``IR1``, ...), a VS1838B: OUT goes LOW for each burst of 38 kHz light. Aim an
+        ``infrared.Remote`` at it, and read it with ``board.ir_receiver(pin)``."""
+        return self.add(P.IRReceiver(name or self._auto("IR")), out, gnd, vcc)
+
     def records(self, board=False):
         """Every part's record (``Part.record``); the board's own parts too with ``board=True``."""
         return [p.record() for p in self.parts if board or not getattr(p, "board_part", False)]
@@ -100,7 +107,10 @@ class Circuit:
         raise KeyError(name)
 
     def remove(self, name):
-        self.parts.remove(self[name])
+        part = self[name]
+        self.parts.remove(part)
+        if part in getattr(self, "watchers", ()):
+            self.watchers.remove(part)
         self._x = None
         self.revision += 1
 
@@ -534,6 +544,10 @@ class Result:
         elif isinstance(p, P.Potentiometer):
             text = ("%s is turned %d%% of the way; its wiper sits at %s." % (name, round(100 * p.turn),
                                                                             _si(r["wiper_volts"], "V")))
+        elif isinstance(p, P.IRReceiver):
+            text = ("%s, an infrared receiver, %s: its OUT is at %s; it draws %s."
+                    % (name, "is hearing a burst" if p.active else "hears nothing now", _si(r["out_volts"], "V"),
+                       _si(r["amps"], "A")))
         elif isinstance(p, P.Switch):
             text = "%s is %s: %s flows through it." % (name, "closed" if p.closed else "open", _si(r["amps"], "A"))
         else:

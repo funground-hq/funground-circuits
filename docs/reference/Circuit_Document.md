@@ -59,6 +59,7 @@ A knob on A0 of a Nano, as saved:
 | `diode` | `anode`, `cathode` | `saturation` (A), `emission` |
 | `led` | `anode`, `cathode` | `color`, `forward_volts` (at 10 mA) |
 | `capacitor` | `a`, `b` | `farads`, `start_volts` |
+| `vs1838b` | `out`, `gnd`, `vcc` | none (a remote's presses are not saved) |
 
 ## Rules
 

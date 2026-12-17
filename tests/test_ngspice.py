@@ -89,3 +89,14 @@ def test_pwm_through_an_rc_filter_agrees_with_ngspice():
         c.run(when - c.time)
         k = min(range(len(times)), key=lambda i: abs(times[i] - when))
         assert c["C1"].volts == pytest.approx(spice["f"][k], abs=0.01 * 5 * 64 / 255)
+
+
+def test_an_infrared_receiver_pulling_low_agrees_with_ngspice():
+    """FC-S-061: the receiver's supply current, its output's pull-up, and its pull-down during a burst."""
+    for active in (False, True):
+        c = circuits.Circuit()
+        circuits.Uno(c)
+        rx = c.ir_receiver("D2")
+        c.resistor("D2", "GND", 100000)
+        rx.active = active
+        agree(c, 0.001)

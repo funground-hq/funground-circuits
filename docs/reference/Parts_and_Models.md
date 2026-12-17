@@ -69,6 +69,15 @@ does the same). (The spike's native solver instead adds a 1e-12 S leak and carri
 No reverse breakdown, no heating, no capacitance.
 Rated 200 mA, 300 mA absolute maximum.
 
+## Infrared receiver (VS1838B) · `simplified`
+
+A 38 kHz infrared receiver module (FC-S-061): OUT is LOW exactly while a burst from an aimed `infrared.Remote`
+arrives, through 100 Ω (*assumed*), and HIGH between bursts through its own 30 kΩ pull-up (*assumed*). It draws
+1.5 mA from VCC (*typical*), modelled as a resistor; VCC 2.7 to 5.5 V (*typical*), and under 2.7 V the board hears
+nothing. The bursts are kept in the circuit's time and played as the board's time moves on, so `nano.advance` in big
+steps loses nothing. Not modelled: the receiver's delay and its stretching of marks, range and angle, sunlight and
+other remotes, carriers other than 38 kHz.
+
 ## LED · `simplified`
 
 A diode with n = 2 and Is fitted so that it drops its colour's typical forward voltage at 10 mA:

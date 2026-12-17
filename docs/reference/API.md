@@ -26,6 +26,7 @@ before the values are the nets its ends join, in order.
 | `c.potentiometer(a, wiper, b, ohms=10000, turn=0.5, name=None)` | end a, wiper, end b | `turn`: 0 puts the wiper at b, 1 at a |
 | `c.light_sensor(a, b, lux=300.0, name=None)` | a, b | `lux`: the light on it |
 | `c.capacitor(a, b, farads, start_volts=0.0, name=None)` | a, b | `farads`; `start_volts` its charge at the start |
+| `c.ir_receiver(out, vcc="5V", gnd="GND", name=None)` | OUT, GND, VCC | a VS1838B infrared receiver (`IR1`...); `.active` while a burst arrives |
 | `c.add(part, *nets)` *(developer)* | | any `Part` object |
 
 ```python
@@ -106,6 +107,7 @@ with `onboard_led`, the L light on D13.
 | `nano.analog_read(pin)` | 0 to 1023 from the pin's voltage (10 bits, 5 V reference) |
 | `nano.volts(net)` | the voltage at any net now |
 | `nano.advance(seconds)` | move the circuit's time on (capacitors charge) |
+| `nano.ir_receiver(pin)` | as IRremote's `IrReceiver.begin(pin)`: an `infrared.IRIn` with `decode()` (True once a whole code has arrived), `decoded` and `resume()`. Nothing decodes, with the reason in `.problem`, if no receiver's OUT is on the pin (directly or through one resistor), its VCC is under 2.7 V, or its LOW and HIGH don't reach the pin as LOW and HIGH |
 | `nano.now()` | solve for this moment without moving time; returns the Result (also `nano.result`) |
 | `nano.result` | the last `Result` |
 | `nano.pin(pin)` *(developer)* | the `Pin` part for a pin |
@@ -129,6 +131,16 @@ chip as the Nano, so everything in the table above works the same, with these di
 `funground_circuits.board.UNO_HEADERS` lists the R3's four headers in order, as printed on the board (`~` marks PWM);
 `board.header_net(label)` gives a label's net. `funground_circuits.uno_picture.wiring_svg(uno, title=None)` returns an
 SVG of the board from above with a lead from every pin the circuit uses to its parts.
+
+## Infrared (`funground_circuits.infrared`)
+
+`Remote(address=0x00, buttons=KIT_REMOTE)` is a remote that sends NEC codes. `aim(receiver)` points it at a
+`c.ir_receiver(...)`; `press(button, hold=0.0)` sends a button (its name, or a command number) as soon as the remote is
+free, then a repeat code every 108 ms while held; `press_next()` sends the button after the last one; `pressed` lists
+each press and when. The board's time going on (`nano.advance`) plays the bursts. `IRIn.decoded` is a `Decoded`:
+`protocol` (`"NEC"` or `"UNKNOWN"`), `address`, `command`, `repeat`, `raw` (marks and spaces in 50 µs ticks).
+`nec_code(address, command)`, `repeat_code()` and `bursts(code, start)` give the timings; `NEC`, `DECODER` and
+`KIT_REMOTE` hold the numbers.
 
 ## Bench
 

@@ -442,7 +442,14 @@ class Circuit:
 
     def _signature(self):
         """Everything a learner or a sketch can change: when it differs from the last run's, a step starts afresh."""
-        return (self.revision, tuple((p.name, p.nodes, repr(sorted(p.params().items()))) for p in self.parts))
+        return (self.revision, tuple((p.name, p.nodes, repr(sorted(p.params().items())), self._driving(p))
+                                     for p in self.parts))
+
+    @staticmethod
+    def _driving(p):
+        """A logic chip's outputs are its own choice, not its params: what it puts on the circuit now (its resistors),
+        so outputs it changes on a solve start a new run instead of the old one going on with the outputs before."""
+        return tuple(p.resistors()) if hasattr(p, "commit") and hasattr(p, "resistors") else None
 
     def _start_or_continue(self, caps):
         """The stepping state, kept between runs while nothing changes; started afresh when anything has changed."""

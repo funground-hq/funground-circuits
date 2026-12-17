@@ -7,6 +7,8 @@
   `shiftOut`. Logic chips act on each solve, all together, so two chained chips shift as one. Each output is a switch
   to VCC or GND; its 70 mA total is checked, so eight bright LEDs are flagged. The bench shows its outputs as dots.
   Lesson 26, "Eight LEDs from three pins"; `examples/29_shift_register.py`.
+  A chip's outputs are part of what starts a new run, so outputs it changes reach a circuit with a capacitor too
+  (found by the integration check, #45).
 - **An Uno** (FC-S-021, CIR-22): `circuits.Uno(circuit)`, the same chip as the Nano on the bigger board. A0 to A5
   only, the same PWM pins, 5 V and 3.3 V, and the L light driven through a buffer that follows pin 13, as on the R3.
   Its headers are listed in order as printed on the board, and `uno_picture.wiring_svg` draws them with a lead from

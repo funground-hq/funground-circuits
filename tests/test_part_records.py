@@ -27,6 +27,35 @@ def everything():
     c.potentiometer("V+", "w", "GND")
     c.switch("b", "GND")
     c.diode("w", "GND")
+    c.npn("V+", "q", "GND")
+    c.npn("V+", "q", "GND", model="2N2222")
+    c.npn("V+", "q", "GND", model="TIP120")
+    c.diode("w", "GND", model="1N4007")
+    c.inductor("V+", "q", 10e-3)
+    c.motor("V+", "q")
+    c.relay("V+", "q", "w", "x", "y")
+    c.soil_probe("V+", "w")
+    c.motion_sensor("V+", "w", "GND")
+    c.sound_sensor("V+", "x", "GND")
+    c.nmos("V+", "g", "GND")
+    c.regulator("V+", "GND", "out")
+    c.piezo("a", "GND")
+    c.servo("V+", "GND", "w")
+    c.tmp36("V+", "t", "GND")
+    c.ultrasonic("V+", "t", "e", "GND")
+
+
+    c.clock_module("V+", "GND", "w", "b")
+    c.mpu6050("V+", "GND", "w", "b")
+    c.oled("V+", "GND", "w", "b")
+
+
+    c.lcd_backpack("V+", "GND", "w", "b")
+
+
+    c.dht11("V+", "b", "GND")
+
+
     c.slot_sensor("V+", "GND", "b")
     uno, nano = Uno(), Nano()
     for board in (uno, nano):

@@ -39,7 +39,7 @@ def honest():
 
 
 _PREFIXES = ((1e6, "M"), (1e3, "k"), (1, ""), (1e-3, "m"), (1e-6, "µ"), (1e-9, "n"), (1e-12, "p"))
-_NO_PREFIX = ("", "lux", "%", "Hz", "W")            # 0.25 W, as a resistor is sold
+_NO_PREFIX = ("", "lux", "%", "Hz", "W", "mAh")     # 0.25 W, as a resistor is sold; 2500 mAh, as a cell is
 
 
 def _shown(si, unit):
@@ -80,13 +80,15 @@ def defaults(part) -> dict:
     if part.kind == "led":                                     # its forward voltage comes from its colour
         from .parts import LED_FORWARD_VOLTS
         found["forward_volts"] = LED_FORWARD_VOLTS.get(part.color, 2.0)
+    if part.kind == "battery" and part.typical():              # its capacity comes from its voltage
+        found["mah"] = part.typical()[1]
     return found
 
 
 def _source(part, key, value, default):
     """(label or None, where ``value`` came from)."""
-    label, said = part.sources.get(key, (None, None))
-    if said is not None and value == default:
+    label, said = part.source_of(key)
+    if said is not None and value == default and (key != "mah" or part.mah is None):
         return label, said
     if getattr(part, "board_part", False):
         return None, "set by the board or its program"
@@ -94,6 +96,7 @@ def _source(part, key, value, default):
 
 
 _LIMITS = (("max_current", "A", "at most %s for long"), ("absolute_current", "A", "damage likely beyond %s"),
+           ("max_volts", "V", "breaks down beyond %s"),
            ("max_power", "W", "at most %s"))
 
 
@@ -133,7 +136,7 @@ def record(part) -> Record:
     values, lines, unknowns, shown = [], [], [], []
     base = defaults(part)
     model = [h.Value(n, shown_value, unit, source="the model", si=si) for n, shown_value, unit, si in part.model_values]
-    for key, raw in part.params().items():
+    for key, raw in part.record_params().items():
         unit, words = part.units.get(key, ("", key))
         label, said = _source(part, key, raw, base.get(key))
         v = _value(key, raw, unit, said)
@@ -157,7 +160,7 @@ def record(part) -> Record:
     elif not getattr(part, "board_part", False):
         unknowns.append(h.Explanation("unknown", "No rating is known for it, so nothing here warns if it is pushed "
                                       "too far; check its datasheet.", subject=name))
-    unknowns += [h.Explanation("unknown", text, subject=name) for text in part.unknowns]
+    unknowns += [h.Explanation("unknown", text, subject=name) for text in part.record_unknowns()]
     return Record(name, part.kind, part.fidelity, tuple(values), tuple(lines), tuple(unknowns), tuple(shown))
 
 

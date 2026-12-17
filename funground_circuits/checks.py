@@ -90,6 +90,7 @@ class Report:
     outcomes: list
     seconds: float
     step: float
+    built: object = None           # a breadboard.Built when the run was on the circuit a breadboard builds
 
     @property
     def passed(self):
@@ -108,6 +109,10 @@ class Report:
 
     def __str__(self):
         lines = [o.explain() for o in self.outcomes]
+        if self.built is not None:
+            head = ("Run on the circuit the breadboard builds: " + ("the same as the document's." if self.built.same
+                                                                     else "not the document's:"))
+            lines = [head] + ["      - " + d for d in self.built.differences()] + lines
         first = self.first_failure
         if first is None:
             lines.append(f"All {len(self.outcomes)} checks passed over {self.seconds:g} s of simulated time "
@@ -361,7 +366,8 @@ class _Breadboard(Check):
 
     def judge(self, trace, slack):
         circuit = getattr(trace.board, "circuit", None)
-        if circuit is not None and self.layout.circuit is not circuit:
+        if circuit is not None and self.layout.circuit is not circuit and getattr(circuit, "built_from",
+                                                                                   None) is not self.layout:
             return Outcome(self, False, None, "the layout is for another circuit",
                            [f"it was made for {self.layout.circuit.name!r}; the board runs {circuit.name!r}"])
         try:
@@ -467,13 +473,27 @@ def _duty(board, net):
     return pin.duty if isinstance(pin, Pin) and pin.mode == "output" else None
 
 
-def run(board, program, expect, seconds, step=STEP, events=(), slack=None):
+def run(board, program, expect, seconds, step=STEP, events=(), slack=None, as_built=None):
     """Run ``program`` on ``board`` for ``seconds`` of simulated time, in steps of ``step``, and judge every check.
 
     Returns a Report: ``report.passed``, ``report.first_failure`` (its ``check.name`` and ``time``), and ``str(report)``
-    for every check's line. Events in ``events`` happen at their times, before the program's step at that time."""
+    for every check's line. Events in ``events`` happen at their times, before the program's step at that time.
+
+    ``as_built=layout`` (FC-S-004i) runs it instead on the circuit the breadboard ``layout`` really builds
+    (``breadboard.build``): its own board, set as ``board`` is now, wired as the strips and wires join the legs. The
+    program, the events and the checks are given that board. ``report.built`` says how it differs from the document,
+    and ``str(report)`` starts with that. A breadboard that matches the document gives the same report as without."""
     if step <= 0 or seconds <= 0:
         raise ValueError("seconds and step must be more than 0")
+    built = None
+    if as_built is not None:
+        from .breadboard import build              # here, not at the top: breadboard imports the circuit
+        if as_built.circuit is not board.circuit:
+            raise ValueError("the layout is for %r; the board runs %r" % (as_built.circuit.name, board.circuit.name))
+        built = build(as_built)
+        if built.circuit.board is None:
+            raise ValueError("the layout's circuit has no board to run a program on")
+        board = built.circuit.board
     slack = 2 * step if slack is None else slack
     expect = list(expect)
     nets = sorted({n for c in expect for n in c.nets})
@@ -501,4 +521,4 @@ def run(board, program, expect, seconds, step=STEP, events=(), slack=None):
             trace.amps[name].append(P.report(board.circuit[name], result.solution)["amps"] if result.ok else 0.0)
         if k < count:
             board.advance(step)
-    return Report([c.judge(trace, slack) for c in expect], seconds, step)
+    return Report([c.judge(trace, slack) for c in expect], seconds, step, built)

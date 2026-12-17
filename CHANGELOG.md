@@ -18,6 +18,11 @@
   beside its document in `examples/breadboard/`, from 01 to 13, and each one is checked in `test_examples.py`. The
   Uno is drawn as the R3, at the breadboard's scale and with every header pin in its real position, so a wire to
   `pin:D9` lands on the `~9` hole (`breadboard.board_picture`).
+- **Running the breadboard as built** (FC-S-004i): `breadboard.build(layout)` makes the circuit the breadboard
+  really builds (each set of joined strips one net, parts not placed left out, legs not placed joined to nothing, a
+  board's pins joined on the breadboard shorted). `checks.run(..., as_built=layout)` runs a program on it, and the
+  report starts with how it differs from the document. A layout that matches gives identical answers (tested for
+  every lesson, over time); an LED one column off really stays dark.
 - **Checking a breadboard** (FC-S-004f): `checks.matches_circuit(layout)` and `checks.all_placed(layout)` (both:
   `*checks.breadboard(layout)`) run beside a program's checks in `checks.run`. A layout that does not match the
   circuit, is unfinished, is for another circuit, or cannot be read, is a failed check, never an exception. Its

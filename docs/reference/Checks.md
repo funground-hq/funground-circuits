@@ -78,8 +78,9 @@ report = checks.run(uno, night_light, expect, seconds=2)
   The reasons are the outcome's `lines`, and `outcome.explain()` prints them under its line.
 - **When they are judged.** Once, after the run, against the board's circuit as it is then. They have no time, so a
   timed failure is still reported as the first failure.
-- **What the program runs on.** The program runs on the circuit document, not on the breadboard. So a program can be
-  right while its breadboard is wrong, and the report says so: the program's checks pass and the breadboard's fail.
+- **What the program runs on.** By default the program runs on the circuit document, not on the breadboard. So a
+  program can be right while its breadboard is wrong, and the report says so: the program's checks pass and the
+  breadboard's fail. With `as_built=layout` it runs on the breadboard instead (below).
 
 ```
 FAIL  the breadboard matches the circuit: 2 places where the breadboard joins what the circuit does not
@@ -97,6 +98,31 @@ First failure: the breadboard matches the circuit. 2 of 4 checks failed (simulat
 
 (That is [`examples/breadboard/check_night_light.py`](../../examples/breadboard/check_night_light.py), with the LED
 turned round in the layout. Long lines are wrapped here.)
+
+### Running on the circuit the breadboard builds
+
+*FC-S-004i.* `checks.run(board, program, expect, seconds, as_built=layout)` runs the program on the circuit the
+breadboard really builds, not the document's ([Breadboard.md](Breadboard.md#the-circuit-the-breadboard-builds)):
+
+- `breadboard.build(layout)` makes it. Each set of joined strips is one net, whatever the document says.
+- It has its own board, with its pins as `board`'s are now. The program, the events and the checks are given that
+  board. The document and its board are not touched.
+- `report.built` says how it differs from the document, and `str(report)` starts with that.
+- **A breadboard that matches the document gives the same report.** It builds the same parts, in the same order, on
+  the same nets, so every reading is the same, to the last bit. This is tested for every lesson's layout.
+- **A breadboard built wrong shows the real mistake.** An LED with its anode one column past the resistor is not a
+  clash, only a gap, so the breadboard takes it. On the built circuit it stays dark:
+
+```
+Run on the circuit the breadboard builds: not the document's:
+      - net a is in 2 pieces the breadboard does not join: column 24, a–e (R2 b); column 23, a–e (LED1 anode)
+PASS  the breadboard matches the circuit: yes: no strip or wire joins two nets the circuit keeps apart
+FAIL  every part is on the breadboard and every join is made: the breadboard is not finished
+      - net a is in places not joined yet: R2 b; LED1 anode
+PASS  LED1 is dark at 0.5 s (at 0.500 s): it carries 0.00 mA
+FAIL  LED1 is lit at 1.5 s (at 1.500 s): it carries 0.00 mA
+First failure: LED1 is lit at 1.5 s at 1.500 s. 2 of 4 checks failed (simulated).
+```
 
 ## Events
 

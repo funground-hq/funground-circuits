@@ -58,18 +58,24 @@ flowchart TB
 | `solver.py` | building and solving `A x = b` (the native reference) | what a part *is*, words, drawing |
 | `circuit.py` | parts, nets, the document, problems, explanations | funground, pins, line_link |
 | `board.py` | the Nano's and the Uno's pins, the Uno's L buffer and header list, and the text protocol | funground, drawing |
+| `fg_link.py` | fg_link 2's lines on the simulated Uno: the firmware's rules and words, its loop in the circuit's time, the transcript | solving, drawing |
 | `checks.py` | running a program in the circuit's time and judging checks on what it saw | drawing, how a part is solved |
 | `uno_picture.py` | the Uno seen from above as SVG text, its pins where the R3 has them, leads to the parts | funground, solving |
 | `scope.py` | `(time, volts)` histories | drawing |
 | `instruments.py` | reading a solved answer: current direction, a voltmeter's leads, whether a rating is known ([Instruments.md](Instruments.md)) | drawing, solving |
+| `faults.py` | find-the-fault cases: broken circuits, a meters-only probe, answers checked for a quoted reading, a log | drawing |
+| `power.py` | how long a battery lasts at a result's draw, as honest sentences | drawing, solving |
+| `records.py`, `_honest.py` | each part's record: its values, their sources, what is not known, as funground's honest model ([Part_Records.md](Part_Records.md)) | drawing, solving |
 | `domain.py` | a circuit as a domain of the shared clock: `advance_to(t)`, `publish()` ([Simulation_Clock.md](Simulation_Clock.md)) | funground, the clock itself |
 | `bench.py` | funground's drawing calls and the mouse | how anything is solved |
 | `backends.py`, `ngspice.py` | the document and an external engine | drawing, the board's protocol |
-| `bodies.py` | a part's nominal outside size, where the number comes from, whether a case must open over it | solving, 3D |
-| `case.py` | a case planned from the parts list as plain numbers (`plan`), and turned into solids (`make_solids`, the only code that calls funground-solid) | solving, drawing |
+| `bodies.py` | a part's nominal outside size, where the number comes from, whether a case must open over it; whole boards (`BOARDS`: an Uno, a 16×2 LCD) with their mounting holes, each number labelled official drawing, datasheet or typical | solving, 3D |
+| `case.py` | a case planned from the parts list as plain numbers (`plan`), and turned into solids (`make_solids`); boards on printed standoffs (`board_parts`, `standoff`, `screw`, `on_standoffs`) and their overlaps (`clashes`, `mistakes`); a case for an Uno with an LCD in its lid (`board_case_plan`, plain numbers; `make_board_case`) | solving, drawing |
 
-**The import rule:** only `bench.py` imports funground, and only `case.make_solids()` imports funground-solid, inside
-the function (the optional `case` extra; `tests/test_case.py` checks both); and `funground_circuits.Bench` is loaded lazily
+**The import rule:** only `bench.py` imports funground (and `records.py`, for funground's honest model, only when a
+record is asked for and only if funground is installed), and only `case._solid()` imports funground-solid, inside
+the function, for every solid maker in `case.py` (the optional `case` extra; `tests/test_case.py` checks both); and
+`funground_circuits.Bench` is loaded lazily
 (`__getattr__` in `__init__.py`). `import funground_circuits` itself needs nothing; making a `Circuit` needs Repath:
 on a computer the `funground-circuits-repath` wheel (`rust/`), in Play Repath's WebAssembly (333 KB gzipped) beside
 the package's own source (about 80 KB). Without Repath, `Circuit()` fails at once and says how to get it, or to choose
@@ -206,7 +212,9 @@ tries), the next thing to make cheaper.
 | `floating` | wiring: no DC path to GND | a net's voltage is not set by the circuit (a bare input pin) |
 | `reversed` | the solution | a diode or LED with more than 1 V across it backwards |
 | `over_rating` | the solution and the part's `Rating` | current or power above a limit; the message cites the computed value, the limit and its source |
+| `over_voltage` | the solution, `part.peak_volts` (the highest in a run with a coil) and `Rating.max_volts` | a part past the voltage it breaks down at; for a spike, the model's number and why a real part stops at its rating (FC-S-040) |
 | `singular`, `no_convergence` | the solver | the equations have no single answer, or Newton did not settle |
+| `logic_not_settling` | `Circuit._logic`, after solving | a logic chip's outputs changed on each of `LOGIC_ROUNDS` (10) solves in a row: an output wired back to an input; the answer is where it stopped |
 
 A limit that is not known is `None` and nothing is said about it: no invented limits. `Result.explain(name)` builds
 its sentence only from the solved numbers and the part's parameters; `Result.assumptions()` lists every
@@ -258,5 +266,6 @@ Repath by default ([Repath_Engine.md](Repath_Engine.md)), or the native referenc
 |---|---|---|
 | Inductors, transistors, motors, op-amps | each needs a learning project that needs it; Repath has the models | wired in against a concrete lesson (FC-S-009) |
 | Breadboard and schematic drawing | the document is ready for them (§ 3); the bench shows cards | a view module |
-| Running Arduino C (`.ino`) | funground's learners write Python; firmware would need an AVR emulator (avr8js, MIT) on the `Pin` boundary | only if learners ask for it |
+| Running Arduino C (`.ino`) | funground's learners write Python. Repath already has a cycle-exact ATmega328P that runs through our binding today ([AVR device](AVR_Device.md), FC-S-024) | serial in and out from Python (proposed FC-S-025), then a firmware board class |
+| I2C (an LCD, sensors) | 6 of the catalogue's 55 projects. Repath's chip already has a transaction-level I2C bus and a 16×2 LCD backpack ([I2C](I2C.md), FC-S-037) | an `i2c_lcd` part, filled by a compiled sketch through the provisional `firmware.run`, with the bus's pull-ups checked on the analogue side (FC-S-038) |
 | `from funground import circuits` | a public name in funground's core is a decision for its maintainer | a stub as for `funground.ml` |

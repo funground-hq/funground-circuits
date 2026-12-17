@@ -19,6 +19,8 @@ before the values are the nets its ends join, in order.
 |---|---|---|
 | `c.resistor(a, b, ohms, name=None)` | a, b | `ohms` |
 | `c.led(anode, cathode, color="red", forward_volts=None, name=None)` | anode (+, long leg), cathode (−, flat side) | `color`: red, orange, yellow, green, blue, white. `forward_volts`: the drop at 10 mA, if your LED's data sheet differs from the colour's usual value. Change `c["LED1"].forward_volts` later and it is fitted again. |
+| `c.diode(anode, cathode, name=None)` | anode, cathode | a 1N4148-like small-signal diode |
+| `c.battery(plus, minus, volts, ohms=0.0, name=None, mah=None)` | plus, minus | `volts`; `ohms` its internal resistance (0: ideal); `mah` its capacity (None: typical for its voltage, if any: [Parts_and_Models.md](Parts_and_Models.md#battery-voltage-source--ideal)) |
 | `c.diode(anode, cathode, model="1N4148", name=None)` | anode, cathode | a small-signal diode; `model="1N4007"`: a 1 A rectifier, the flyback diode across a coil |
 | `c.battery(plus, minus, volts, ohms=0.0, name=None)` | plus, minus | `volts`; `ohms` its internal resistance (0: ideal) |
 | `c.switch(a, b, closed=False, name=None)` | a, b | `closed` |
@@ -36,6 +38,10 @@ before the values are the nets its ends join, in order.
 | `c.npn(collector, base, emitter, model="2N3904", name=None)` | collector, base, emitter | an NPN transistor (`Q1`, ...): `"2N3904"` (200 mA), `"2N2222"` (600 mA) or `"TIP120"`, a Darlington (5 A); Repath only |
 | `c.nmos(drain, gate, source, threshold=2.1, name=None)` | drain, gate, source | a 2N7000-like N-channel MOSFET (`M1`, ...); Repath only |
 | `c.regulator(inp, gnd, out, volts=5.0, name=None)` | in, gnd, out | a 7805-like linear regulator (`U1`, ...); Repath only |
+| `c.piezo(a, b, farads=20e-9, name=None)` | a, b | a passive piezo buzzer (`PZ1`, ...); play it with `board.tone` |
+| `c.servo(plus, gnd, signal, load="moving", name=None)` | plus (red), gnd (brown), signal (orange) | an SG90-like servo as a load: `load` is idle, moving or stalled; Repath only |
+| `c.tmp36(vs, out, gnd, celsius=25.0, name=None)` | vs, out, gnd | a TMP36 temperature sensor (`TEMP1`, ...); Repath only |
+| `c.ultrasonic(vcc, trig, echo, gnd, distance_cm=100.0, name=None)` | vcc, trig, echo, gnd | an HC-SR04 distance sensor (`US1`, ...); `None` means nothing in range; Repath only |
 | `c.add(part, *nets)` *(developer)* | | any `Part` object |
 
 ```python
@@ -94,7 +100,10 @@ What `solve()` and `run()` return.
 | `r.flow(name)` | which way the current through a part flows: a `Flow` with `.amps` (never negative), `.source` and `.to` (net names; `"the board"` for a pin's other side; both None when under 1 nA flows), and `str(flow)`, a sentence |
 | `r.explain(name)` | one or two sentences about a part, made from the solved numbers; it ends by saying so when no rating is known for the part |
 | `r.problems` | a list of `Problem`; each has `.kind`, `.part` (a part or net name, or None) and `str(problem)`, the message |
+| `r.assumptions()` | one line per kind of part: every simplification behind the numbers; then one per capacitor, its time constant (`time constant, C1: τ = R × C = 10 kΩ × 100 µF = 1 s. …`) |
+| `r.time_constants()` | each capacitor's time constant: `TimeConstant(capacitor, farads, ohms, seconds, left_out)`. `ohms` is what the capacitor sees with every source held still (an output pin counts its 25 Ω); `inf` when nothing charges it. `left_out` names diodes and LEDs on its nets, which are not counted |
 | `r.assumptions()` | one line per kind of part: every simplification behind the numbers |
+| `r.battery_life(name=None)` | how long a battery lasts at this draw (the only battery when `name` is None): a `BatteryLife` with `.hours` (None when the capacity is not known or nothing is drawn), `.amps`, `.mah`, `.usable`, `.explanation` (an honest `Explanation`), `.assumptions` (labelled honest `Assumption`s), and `str()` to print. Lesson 15 |
 | `r.table()` | every part's volts, amps and watts, and the problems, as text to `print`; a last `?` line names your parts that have no known rating |
 | `r.solution` *(developer)* | the raw solution: `.voltages`, `.time`, `.step`, `.iterations` |
 
@@ -111,6 +120,9 @@ with `onboard_led`, the L light on D13.
 |---|---|
 | `nano.write(pin, level)` | make a pin an output, HIGH (1) or LOW (0); solves at once. `pin` is `9`, `"9"` or `"D9"` |
 | `nano.analog_write(pin, value)` | PWM, as Arduino's `analogWrite`: HIGH for value/255 of each period, 0 to 255, on pins 3, 5, 6, 9, 10, 11 (any other is a `ValueError`). 0 is LOW and 255 HIGH; `write` stops it. Every `Result` is then an average over the switching ([PWM.md](../developer/PWM.md)) |
+| `nano.tone(pin, hertz)` / `nano.no_tone(pin)` | A square wave, HIGH half of each period, as Arduino's `tone`: any digital pin, 31 Hz and up. For a piezo buzzer. `no_tone` leaves the pin LOW |
+| `nano.servo_write(pin, degrees)` | Servo pulses, as Arduino's `Servo.write`: 50 Hz, 544 µs for 0° to 2400 µs for 180°. A servo on that pin reports the angle |
+| `nano.pulse_in(pin, level=1, timeout=1.0)` | How long the pin stays HIGH, in µs, as Arduino's `pulseIn`: an HC-SR04's echo, after a trig pulse of 10 µs or more. Moves the circuit's time on by the echo; 0 after `timeout` when nothing answers |
 | `nano.mode(pin, mode)` | `"input"`, `"input_pullup"` or `"output"` |
 | `nano.digital_read(pin)` | 1 or 0 from the pin's voltage (thresholds 3.0 V and 1.5 V; in between, the last reading) |
 | `nano.analog_read(pin)` | 0 to 1023 from the pin's voltage (10 bits, 5 V reference) |
@@ -143,7 +155,9 @@ SVG of the board from above with a lead from every pin the circuit uses to its p
 ## Bench
 
 `circuits.Bench(nano_or_circuit, scope=(), scope_seconds=5.0, x=0, y=0, columns=3, title=None, voltmeter=None,
-clock=None)`: draws the circuit with funground (needs funground installed). `voltmeter=("a", "GND")` adds a voltmeter
+clock=None, scope_time_base=None)`: draws the circuit with funground (needs funground installed). `scope_time_base=0.1`
+sets the scope to 100 ms a division, ten across (in place of `scope_seconds`); with a clock, a division is a whole number
+of its steps. `voltmeter=("a", "GND")` adds a voltmeter
 card, + lead on `a` and − lead on GND. `clock=` hands time to the shared simulation clock, which then runs fixed steps
 of the circuit ([Simulation_Clock.md](../developer/Simulation_Clock.md); for builders, ADR-P2).
 
@@ -173,7 +187,9 @@ shared clock steps (ADR-P2). `domain.advance_to(t)` moves the circuit to the clo
 
 ## Scope
 
-`circuits.Scope(nets, seconds=5.0, samples=600)`: remembers the voltages at `nets`.
+`circuits.Scope(nets, seconds=5.0, samples=600, time_base=None, step=None)`: remembers the voltages at `nets`.
+`time_base` is seconds a division, with ten across, so it sets `seconds`. `step` is the shared clock's h: the time base
+is then rounded to a whole number of steps, at least one, and the scope keeps a whole screen at one sample a step.
 
 | | |
 |---|---|
@@ -181,6 +197,9 @@ shared clock steps (ADR-P2). `domain.advance_to(t)` moves the circuit to the clo
 | `scope.trace(net)` | `[(time, volts), ...]` within the last `seconds` |
 | `scope.at(net, t)` | the reading taken at or just before circuit time `t`, as `(time, volts)`, or None; never a blend of two readings |
 | `scope.last_time` | the circuit time of the newest reading, or None |
+| `scope.divisions()` | the circuit times of the grid lines on screen now: whole multiples of the time base, each on a clock step's sample to the bit; `[]` with no time base |
+| `scope.label()` | `"100 ms/div · 6 steps"` (with a clock), `"100 ms/div"`, or `"last 5 s"` with no time base |
+| `scope.time_base`, `scope.steps_per_division` | seconds a division (None without one); clock steps a division (None without a clock) |
 | `scope.clear()` | forget everything |
 
 ## Instruments
@@ -204,6 +223,20 @@ these).
 | `circuits.LineLink(nano, clock=None, max_step=0.25)` *(developer)* | the serial port: `in_waiting`, `read(n)`, `write(bytes)` |
 
 `clock` is a function returning seconds (default `time.monotonic`). Protocol: [Nano_and_line_link.md](Nano_and_line_link.md).
+
+## Find the fault
+
+`from funground_circuits import faults` (lesson 16).
+
+| | |
+|---|---|
+| `faults.CASES` | the cases by name: `"dark LED"`, `"broken wire"`, `"dim LED"` |
+| `faults.FAULTS` | the kinds of fault and what each means: `"backwards"`, `"open"`, `"wrong value"`, `"short"` |
+| `case = faults.case(name, log=None)` | start a case: `case.story`, `case.circuit`, `case.probe`, `case.hint()` |
+| `case.probe` | meters only: `.volts(a, b="GND")`, `.amps(part)`, `.flow(part)`, `.table()`, `.readings()`, `.parts`, `.nets` |
+| `case.answer(part, fault, why)` | an `Answer`: `.right` (part and fault), `.backed` (the why quotes a reading), `.quoted`, `.feedback`, `str()` |
+| `case.explain()` | after a right answer: the solver's problems and its explanation of each part |
+| `faults.Log(learner="")` | every answer: `.answers`, `.solved()`, `str()`, `.save(path)`, `Log.load(path)` |
 
 ## Parts *(developer)*
 

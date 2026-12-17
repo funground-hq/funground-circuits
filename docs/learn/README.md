@@ -55,7 +55,11 @@ Short of time, or want a goal? [The learner ladder](ladder/README.md) takes one 
 | 11 | [Measuring](11_measuring.md) | Current arrows, a voltmeter, the scope's cursor; measuring τ | 20 |
 | 12 | [Nano or Uno](12_nano_or_uno.md) | The same chip on a bigger board: what changes, and a wiring picture | 10 |
 | 13 | [Is my program right?](13_is_my_program_right.md) | Checks the simulator runs: which failed, and when | 15 |
+| 14 | [Smoothing PWM](14_smoothing_pwm.md) | An RC filter: an average from a fast switch; τ = R × C on the scope's time base | 20 |
+| 16 | [Find the fault](16_find_the_fault.md) | Diagnose three broken circuits with meters, and say why | 25 |
+| 15 | [Power and safety](15_power_and_safety.md) | How long a battery lasts; shorts, too much current, unknown ratings | 15 |
 | 17 | [A pin is too weak](17_a_pin_is_too_weak.md) | A transistor or a MOSFET switches what a pin cannot; a regulator | 25 |
+| 18 | [Sense, sound and move](18_sense_sound_and_move.md) | A temperature sensor, a buzzer and a servo: a thermometer with a dial and an alarm | 20 |
 | 20 | [A motor kicks back](20_a_motor_kicks_back.md) | Back-EMF, stall current, and the spike a flyback diode stops | 25 |
 | 21 | [Modules](21_modules.md) | A relay, a motion sensor, a sound sensor and a soil probe: known parts on one board | 25 |
 
@@ -109,6 +113,10 @@ Each word is explained again in the lesson where it first comes up.
 | **MOSFET** | A transistor worked by a voltage: a voltage on its **gate**, above its **threshold**, lets current flow from **drain** to **source**. The gate takes no current. |
 | **low-side switch** | A switch between a load and GND, so the load stays joined to the supply. |
 | **regulator** | A part that makes a steady voltage, such as 5 V, from a higher one that may change. |
+| **tone** | A square wave at one frequency: played on a buzzer, it is a note. A4 is 440 Hz. |
+| **piezo buzzer** | A thin disc that bends a little with every change of voltage, and so makes a sound at a tone's frequency. |
+| **servo** | A small motor that turns its arm to the angle its signal's pulses ask for, from 0 to 180 degrees. |
+| **stall** | A motor held so it cannot turn: it draws the most current it ever does. |
 | **dropout** | How far above its output a regulator's input must be, about 2 V for a 7805, for it to hold the output. |
 
 ## How true is it?

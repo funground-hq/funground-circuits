@@ -53,10 +53,12 @@ class Bench:
     """Draws ``source`` (a Nano or a Circuit) as cards and a scope, and lets the mouse work its controls."""
 
     def __init__(self, source, scope=(), scope_seconds=5.0, x=0, y=0, columns=3, title=None, voltmeter=None,
-                 clock=None):
+                 clock=None, scope_time_base=None):
         self.nano = source if isinstance(source, Nano) else None
         self.circuit = source.circuit if self.nano else source
-        self.scope = Scope(scope, scope_seconds) if scope else None
+        # scope_time_base: seconds a division, ten across (overrides scope_seconds); with a clock, whole steps of it
+        self.scope = (Scope(scope, scope_seconds, time_base=scope_time_base, step=clock.h if clock else None)
+                      if scope else None)
         self.x, self.y, self.columns = x, y, columns
         self.title = title or self.circuit.name
         self.voltmeter = Voltmeter(*voltmeter) if voltmeter else None
@@ -412,6 +414,28 @@ class Bench:
             f.line(cx + 4, cy + 10, cx, cy + 6)
         elif isinstance(p, P.Resistor):
             _zigzag(cx, cy)
+        elif isinstance(p, P.Piezo):                   # a disc between two plates, with sound coming off it
+            f.rect(cx - 14, cy - 6, 20, 12)
+            f.line(cx - 24, cy, cx - 14, cy)
+            f.line(cx + 6, cy, cx + 14, cy)
+            for k in (1, 2):
+                f.arc(cx + 10, cy, 10 * k + 6, 10 * k + 6, -40, 40)    # degrees, as funground takes them
+        elif isinstance(p, P.Servo):                   # a box with its arm, turned to the angle it is told
+            angle = P.servo_angle(self._signal_pin(p))
+            f.rect(cx - 18, cy - 10, 36, 22, 3)
+            f.circle(cx + 6, cy - 2, 8)
+            turn = math.radians(180 - (90 if angle is None else angle))
+            f.line(cx + 6, cy - 2, cx + 6 + 16 * math.cos(turn), cy - 2 - 16 * math.sin(turn))
+        elif isinstance(p, P.Ultrasonic):              # its board, with the two round transducers on the front
+            f.rect(cx - 24, cy - 12, 48, 24, 3)
+            f.circle(cx - 11, cy, 16)
+            f.circle(cx + 11, cy, 16)
+        elif isinstance(p, P.TMP36):                   # the TO-92 package: a flat front, three legs
+            f.arc(cx, cy - 2, 24, 24, 180, 360)
+            f.line(cx - 12, cy - 2, cx + 12, cy - 2)
+            for x in (-7, 0, 7):
+                f.line(cx + x, cy - 2, cx + x, cy + 14)
+
         elif isinstance(p, P.Motor):                   # a circle with M in it, its leads either side
             f.circle(cx, cy, 30)
             f.line(cx - 24, cy, cx - 15, cy)
@@ -498,6 +522,9 @@ class Bench:
             f.text(p.nodes[0], cx, cy)
             f.text_align("left", "baseline")
 
+    def _signal_pin(self, servo):
+        return next((q for q in self.circuit.parts if q.kind == "pin" and q.nodes[0] == servo.nodes[2]), None)
+
     def _scope(self, x, y, w, h):
         self._scope_box = (x, y, w, h)
         f.stroke(205, 200, 190)
@@ -511,6 +538,9 @@ class Bench:
         f.stroke(55, 62, 72)
         for k in range(1, 5):
             f.line(x + 8, y + h * k / 5, x + w - 8, y + h * k / 5)
+        for t in self.scope.divisions():                # the time base's grid: fixed times, scrolling left
+            gx = self._scope_x(t, x, w)
+            f.line(gx, y + 6, gx, y + h - 6)
         for k, n in enumerate(self.scope.nets):
             trace = self.scope.trace(n)
             if len(trace) < 2:
@@ -530,7 +560,7 @@ class Bench:
         f.fill(150, 155, 165)
         f.text_size(10)
         f.text_align("right", "baseline")
-        f.text("%g V top · last %g s" % (top, self.scope.seconds), x + w - 10, y + h - 6)
+        f.text("%g V top · %s" % (top, self.scope.label()), x + w - 10, y + h - 6)
         f.text_align("left", "baseline")
         self._scope_cursors(x, y, w, h)
 
@@ -646,10 +676,11 @@ def _kind_label(p, board="Nano"):
         return "on the board"
     if isinstance(p, P.Switch) and p.momentary:
         return "push button"
-    return {"led": "LED", "light_sensor": "light sensor (LDR)", "npn": "NPN transistor", "2n2222": "NPN transistor",
-            "tip120": "Darlington transistor", "1n4007": "rectifier diode", "inductor": "inductor (coil)", "dc_motor": "DC motor",
-            "relay": "relay", "pir": "PIR motion sensor", "sound_sensor": "sound sensor", "soil_probe": "soil moisture probe",
-            "nmos": "N-channel MOSFET"}.get(p.kind, p.kind.replace("_", " "))
+    return {"led": "LED", "light_sensor": "light sensor (LDR)", "npn": "NPN transistor", "nmos": "N-channel MOSFET",
+            "piezo": "piezo buzzer", "tmp36": "temperature sensor", "hcsr04": "distance sensor",
+            "2n2222": "NPN transistor", "tip120": "Darlington transistor", "1n4007": "rectifier diode",
+            "inductor": "inductor (coil)", "dc_motor": "DC motor", "relay": "relay", "pir": "PIR motion sensor",
+            "sound_sensor": "sound sensor", "soil_probe": "soil moisture probe"}.get(p.kind, p.kind.replace("_", " "))
 
 
 def _value_label(p):
@@ -659,6 +690,15 @@ def _value_label(p):
         return _si(p.ohms, "Ω")
     if isinstance(p, (P.Resistor, P.Potentiometer)):
         return _si(p.ohms, "Ω")
+    if isinstance(p, P.Piezo):
+        return "piezo %s" % _si(p.farads, "F")
+    if isinstance(p, P.Servo):
+        return "SG90 · %s" % p.load
+    if isinstance(p, P.TMP36):
+        return "TMP36 · %g °C" % p.celsius
+    if isinstance(p, P.Ultrasonic):
+        return "HC-SR04 · %s" % ("nothing" if p.distance_cm is None else "%g cm" % p.distance_cm)
+
     if isinstance(p, P.Inductor):
         return _si(p.henries, "H")
     if isinstance(p, P.Motor):

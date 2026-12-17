@@ -172,7 +172,14 @@ All three work on both engines.
 
 V(plus) − V(minus) = volts, with `ohms` of internal resistance (0 by default: ideal). An ideal source shorted by wire
 or a closed switch is reported as a `short` and not solved: an ideal source would push an unlimited current. Give it
-some `ohms` (a 9 V battery is roughly 1 to 2 Ω) to see what a real short does.
+some `ohms` (a 9 V battery is roughly 1 to 2 Ω) to see what a real short does: it is solved, and reported as a
+`short` that names the current only its internal resistance limits.
+
+**Capacity** (`mah`, milliamp-hours): given, or typical for its voltage (`parts.TYPICAL_BATTERIES`: 1.5, 3, 4.5 and
+6 V are one to four AA alkaline cells, 2500 mAh; 9 V is a PP3 alkaline battery, 550 mAh; at a low steady draw, from
+makers' datasheets, rounded down). Any other voltage has no capacity until it is given. `Result.battery_life()`:
+hours = mAh × 0.8 (the usable share, an estimate) ÷ mA drawn, assuming a steady draw (a switching pin's average) and no
+loss on the shelf. The simulation itself never runs a battery down. No rating is known for a battery.
 
 ## 1N4007 rectifier diode · `simplified`
 
@@ -235,7 +242,47 @@ dropout the output follows the input down and a `dropout` problem says so. Rated
 heatsink, so labelled `typical`). Not modelled: the current limit and the thermal shutdown a real 7805 has, reverse
 protection, and how it answers a fast change of load.
 
-These three are solved by Repath only: with `FUNGROUND_CIRCUITS_ENGINE=native` a circuit that has one raises
+## Piezo buzzer · `simplified`
+
+`c.piezo(a, b, farads=20e-9)`, played with `board.tone(pin, hertz)` and stopped with `board.no_tone(pin)`. A passive
+piezo disc taken as its capacitance alone: 20 nF, from a 27 mm disc's datasheet (Murata 7BB-27-4). A tone is a square
+wave, HIGH half of each period, as Arduino's `tone` (any digital pin, 31 Hz and up). Each edge charges or empties the
+disc in a fraction of a microsecond, through the pin's 25 Ω: a spike of 200 mA straight from the pin (past its 40 mA
+absolute maximum, so it is reported), 40 mA through 100 Ω, 20 mA through 220 Ω. `explain()` names the pin, its
+frequency and the nearest note (A4 = 440 Hz). Not modelled: loudness and the disc's resonance. Both engines solve it.
+Its average current over a tone reads a little off zero (tens of µA), because Repath's steps do not stop at the
+pin's edges ([Repath_Engine.md § Limits](../developer/Repath_Engine.md#limits)).
+
+## Servo · `typical` · Repath only
+
+`c.servo(plus, gnd, signal, load="moving")`, turned with `board.servo_write(pin, degrees)`: a pulse every 20 ms,
+544 µs for 0° and 2400 µs for 180°, as Arduino's `Servo` library sends them. As a load: it draws 10 mA `idle`,
+250 mA `moving` and 650 mA `stalled` from its supply (an SG90 as commonly measured, not a datasheet, so `typical`),
+falling away as the supply falls towards nothing; its signal input is 10 kΩ to gnd (assumed). A stalled servo on the
+board's 5V passes the USB supply's 500 mA and is reported. `explain()` gives the angle its pulses ask for. Not
+modelled: the motor, its speed and torque, and the bursts a moving servo really draws.
+
+## TMP36 temperature sensor · `typical` · Repath only
+
+`c.tmp36(vs, out, gnd, celsius=25.0)`. Its output is 0.5 V + 10 mV per °C (the datasheet's line, −40 to 125 °C), so
+25 °C gives 0.75 V and `analog_read` 153. The output is held by an amplifier (Repath's `op_amp`) powered from `vs`, so
+what a load takes from `out` is drawn from `vs`, and the output cannot rise above `vs`; it draws 50 µA itself. A
+supply outside 2.7 to 5.5 V is reported (`unpowered` below, `over_rating` above). Not modelled: its accuracy (±1 to
+2 °C), self-heating, and how slowly it follows the air.
+
+## HC-SR04 ultrasonic distance sensor · `simplified` · Repath only
+
+`c.ultrasonic(vcc, trig, echo, gnd, distance_cm=100.0)`, timed with `board.pulse_in(echo)`. A HIGH pulse of 10 µs or
+more on `trig` (`write(trig, 1)`, `advance(10e-6)`, `write(trig, 0)`) makes it answer: its echo goes HIGH for the time
+sound takes to reach the nearest thing and come back, at 343 m/s (air at 20 °C), so 58 µs a centimetre. With nothing
+in its 2 to 400 cm range (`distance_cm=None`, or outside it) the echo lasts 38 ms. It draws 15 mA; its trig input is
+10 kΩ to gnd (assumed); its echo is driven from its own supply by Repath's `op_amp`, so it must read HIGH on the pin.
+It needs 4.5 V or more. `pulse_in` returns the echo in microseconds, as Arduino's `pulseIn`, and moves the circuit's
+time on by it; with no trigger, a trigger under 10 µs or no supply, it waits `timeout` (1 s) and returns 0. Not
+modelled: the beam's spread, soft or angled things that send little back, and the speed of sound changing with the
+temperature.
+
+These six are solved by Repath only (the piezo is a capacitor, which both engines solve; the NPN, MOSFET, regulator, servo, TMP36 and HC-SR04 are not): with `FUNGROUND_CIRCUITS_ENGINE=native` a circuit that has one raises
 `ValueError` naming the part, rather than solving it wrong.
 
 ## Nano pin · `simplified`

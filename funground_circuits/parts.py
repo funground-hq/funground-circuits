@@ -30,6 +30,13 @@ RELAY = {"ohms": 70.0, "henries": 0.2, "pull_in": 3.75, "drop_out": 0.5, "contac
 # Forward voltage at 10 mA for each LED colour: typical 5 mm LEDs, rounded. Used to fit the LED's curve.
 LED_FORWARD_VOLTS = {"red": 2.0, "orange": 2.05, "yellow": 2.1, "green": 2.2, "blue": 3.0, "white": 3.0}
 
+# A battery's typical capacity by its voltage: (what it is, milliamp-hours). Alkaline cells at a low steady draw (about
+# 25 mA), from makers' datasheets, rounded down; a heavy draw gets less out of them. A battery of any other voltage
+# has no typical capacity: give it one with ``mah=``.
+TYPICAL_BATTERIES = {1.5: ("one AA alkaline cell", 2500.0), 3.0: ("two AA alkaline cells", 2500.0),
+                     4.5: ("three AA alkaline cells", 2500.0), 6.0: ("four AA alkaline cells", 2500.0),
+                     9.0: ("a 9 V (PP3) alkaline battery", 550.0)}
+
 
 @dataclass
 class Rating:
@@ -66,6 +73,22 @@ class Part:
     # --- the document -------------------------------------------------------------------------------------------
     def params(self) -> dict:
         return {}
+
+    def record_params(self) -> dict:
+        """The parameters a record shows: ``params()``, and any value the part works out when it is not given."""
+        return self.params()
+
+    def source_of(self, key):
+        """(label, where the default of ``key`` comes from), or (None, None): ``sources``, unless it depends on more."""
+        return self.sources.get(key, (None, None))
+
+    def record_unknowns(self):
+        """What is not known about this part: ``unknowns``, and anything that depends on its values."""
+        return self.unknowns
+
+    def state(self):
+        """What the part is doing now that is not in its document (an echo HIGH): a change starts a new run."""
+        return None
 
     def record(self):
         """Every value of this part, where each came from, how true its model is and what is not known (CIR-6)."""
@@ -427,18 +450,54 @@ class SoundSensor(_Module):
 
 @dataclass
 class VoltageSource(Part):
-    """A battery or a supply: holds ``volts`` between ``plus`` and ``minus``, behind ``ohms`` of its own."""
+    """A battery or a supply: holds ``volts`` between ``plus`` and ``minus``, behind ``ohms`` of its own.
+
+    A battery holds ``mah`` milliamp-hours; left out, a typical capacity for its voltage (``TYPICAL_BATTERIES``), if
+    there is one. The simulation never runs it down: ``Result.battery_life`` says how long it would last."""
     volts: float = 5.0
     ohms: float = 0.0                                  # 0: ideal; a short across it is then reported, not solved
+    mah: float | None = None
     kind = "battery"
     terminals = ("plus", "minus")
     branches = 1
-    units = {"volts": ("V", "voltage"), "ohms": ("Ω", "internal resistance")}
+    units = {"volts": ("V", "voltage"), "ohms": ("Ω", "internal resistance"), "mah": ("mAh", "capacity")}
     sources = {"ohms": ("ideal", "funground's default: none, an ideal source")}
-    unknowns = ("How much charge it holds is not known, so it never runs down.",)
+    unknowns = ("Its voltage is taken as steady: in the simulation it never sags or runs down as it empties.",)
 
     def params(self):
-        return {"volts": self.volts, "ohms": self.ohms}
+        if self.mah is None:
+            return {"volts": self.volts, "ohms": self.ohms}
+        return {"volts": self.volts, "ohms": self.ohms, "mah": self.mah}
+
+    def typical(self):
+        """(what it is, mAh) of a common battery of this voltage, or None (a supply has none)."""
+        return TYPICAL_BATTERIES.get(round(self.volts, 2)) if self.kind == "battery" else None
+
+    @property
+    def capacity_mah(self):
+        """Its capacity: ``mah`` when given, else the typical one for its voltage, else None (not known)."""
+        if self.mah is not None:
+            return self.mah
+        typical = self.typical()
+        return typical[1] if typical else None
+
+    def record_params(self):
+        found = self.params()
+        if self.mah is None and self.capacity_mah is not None:
+            found["mah"] = self.capacity_mah
+        return found
+
+    def source_of(self, key):
+        typical = self.typical()
+        if key == "mah" and typical:
+            return "typical", "%s, at a low steady draw" % typical[0]
+        return super().source_of(key)
+
+    def record_unknowns(self):
+        if self.kind == "battery" and self.capacity_mah is None:
+            return ("Its capacity is not known, so how long it lasts cannot be worked out: give it mah=.",
+                    ) + self.unknowns
+        return self.unknowns
 
     def stamp(self, s, x, t):
         p, n = self.nodes
@@ -1060,12 +1119,199 @@ class Regulator(_RepathOnly):
         return {"volts": vout, "amps": iout, "in_volts": vin, "in_amps": iin, "watts": vin * iin - vout * iout}
 
 
+
+# --- parts for projects (FC-S-035, CIR-5): the three the project catalogue says unlock the most --------------------------
+@dataclass
+class Piezo(Capacitor):
+    """A passive piezo buzzer (a 27 mm disc): electrically a small capacitor. Driven by a tone (a square wave), it
+    clicks at every edge, so it sounds at the tone's frequency. The sound itself is not modelled."""
+    farads: float = 20e-9
+    kind = "piezo"
+    fidelity = "simplified"
+    assumptions = ("A piezo disc taken as its capacitance alone, as Repath solves a capacitor: each edge of a tone "
+                   "charges or empties it in a fraction of a microsecond. How loud it is, and its resonance, are not "
+                   "modelled.")
+    units = {"farads": ("F", "capacitance"), "start_volts": ("V", "voltage at the start")}
+    sources = {"farads": ("datasheet", "a 27 mm piezo disc (Murata 7BB-27-4: 20 nF)"),
+               "start_volts": ("ideal", "funground's default: empty")}
+    model_values = ()
+    rating: Rating = field(default_factory=Rating)
+    unknowns = ("How loud it is not known: only the current that drives it.",
+                "Its resonance is not modelled, so every frequency sounds the same to the model.")
+
+
+SERVO_AMPS = {"idle": 0.010, "moving": 0.250, "stalled": 0.650}   # an SG90 micro servo at 5 V, as commonly measured
+SERVO_SIGNAL_OHMS = 10000.0      # ohms: the signal input, from signal to gnd (assumed)
+SERVO_PULSE = (544e-6, 2400e-6)  # seconds: the pulse for 0 and 180 degrees, as Arduino's Servo library sends them
+
+
+@dataclass
+class Servo(_RepathOnly):
+    """A hobby servo (SG90-like) as a load: what it draws from its supply while ``load`` is "idle", "moving" or
+    "stalled", and a signal input. The angle it is told comes from the pulses on its signal (``servo_write``)."""
+    load: str = "moving"
+    kind = "servo"
+    terminals = ("plus", "gnd", "signal")
+    fidelity = "typical"
+    assumptions = ("Its supply current as one figure for each state, at 5 V: 10 mA idle, 250 mA moving, 650 mA "
+                   "stalled (an SG90 as commonly measured, not a datasheet), falling away as its supply falls "
+                   "towards nothing. Its signal input is taken as 10 kilohms to gnd. The motor, its speed and its torque are "
+                   "not modelled.")
+    rating: Rating = field(default_factory=Rating)
+    units = {"load": ("", "what it is doing: idle, moving or stalled")}
+    sources = {"load": ("typical", "funground's default: moving")}
+    model_values = (("idle_amps", 10, "mA", SERVO_AMPS["idle"]), ("moving_amps", 250, "mA", SERVO_AMPS["moving"]),
+                    ("stalled_amps", 650, "mA", SERVO_AMPS["stalled"]), ("supply_volts", 5, "V", 5.0),
+                    ("signal_ohms", 10, "kΩ", SERVO_SIGNAL_OHMS))
+    unknowns = ("This servo's own currents are not known: they differ between makers and with the load on its arm.",
+                "The bursts of current a moving servo really draws are not modelled: only their level.")
+
+    def __post_init__(self):
+        if self.load not in SERVO_AMPS:
+            raise ValueError("a servo's load is idle, moving or stalled, not %r" % (self.load,))
+
+    @property
+    def amps_drawn(self):
+        return SERVO_AMPS[self.load]
+
+    def params(self):
+        return {"load": self.load}
+
+    def dc_paths(self):
+        plus, gnd, signal = self.nodes
+        return [(plus, gnd), (signal, gnd)]
+
+    def report(self, sol):
+        """``volts``: plus to gnd; ``amps``: drawn into plus; ``signal_volts``: signal to gnd."""
+        plus, gnd, signal = self.nodes
+        v = _voltage(sol, plus, gnd)
+        i = self._measured(sol)
+        return {"volts": v, "amps": i, "signal_volts": _voltage(sol, signal, gnd), "watts": v * i}
+
+
+def servo_angle(pin):
+    """The angle a pin's pulses tell a servo, in degrees, or None when they are not servo pulses (50 Hz)."""
+    if pin is None or pin.duty is None or abs(pin.hertz - 50.0) > 1.0:
+        return None
+    low, high = SERVO_PULSE
+    width = pin.duty / pin.hertz
+    return max(0.0, min(180.0, (width - low) / (high - low) * 180.0))
+
+
+TMP36_RANGE = (2.7, 5.5)         # volts: the supply it works from (datasheet)
+
+
+@dataclass
+class TMP36(_RepathOnly):
+    """A TMP36 temperature sensor: its output is 0.5 V plus 10 mV for every degree Celsius, from -40 to 125 °C, while
+    its supply is between 2.7 and 5.5 V."""
+    celsius: float = 25.0
+    kind = "tmp36"
+    terminals = ("vs", "out", "gnd")
+    fidelity = "typical"
+    assumptions = ("The datasheet's line, 0.5 V at 0 °C and 10 mV per degree, held at its output by an amplifier "
+                   "powered from its supply (so what the output gives is drawn from vs, and the output cannot rise "
+                   "above vs), drawing 50 microamps for itself. It answers at once, with no error and no "
+                   "self-heating. Below its supply's 2.7 V it would not work: that is reported, not modelled.")
+    rating: Rating = field(default_factory=lambda: Rating(source="TMP36 datasheet: 2.7 to 5.5 V supply",
+                                                         label="datasheet"))
+    units = {"celsius": ("°C", "temperature")}
+    sources = {"celsius": ("typical", "funground's default: a room")}
+    model_values = (("offset_volts", 0.5, "V", 0.5), ("zero_celsius", 0, "°C", 0.0), ("per_degree", 10, "mV", 0.010),
+                    ("supply_amps", 50, "µA", 50e-6),
+                    ("min_supply", 2.7, "V", TMP36_RANGE[0]))
+    unknowns = ("Its accuracy is not modelled: a real one reads a degree or two off.",
+                "How much current its output can give is not known: the model gives whatever the load takes.",
+                "It warms itself a little and follows the air slowly; the model does neither.")
+
+    @property
+    def out_volts(self):
+        return 0.5 + 0.010 * self.celsius
+
+    def params(self):
+        return {"celsius": self.celsius}
+
+    def dc_paths(self):
+        vs, out, gnd = self.nodes
+        return [(vs, gnd), (out, gnd)]
+
+    def report(self, sol):
+        """``volts``: out to gnd; ``amps``: drawn into vs; ``supply_volts``: vs to gnd; ``out_amps``: out of out."""
+        vs, out, gnd = self.nodes
+        vsup = _voltage(sol, vs, gnd)
+        i, iout = self._measured(sol), self._measured(sol, ":out")
+        return {"volts": _voltage(sol, out, gnd), "amps": i, "supply_volts": vsup, "out_amps": iout,
+                "watts": vsup * i}
+
+
+SOUND_METRES_PER_SECOND = 343.0  # in air at 20 °C
+ULTRASONIC = {"supply_amps": 0.015, "trigger_seconds": 10e-6, "no_echo_seconds": 0.038, "range_cm": (2.0, 400.0),
+              "trig_ohms": 10000.0, "min_supply": 4.5}
+
+
+@dataclass
+class Ultrasonic(_RepathOnly):
+    """An HC-SR04 ultrasonic distance sensor. A HIGH pulse of at least 10 µs on ``trig`` makes it send a burst of
+    sound; ``echo`` then goes HIGH for as long as the sound takes to reach the nearest thing and come back.
+    ``distance_cm`` is where that thing is; None means nothing in range (the echo then lasts 38 ms)."""
+    distance_cm: float | None = 100.0
+    kind = "hcsr04"
+    terminals = ("vcc", "trig", "echo", "gnd")
+    fidelity = "simplified"
+    assumptions = ("Sound at 343 m/s (air at 20 °C), so the echo lasts 58 µs for every centimetre; 38 ms when "
+                   "nothing is in its range of 2 to 400 cm. It draws 15 mA, its trig input is 10 kilohms to gnd "
+                   "(assumed), and its echo is driven to its own supply when HIGH. It needs 4.5 V or more and a trig "
+                   "pulse of 10 µs or more. The sound's spread, angle and what it bounces off are not modelled.")
+    rating: Rating = field(default_factory=Rating)
+    units = {"distance_cm": ("cm", "distance to the nearest thing")}
+    sources = {"distance_cm": ("typical", "funground's default: a metre away")}
+    model_values = (("sound_speed", 343, "m/s", SOUND_METRES_PER_SECOND), ("air_celsius", 20, "°C", 20.0),
+                    ("per_cm", 58, "µs", 2 * 0.01 / SOUND_METRES_PER_SECOND),
+                    ("no_echo", 38, "ms", ULTRASONIC["no_echo_seconds"]), ("min_cm", 2, "cm", 2.0),
+                    ("max_cm", 400, "cm", 400.0), ("supply_amps", 15, "mA", ULTRASONIC["supply_amps"]),
+                    ("trig_ohms", 10, "kΩ", ULTRASONIC["trig_ohms"]),
+                    ("min_supply", 4.5, "V", ULTRASONIC["min_supply"]),
+                    ("trigger", 10, "µs", ULTRASONIC["trigger_seconds"]))
+    unknowns = ("Soft or angled things that send little sound back are not modelled: every echo comes back.",
+                "The speed of sound changes with the air's temperature; the model keeps it fixed.")
+
+    def __post_init__(self):
+        self.echoing = False                           # True while its echo is HIGH (the board's pulse_in sets it)
+
+    def params(self):
+        return {"distance_cm": self.distance_cm}
+
+    def state(self):
+        return self.echoing
+
+    def echo_seconds(self):
+        """How long the echo stays HIGH: there and back at the speed of sound, or 38 ms with nothing in range."""
+        low, high = ULTRASONIC["range_cm"]
+        if self.distance_cm is None or not low <= self.distance_cm <= high:
+            return ULTRASONIC["no_echo_seconds"]
+        return 2 * self.distance_cm / 100.0 / SOUND_METRES_PER_SECOND
+
+    def dc_paths(self):
+        vcc, trig, echo, gnd = self.nodes
+        return [(vcc, gnd), (trig, gnd), (echo, gnd)]
+
+    def report(self, sol):
+        """``volts``: vcc to gnd; ``amps``: drawn into vcc; ``echo_volts``: echo to gnd."""
+        vcc, trig, echo, gnd = self.nodes
+        v = _voltage(sol, vcc, gnd)
+        i = self._measured(sol)
+        return {"volts": v, "amps": i, "echo_volts": _voltage(sol, echo, gnd), "watts": v * i}
+
+
 COILS = (Inductor, Motor, Relay)  # parts that carry a current from one moment to the next (FC-S-040 to 042)
 
-KINDS = {cls.kind: cls for cls in (Resistor, Switch, Potentiometer, LightSensor, SoilProbe, MotionSensor, SoundSensor,
-                                   VoltageSource, Diode, Rectifier, LED, Capacitor, Inductor, Motor, Relay, NPN,
-                                   NPN2N2222, Darlington, NMOS, Regulator)}
 
 
 NPN_MODELS = {"2N3904": NPN, "2N2222": NPN2N2222, "TIP120": Darlington}   # c.npn(..., model=...)
 DIODE_MODELS = {"1N4148": Diode, "1N4007": Rectifier}                     # c.diode(..., model=...)
+
+
+KINDS = {cls.kind: cls for cls in (Resistor, Switch, Potentiometer, LightSensor, VoltageSource, Diode, LED,
+                                   Capacitor, NPN, NMOS, Regulator, Piezo, Servo, TMP36, Ultrasonic, SoilProbe,
+                                   MotionSensor, SoundSensor, Rectifier, Inductor, Motor, Relay, NPN2N2222,
+                                   Darlington)}

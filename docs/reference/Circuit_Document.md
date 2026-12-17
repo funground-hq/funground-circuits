@@ -55,7 +55,7 @@ A knob on A0 of a Nano, as saved:
 | `switch` | `a`, `b` | `closed` (bool), `momentary` (bool) |
 | `potentiometer` | `a`, `wiper`, `b` | `ohms`, `turn` (0 to 1; 0 is at `b`) |
 | `light_sensor` | `a`, `b` | `lux`, `ohms_at_10_lux`, `gamma`, `dark_ohms` |
-| `battery` | `plus`, `minus` | `volts`, `ohms` (internal) |
+| `battery` | `plus`, `minus` | `volts`, `ohms` (internal), `mah` (capacity; only when given) |
 | `diode` | `anode`, `cathode` | `saturation` (A), `emission` |
 | `1n4007` | `anode`, `cathode` | as `diode` |
 | `led` | `anode`, `cathode` | `color`, `forward_volts` (at 10 mA) |
@@ -71,6 +71,10 @@ A knob on A0 of a Nano, as saved:
 | `tip120` | `collector`, `base`, `emitter` | `beta` (each of its two transistors), `saturation` (A, the first's) |
 | `nmos` | `drain`, `gate`, `source` | `threshold` (V), `gain` (A/V²) |
 | `regulator` | `in`, `gnd`, `out` | `volts`, `dropout` (V), `quiescent` (A) |
+| `piezo` | `a`, `b` | `farads`, `start_volts` |
+| `servo` | `plus`, `gnd`, `signal` | `load` (`idle`, `moving` or `stalled`) |
+| `tmp36` | `vs`, `out`, `gnd` | `celsius` |
+| `hcsr04` | `vcc`, `trig`, `echo`, `gnd` | `distance_cm` (null: nothing in range) |
 
 ## Rules
 

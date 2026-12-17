@@ -370,7 +370,8 @@ def netlist(circuit, capacitors_held, pins_switch):
             q, rb, iq = _inner(p, "q"), _inner(p, "rb"), _inner(p, "iq")
             carriers[p.name + ":in"] = ("sum", ((1.0, q), (1.0, rb), (1.0, iq)))   # into in: collector, the amplifier
             carriers[p.name + ":out"] = ("sum", ((-1.0, q + ":e"),))                # (its drive), its own draw
-        elif isinstance(p, (P.HumiditySensor, P.SlotSensor, P.LineSensor)):  # its draw and its pull-ups: what it is on the circuit
+        elif isinstance(p, (P.HumiditySensor, P.SlotSensor, P.LineSensor, P.ShiftRegister, P.MotorDriver)):
+            # what each is on the circuit, as resistors it lists: draws, pull-ups, outputs switched to VCC or GND
             out += [_resistor(_inner(p, what), a, b, ohms) for what, a, b, ohms in p.resistors()]
         else:
             raise ValueError("the repath engine cannot represent %s %r yet" % (p.kind, p.name))
@@ -572,6 +573,8 @@ class RepathEngine:
         live = {"sim": sim, "count": len(names), "carriers": carriers,
                 "index": _rows(names, "v"), "branch": _rows(names, "i"),
                 "element_rows": [(i, n) for i, n in enumerate(elements) if n in wanted],
+                "switched": {} if pins_switch else {p.name: p.forced for p in circuit.parts
+                                                    if getattr(p, "duty", None) is not None},
                 "start": circuit.time, "max_step": max_step, "signature": circuit._signature(),
                 "caps": [p for p in circuit.parts if isinstance(p, P.Capacitor)],
                 "coils": [p for p in circuit.parts if isinstance(p, P.COILS)],
@@ -596,7 +599,9 @@ class RepathEngine:
         for k in ([len(times) - 1] if last_only else range(len(times))):
             values = [col[k] for col in columns]
             measured = _measured(live["carriers"], values, live["index"], live["branch"], {n: a[k] for n, a in amps})
-            out.append(RepathSolution(live["index"], live["branch"], values, live["start"] + times[k], measured))
+            sol = RepathSolution(live["index"], live["branch"], values, live["start"] + times[k], measured)
+            sol.switched = live.get("switched", {})    # each PWM pin's state in a steady piece, as the native solver
+            out.append(sol)
         return out
 
     def _advance(self, live, until, last_only=False):

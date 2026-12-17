@@ -24,6 +24,9 @@ REL_TOL, ABS_TOL = 1e-3, 1e-4
 GROW, SHRINK = 4.0, 0.25 # the most a step may grow or shrink at once
 
 
+LOGIC_ROUNDS = 10                # the most solves in a row that logic chips may change (Circuit._logic)
+
+
 class Circuit:
     """A circuit document. Add parts with the helpers (``resistor``, ``led``, ...); then ``solve()`` or ``run()``."""
 
@@ -35,6 +38,7 @@ class Circuit:
         self._junctions = {}
         self.last = None
         self.board = None                 # a simulated board wired in (board.Nano), if any
+        self._in_logic = False            # while logic chips act on an answer (_logic)
         self.revision = 0                 # counts parts added and removed, so a board knows its answer is stale
         self._stepping = None             # what run() remembers between calls: see _start_or_continue
         self.engine = engines.make()      # what solves it: native or repath (docs/developer/Repath_Engine.md)
@@ -164,6 +168,23 @@ class Circuit:
         p = P.LineSensor(name or self._auto("U"), trip=trip)
         p.over = over
         return self.add(p, vcc, gnd, do, ao or p.name + " AO")
+
+    def shift_register(self, vcc, gnd, ser, srclk, rclk, q, oe="GND", srclr=None, q7s=None, name=None):
+        """A 74HC595 (``U1``, ...): eight outputs from three pins. ``q`` is the eight nets of Q0 to Q7 (None for one
+        left unwired). OE is tied to GND and SRCLR to VCC unless given, as most circuits wire them."""
+        name = name or self._auto("U")
+        q = list(q) + [None] * (8 - len(q))
+        outs = [n if n is not None else "%s.Q%d" % (name, k) for k, n in enumerate(q[:8])]
+        return self.add(P.ShiftRegister(name), vcc, gnd, ser, srclk, rclk, oe, srclr or vcc, *outs,
+                        q7s or "%s.Q7S" % name)
+
+    def motor_driver(self, vcc1, vcc2, gnd, en12, a1, a2, y1, y2, en34="GND", a3="GND", a4="GND", y3=None, y4=None,
+                     name=None):
+        """An L293D (``U1``, ...): VCC1 its logic's 5 V, VCC2 the motors' supply; Y1 and Y2 follow A1 and A2 while EN12
+        is HIGH. The second pair's inputs are tied to GND unless given, and its outputs left unwired."""
+        name = name or self._auto("U")
+        return self.add(P.MotorDriver(name), vcc1, vcc2, gnd, en12, en34, a1, a2, a3, a4, y1, y2,
+                        y3 or "%s.Y3" % name, y4 or "%s.Y4" % name)
 
     def potentiometer(self, a, wiper, b, ohms=10000, turn=0.5, name=None):
         return self.add(P.Potentiometer(name or self._auto("POT"), ohms=ohms, turn=turn), a, wiper, b)
@@ -321,7 +342,35 @@ class Circuit:
         except SolveError as e:
             return Result(self, None, problems + [Problem(e.kind, None, str(e))])
         self.last = Result(self, sol, problems)
-        return self.last
+        return self._logic(self.last, self.solve)
+
+    def _logic(self, result, again):
+        """Let the logic chips (a 74HC595) see this answer: each reads its inputs, and all then act together, so two
+        clocked by one pin each use what the other held before. If any output changed, solve again with ``again``,
+        until nothing changes. A clock's rise is seen when one answer finds it HIGH after another found it LOW. After
+        ``LOGIC_ROUNDS`` solves that all changed something, it stops and says so: a "logic_not_settling" problem."""
+        chips = [p for p in self.parts if hasattr(p, "sense")]
+        if not chips or self._in_logic or not result.ok:
+            return result
+        self._in_logic = True
+        try:
+            if any([p.see(self) for p in chips if hasattr(p, "see")]):   # PWM pins on its inputs: solve with them
+                result = again()
+            for _ in range(LOGIC_ROUNDS):
+                changed = [p.name for p in chips if p.sense(result.solution)]
+                for p in chips:
+                    p.commit()
+                if not changed:
+                    return result
+                result = again()
+            result.problems.append(Problem(
+                "logic_not_settling", changed[0],
+                "The outputs of %s keep changing: after %d solves in a row they had not settled. An output may be "
+                "wired back into one of its own inputs (or another chip's) so that each change causes the next; "
+                "the answer shown is where it stopped." % (" and ".join(changed), LOGIC_ROUNDS)))
+        finally:
+            self._in_logic = False
+        return result
 
     def _native_steady(self):
         sol = self._averaged() if self._switching() else solve(self.parts, None, self._x, self.time, self._junctions)
@@ -344,7 +393,7 @@ class Circuit:
         except SolveError as e:
             return Result(self, None, problems + [Problem(e.kind, None, str(e))])
         self.last = Result(self, sol, problems)
-        return self.last
+        return self._logic(self.last, self.now)
 
     def _native_instant(self):
         for p in self._switching():
@@ -377,7 +426,7 @@ class Circuit:
         if sol is None:
             return self.now()
         self.last = Result(self, sol, problems)
-        return self.last
+        return self._logic(self.last, self.now)
 
     def _native_run(self, seconds, step):
         """The native engine's ``run``: our own steps (Time_Steps.md) and PWM edges (PWM.md). Returns the Solution for
@@ -874,6 +923,40 @@ class Result:
                        round(100 * p.trip), p.over, "LOW" if p.sees_white else "HIGH"))
             if r["volts"] < p.min_volts:
                 text += " It has %s on VCC, too little to work: it needs %g V." % (_si(r["volts"], "V"), p.min_volts)
+
+        elif isinstance(p, P.ShiftRegister):
+            text = ("%s, a 74HC595, holds %s in its shift register" % (name, format(p.shift, "08b")))
+            if set(p.outputs) == {"-"}:
+                text += (", but its outputs drive nothing: %s." % ("OE is HIGH, so they are let go" if p._levels and
+                         p._levels["powered"] else "it has too little on its VCC to work"))
+            else:
+                text += (" and shows %s on Q7 to Q0 (the last it latched). It puts out %s at VCC and takes %s at "
+                         "GND." % (p.outputs, _si(r["source_amps"], "A"), _si(r["sink_amps"], "A")))
+        elif isinstance(p, P.MotorDriver):
+            outs = p.outputs()
+            words = {"H": "HIGH (to VCC2)", "L": "LOW (to GND)", "-": "let go"}
+            text = "%s, an L293D, has %s on VCC2." % (name, _si(r["volts"], "V"))
+            if not (p._levels and p._levels["powered"]):
+                text += " It drives nothing: it needs %g V on both VCC1 and VCC2." % P.L293D["min_volts"]
+            else:
+                for pair in (0, 2):
+                    a, b = outs[pair], outs[pair + 1]
+                    y = "Y%d and Y%d" % (pair + 1, pair + 2)
+                    en = "EN12" if pair == 0 else "EN34"
+                    pwm = p.pwm.get(en.lower())
+                    if a == b == "-" and not pwm:
+                        how = "are let go (%s is LOW): a motor between them coasts" % en
+                    elif pwm:
+                        how = ("are switched on %d%% of the time by PWM on %s: a motor between them gets that share"
+                               % (round(100 * pwm.duty), en))
+                    elif a == b:
+                        how = "are both %s: a motor between them is braked" % words[a]
+                    else:
+                        how = ("are %s and %s: current flows from Y%d to Y%d"
+                               % (words[a], words[b], pair + 1 if a == "H" else pair + 2,
+                                  pair + 2 if a == "H" else pair + 1))
+                    text += " %s %s, carrying %s." % (y, how, _si(max(abs(r["y%d_amps" % (pair + 1)]),
+                                                                       abs(r["y%d_amps" % (pair + 2)])), "A"))
         elif isinstance(p, P.LightSensor):
             text = ("%s sees %g lux, so its resistance is %s; %s flows through it with %s across it."
                     % (name, p.lux, _si(p.ohms, "Ω"), _si(r["amps"], "A"), _si(r["volts"], "V")))

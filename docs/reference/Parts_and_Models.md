@@ -109,6 +109,31 @@ VCC, about 20 mA at 5 V. Below 3 V it does not work, and the explanation says so
 | black tape | 0.05 | 67% | 682 | HIGH |
 
 Height above the floor, shine, room light, and a comparator flickering at the tape's edge are not modelled.
+## Motor driver (L293D) · `simplified`
+
+`c.motor_driver(vcc1, vcc2, gnd, en12, a1, a2, y1, y2, ...)`: an L293D, its logic as its datasheet's function table.
+While a pair's enable is HIGH, each output follows its input: HIGH is a resistance from VCC2 (2.33 Ω, which drops the
+datasheet's typical 1.4 V at 0.6 A), LOW one to GND (2 Ω: 1.2 V at 0.6 A). With the enable LOW both let go. An input
+is HIGH above 2.3 V and LOW below 1.5 V, keeping its level in between; an input on a PWM pin follows the pin's state
+in each piece of a switching answer, so analogWrite on an enable gives the load that share of the time (exact for a
+resistive load; both engines). It does nothing below 4.5 V on VCC1 or VCC2. Its logic draws 16 mA from VCC1 (typical).
+Rated 600 mA from each output, 1.2 A peak; its report's `amps` is the largest output's. Outputs let go and the
+second pair's unwired outputs are not reported as floating or open. Not modelled: its clamp diodes, heating, timing,
+and drops that are nearly constant with current (with a light load it loses too little).
+
+## Shift register (74HC595) · `simplified`
+
+`c.shift_register(vcc, gnd, ser, srclk, rclk, q, oe, srclr, q7s)`: a 74HC595, its logic as its datasheet's function
+table. A rise of SRCLK shifts SER into Q0's place (unless SRCLR is LOW); a rise of RCLK copies the shift register to
+the storage register, which Q0 to Q7 show; RCLK rising with SRCLK copies the shift register as it was before. SRCLR
+LOW empties the shift register; OE HIGH lets Q0 to Q7 go (nothing drives them); Q7S is always the shift register's
+bit 7. An input is HIGH above 0.7 × VCC, LOW below 0.3 × VCC, and keeps its level in between. Below 2 V on VCC it does
+nothing. The logic acts on each solve (`Circuit._logic`): every chip reads its inputs from one answer and then all
+act together, so chained chips shift as one, and the circuit is solved again until nothing changes. Each output is a
+switch to VCC or GND behind 30 Ω (typical, rounded from the datasheet's 6 mA point); an input only leaks 1 pS. Its
+registers start as a fixed pattern from its name. Rated: 70 mA through VCC or GND, absolute maximum (its report's
+`amps` is the larger of the two). Not modelled: timing, and a single output's own 35 mA limit. An output left
+unwired is not reported as an open end.
 
 ## Diode · `simplified`
 

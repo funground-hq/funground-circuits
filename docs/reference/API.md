@@ -34,6 +34,8 @@ before the values are the nets its ends join, in order.
 | `c.dht11(vcc, data, gnd, celsius=22.0, humidity=45.0, module=True, name=None)` | VCC, DATA, GND | a DHT11 temperature and humidity sensor (`DHT1`, ...), on a module with a 10 kΩ pull-up on DATA (`module=False`: the bare sensor); powered from the circuit's time now. Read it with `board.dht_read(pin)` |
 | `c.slot_sensor(vcc, gnd, out, slots=20, turns_per_second=0.0, name=None)` | vcc, gnd, out | `turns_per_second` (negative turns backwards), `phase`, `blocked`: OUT is HIGH while the beam is blocked, LOW through a slot |
 | `c.line_sensor(vcc, gnd, do, ao=None, over="white", trip=0.5, name=None)` | vcc, gnd, do, ao | `over` ("white" or "black") or `reflectance` (0 to 1), `trip` (its knob, a share of VCC): DO is LOW over white, HIGH over black; AO is low over white |
+| `c.motor_driver(vcc1, vcc2, gnd, en12, a1, a2, y1, y2, en34="GND", a3="GND", a4="GND", y3=None, y4=None, name=None)` | VCC1, VCC2, GND, EN12, EN34, 1A–4A, 1Y–4Y | an L293D (`U1`, ...): VCC1 its logic's 5 V, VCC2 the motors' supply; the second pair's inputs tied to GND and outputs unwired unless given. `part.outputs()` is Y1 to Y4 as `"H"`, `"L"` or `"-"` (let go); a PWM pin on an input is followed as it switches |
+| `c.shift_register(vcc, gnd, ser, srclk, rclk, q, oe="GND", srclr=None, q7s=None, name=None)` | VCC, GND, SER, SRCLK, RCLK, OE, SRCLR, Q0–Q7, Q7S | a 74HC595 (`U1`, ...); `q` is the nets of Q0 to Q7 (None or missing: left unwired); SRCLR is tied to VCC unless given. `part.outputs` is Q7 to Q0 as text (`-` while OE lets them go), `part.shift` and `part.storage` its two registers |
 | `c.capacitor(a, b, farads, start_volts=0.0, name=None)` | a, b | `farads`; `start_volts` its charge at the start |
 | `c.inductor(a, b, henries, start_amps=0.0, name=None)` | a, b | a coil (`L1`, ...): a wire when steady; over time its current (`part.amps`) is carried from run to run; Repath only |
 | `c.motor(plus, minus, load_torque=0.0, stalled=False, name=None)` | plus, minus | a 130 DC motor (`M1`, ...), simplified: its speed (`part.speed`, rad/s) and current (`part.amps`) carried from run to run; `load_torque` in N·m; `stalled=True` holds the shaft; reads `rpm` and `back_emf`; Repath only |
@@ -115,6 +117,7 @@ What `solve()` and `run()` return.
 | `r.solution` *(developer)* | the raw solution: `.voltages`, `.time`, `.step`, `.iterations` |
 
 Problem kinds: `no_ground`, `short`, `open`, `floating`, `reversed`, `over_rating`, `over_voltage`, `singular`, `no_convergence`
+Problem kinds: `no_ground`, `short`, `open`, `floating`, `reversed`, `over_rating`, `singular`, `no_convergence`, `logic_not_settling` (a logic chip's outputs still changing after `LOGIC_ROUNDS`, 10, solves in a row: an output wired back to an input)
 (meanings in [Architecture.md § 5](../developer/Architecture.md#5-diagnostics-and-explanations)).
 
 ## Nano
@@ -137,6 +140,7 @@ with `onboard_led`, the L light on D13.
 | `nano.count_pulses(pin, edge="FALLING")` | like `attachInterrupt`: count every `"FALLING"`, `"RISING"` or `"CHANGE"` edge on pin 2 or 3 from now on, however fast (a slotted sensor's edges are exact between steps) |
 | `nano.pulses(pin)` | the count so far |
 | `nano.stop_counting(pin)` | like `detachInterrupt`; returns the count |
+| `nano.shift_out(data, clock, value, bit_order="MSBFIRST")` | as Arduino's `shiftOut`: for each of the 8 bits, write `data`, then `clock` HIGH, then LOW. `"LSBFIRST"` sends bit 0 first |
 | `nano.volts(net)` | the voltage at any net now |
 | `nano.advance(seconds)` | move the circuit's time on (capacitors charge) |
 | `LiquidCrystal_I2C(board, address=0x27, columns=16, rows=2)` | the LiquidCrystal_I2C library on a simulated board (`from funground_circuits.liquid_crystal_i2c import LiquidCrystal_I2C`): `init()` or `begin(16, 2)`, `backlight()`, `no_backlight()`, and every call `LiquidCrystal` has (`print`, `set_cursor`, `clear`, `create_char`, ...). Each half byte is three I2C writes, with the library's waits as board time. `acknowledged` turns False if a write had no answer (`board.i2c_problem` says why) |

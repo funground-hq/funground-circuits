@@ -58,6 +58,10 @@ def everything():
 
 
     c.slot_sensor("V+", "GND", "b")
+
+
+    c.shift_register("V+", "GND", "w", "b", "a", ["a"])
+    c.motor_driver("V+", "V+", "GND", "w", "b", "a", "a", "b")
     uno, nano = Uno(), Nano()
     for board in (uno, nano):
         pwm = board.pin("D9")

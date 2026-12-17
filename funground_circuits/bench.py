@@ -46,7 +46,7 @@ LED_COLORS = {"red": (235, 50, 40), "orange": (255, 140, 20), "yellow": (250, 21
               "blue": (50, 110, 255), "white": (245, 245, 255)}
 PROBLEM_COLORS = {"over_rating": (210, 40, 40), "short": (210, 40, 40), "no_ground": (210, 40, 40),
                   "open": (225, 150, 20), "floating": (225, 150, 20), "reversed": (225, 150, 20),
-                  "dropout": (225, 150, 20)}
+                  "dropout": (225, 150, 20), "logic_not_settling": (225, 150, 20)}
 
 
 class Bench:
@@ -388,6 +388,11 @@ class Bench:
             lines.append("%s · %g/s" % ("blocked" if p.blocked else "open", abs(p.rate)))
         elif isinstance(p, P.LineSensor):
             lines.append("DO %s" % ("LOW" if p.sees_white else "HIGH"))
+
+        elif isinstance(p, P.ShiftRegister):
+            lines.append("out " + p.outputs)
+        elif isinstance(p, P.MotorDriver):
+            lines.append("Y1-4 " + " ".join(p.outputs()))
         else:
             lines.append("P  " + _si(r["watts"], "W"))
         if hasattr(self.result.solution, "pieces"):   # a pin is doing PWM: every meter shows the average, as a real one
@@ -499,6 +504,22 @@ class Bench:
             f.circle(cx - 8, cy - 6, 9)                  # its indicator: lit while DO is LOW
             f.no_fill()
             f.circle(cx + 8, cy - 6, 9)
+            f.stroke(*INK)
+            f.no_fill()
+        elif isinstance(p, P.ShiftRegister):             # the chip, and a dot for each output, Q7 on the left
+            f.rect(cx - 30, cy - 12, 60, 24, 3)
+            f.no_stroke()
+            for k, bit in enumerate(p.outputs):
+                f.fill(*((235, 50, 40) if bit == "1" else (215, 210, 200)))
+                f.circle(cx - 24.5 + 7 * k, cy, 6)
+            f.stroke(*INK)
+            f.no_fill()
+        elif isinstance(p, P.MotorDriver):               # the chip, and its four outputs: H red, L blue, let go grey
+            f.rect(cx - 26, cy - 12, 52, 24, 3)
+            f.no_stroke()
+            for k, state in enumerate(p.outputs()):
+                f.fill(*{"H": (235, 50, 40), "L": (60, 110, 220)}.get(state, (215, 210, 200)))
+                f.circle(cx - 15 + 10 * k, cy, 7)
             f.stroke(*INK)
             f.no_fill()
         elif isinstance(p, P.LightSensor):
@@ -780,7 +801,8 @@ def _kind_label(p, board="Nano"):
             "sound_sensor": "sound sensor", "soil_probe": "soil moisture probe", "ds3231": "clock (DS3231, I2C)",
             "mpu6050": "motion sensor (MPU-6050, I2C)", "ssd1306": "OLED display (SSD1306, I2C)",
             "lcd_i2c": "16x2 LCD, I2C backpack", "dht11": "temperature + humidity (DHT11)",
-            "slot_sensor": "slotted optical sensor", "line_sensor": "line sensor"}.get(p.kind, p.kind.replace("_", " "))
+            "slot_sensor": "slotted optical sensor", "line_sensor": "line sensor",
+            "74hc595": "shift register (74HC595)", "l293d": "motor driver (L293D)"}.get(p.kind, p.kind.replace("_", " "))
 
 
 def _value_label(p):
@@ -842,4 +864,9 @@ def _value_label(p):
 
     if isinstance(p, P.LineSensor):
         return "sees %s" % p.over
+
+    if isinstance(p, P.ShiftRegister):
+        return "shift " + format(p.shift, "08b")
+    if isinstance(p, P.MotorDriver):
+        return "L293D"
     return ""

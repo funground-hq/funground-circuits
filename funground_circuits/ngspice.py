@@ -71,6 +71,8 @@ def netlist(circuit, analysis):
             lines += ["R%d%s %s %s %.12g" % (k, what, nm(a), nm(b), ohms) for what, a, b, ohms in p.resistors()]
         elif isinstance(p, P.LineSensor):
             lines += ["R%d%s %s %s %.12g" % (k, what, nm(a), nm(b), ohms) for what, a, b, ohms in p.resistors()]
+        elif isinstance(p, (P.ShiftRegister, P.MotorDriver)):
+            lines += ["R%d%s %s %s %.12g" % (k, what, nm(a), nm(b), ohms) for what, a, b, ohms in p.resistors()]
         elif isinstance(p, (P.LightSensor, P.SoilProbe)):
             lines.append("R%d %s %s %.12g" % (k, nm(p.nodes[0]), nm(p.nodes[1]), p.ohms))
         elif isinstance(p, P._Module):                 # its own draw, its output stage, any pull-up

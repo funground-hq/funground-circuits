@@ -176,3 +176,19 @@ def test_line_follower_stays_on_the_line_only_when_it_steers(capsys):
     assert "white paper reflects  80%: A0 reads 113" in out and "black tape  reflects   5%: A0 reads 682" in out
     assert "  looks with the line lost: 0\n" in out and "  looks with the line lost: 52\n" in out
     assert "so it sees white and DO is LOW" in out
+
+
+def test_the_shift_register_example_latches_and_counts(capsys):
+    runpy.run_path(str(EXAMPLES / "29_shift_register.py"))
+    out = capsys.readouterr().out
+    assert "shifted, not latched:  ...##...  shift register holds 10110001" in out
+    assert "latched:               #.##...#" in out and "count 5: .....#.#" in out
+    assert "all eight: ########" in out and "puts out 23.8 mA at VCC" in out
+
+
+def test_the_motor_driver_example_runs_both_ways_and_at_a_share(capsys):
+    runpy.run_path(str(EXAMPLES / "30_motor_driver.py"))
+    out = capsys.readouterr().out
+    assert "forward (1A H, 2A L)    +7.38 V across the motor,   369 mA  FWD" in out
+    assert "reverse (1A L, 2A H)    -7.38 V across the motor,   369 mA  REV" in out
+    assert "coast (EN L)            +0.00 V" in out and "forward, EN at 128/255  +3.70 V" in out

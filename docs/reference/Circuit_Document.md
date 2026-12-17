@@ -58,6 +58,8 @@ A knob on A0 of a Nano, as saved:
 | `dht11` | `vcc`, `data`, `gnd` | `celsius`, `humidity`, `module`, `powered_at` |
 | `slot_sensor` | `vcc`, `gnd`, `out` | `slots`, `turns_per_second`, `phase`, `pullup_ohms`, `on_ohms`, `supply_ohms` |
 | `line_sensor` | `vcc`, `gnd`, `do`, `ao` | `reflectance`, `trip` |
+| `l293d` | `vcc1`, `vcc2`, `gnd`, `en12`, `en34`, `a1` … `a4`, `y1` … `y4` | `high_ohms`, `low_ohms`, `logic_ohms` |
+| `74hc595` | `vcc`, `gnd`, `ser`, `srclk`, `rclk`, `oe`, `srclr`, `q0` … `q7`, `q7s` | `output_ohms` |
 | `light_sensor` | `a`, `b` | `lux`, `ohms_at_10_lux`, `gamma`, `dark_ohms` |
 | `battery` | `plus`, `minus` | `volts`, `ohms` (internal), `mah` (capacity; only when given) |
 | `mpu6050` | `vcc`, `gnd`, `sda`, `scl` | `pitch`, `roll`, `turn_x`, `turn_y`, `turn_z`, `celsius`, `ad0` |

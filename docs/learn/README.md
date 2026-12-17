@@ -69,6 +69,8 @@ Short of time, or want a goal? [The learner ladder](ladder/README.md) takes one 
 | 25 | [A weather station with a DHT11](25_a_weather_station.md) | A sensor that sends bytes on one wire: start signal, checksum, settling | 20 |
 | 29 | [Counting fast pulses](29_counting_fast_pulses.md) | A slotted sensor, interrupts on pins 2 and 3, and what polling misses | 20 |
 | 30 | [Following a line](30_following_a_line.md) | A line sensor's AO and DO, setting its knob, and two sensors steering a robot | 20 |
+| 26 | [Eight LEDs from three pins](26_eight_leds_from_three_pins.md) | A 74HC595: shifting, latching, chaining, and the chip's total current | 25 |
+| 27 | [Both ways, and how fast: an L293D](27_both_ways_with_an_l293d.md) | An H-bridge: direction, brake and coast, PWM speed, and the chip's drop | 25 |
 
 ## Words you will meet
 

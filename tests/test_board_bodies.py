@@ -82,6 +82,31 @@ def test_the_board_is_its_outline_less_its_holes(solid, name):
     assert pcb.size == pytest.approx((b.length_mm, b.width_mm, b.thick_mm))
 
 
+def _round_across(area):
+    return math.sqrt(4 * area / math.pi)
+
+
+@pytest.mark.parametrize("name", BOARDS)
+def test_each_board_hole_standoff_pilot_and_screw_measures_its_diameter(solid, name):
+    """Each round thing's diameter measured from its area, never with ``cylinder``: D-222 made ``cylinder`` take a
+    diameter, and a radius passed by mistake halves every hole without an error (a probe made with ``cylinder``
+    would shrink with it and still pass)."""
+    b = bodies.board(name)
+    pcb = case.board_parts(name)[f"{name} board"]
+    size = min(b.hole_mm + 2, 2 * min(min(x, y, b.length_mm - x, b.width_mm - y) for x, y in b.holes))
+    for x, y in b.holes:                                 # a square around the hole, less the board inside it
+        square = solid.box(size, size, b.thick_mm).translate(x - size / 2, y - size / 2, 0)
+        across = _round_across(size * size - (pcb & square).volume / b.thick_mm)
+        assert across == pytest.approx(b.hole_mm, rel=0.01), (x, y)
+    across, tall = case.standoff_across(name), 5.0
+    post = case.standoff(0, 0, tall, across, b.pilot_mm, floor=0)
+    assert post.size[0] == pytest.approx(across, rel=0.01)                # its outside, from the mesh's extent
+    pilot = math.sqrt(across ** 2 - 4 * post.volume / (math.pi * tall))   # the ring's area gives the pilot
+    assert pilot == pytest.approx(b.pilot_mm, rel=0.02)
+    rod = case.screw(0, 0, 10.0, b.screw_mm, case.SCREW_LONG_MM)
+    assert _round_across(rod.volume / case.SCREW_LONG_MM) == pytest.approx(b.screw_mm, rel=0.01)
+
+
 @pytest.mark.parametrize("name, tall", [("uno", 5.0), ("lcd1602", 10.0)])
 def test_on_standoffs_the_only_overlaps_are_the_screws_biting_their_own_standoffs(solid, name, tall):
     found = case.clashes(case.on_standoffs(name, tall=tall))
@@ -139,7 +164,7 @@ def test_the_standoffs_print_and_the_parts_move_together(solid, name):
     for n in range(1, len(bodies.board(name).holes) + 1):
         printed = printed + parts[f"standoff {n}"]
     assert printed.is_printable()
-    moved = {k: s.move(100, 0, 0) for k, s in case.board_parts(name).items()}
+    moved = {k: s.translate(100, 0, 0) for k, s in case.board_parts(name).items()}
     assert case.clashes(moved) == case.clashes(case.board_parts(name))
 
 

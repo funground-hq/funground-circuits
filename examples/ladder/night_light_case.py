@@ -36,7 +36,7 @@ def save(p, folder="."):
     parts["coupon"].save(paths[0])
     (parts["tray"] + parts["lid"]).save(paths[1])
     f.size(640, 320)
-    picture = solid.render([parts["closed"].move(0, -80, 0), parts["tray"], parts["lid"]], 640, 320,
+    picture = solid.render([parts["closed"].translate(0, -80, 0), parts["tray"], parts["lid"]], 640, 320,
                            turn=-120, color=["dimgray", "dimgray", "darkorange"], background="white")
     picture.save(paths[2])
     return paths

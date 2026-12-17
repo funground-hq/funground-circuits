@@ -247,37 +247,38 @@ def make_solids(p):
     oL, oW, oH = p.outside
 
     # the tray: a box with the inside taken out, open at the top, and the USB slot through the end wall at x = 0
-    tray = solid.box(oL, oW, oH) - solid.box(L, W, H + 1).move(w, w, w)
+    tray = solid.box(oL, oW, oH) - solid.box(L, W, H + 1).translate(w, w, w)
     for h in p.holes:
         if h.face == "end":
-            tray = tray - solid.box(w + 2, h.width_mm, h.height_mm).move(-1, h.y_mm - h.width_mm / 2, w + h.z_mm)
+            tray = tray - solid.box(w + 2, h.width_mm, h.height_mm).translate(-1, h.y_mm - h.width_mm / 2, w + h.z_mm)
 
     # the lid, made upside down as it prints: its top on the bed, the lip standing up. Turned over about the x axis,
     # a point at y on the case is at oW - y on the bed.
     gap = c
     lid = (solid.box(oL, oW, w)
-           + (solid.box(L - 2 * gap, W - 2 * gap, LIP_MM).move(w + gap, w + gap, w)
-              - solid.box(L - 2 * gap - 2 * w, W - 2 * gap - 2 * w, LIP_MM + 1).move(2 * w + gap, 2 * w + gap, w)))
+           + (solid.box(L - 2 * gap, W - 2 * gap, LIP_MM).translate(w + gap, w + gap, w)
+              - solid.box(L - 2 * gap - 2 * w, W - 2 * gap - 2 * w, LIP_MM + 1).translate(2 * w + gap, 2 * w + gap, w)))
     for h in p.holes:
         if h.face == "lid":
-            lid = lid - solid.cylinder(w + LIP_MM + 2, h.width_mm / 2).move(h.x_mm, oW - h.y_mm, -1)
+            lid = lid - solid.cylinder(w + LIP_MM + 2, h.width_mm).translate(h.x_mm, oW - h.y_mm, -1)
 
     # the coupon: one row per lid hole, three clearances, and a notch on the left
     holes = _coupon_holes(p)
     rows = max((1 + int((y - 6.0) / 10.0) for _k, _c, _d, _x, y in holes), default=1)
-    coupon = solid.box(36.0, 2.0 + rows * 10.0, 2.0) - solid.box(3.0, 3.0, 4.0).move(-1.5, -1.5, -1)
+    coupon = solid.box(36.0, 2.0 + rows * 10.0, 2.0) - solid.box(3.0, 3.0, 4.0).translate(-1.5, -1.5, -1)
     for _kind, _clearance, d, x, y in holes:
-        coupon = coupon - solid.cylinder(4.0, d / 2).move(x, y, -1)
+        coupon = coupon - solid.cylinder(4.0, d).translate(x, y, -1)
 
     # the case put together, to look at: the lid turned back over (y becomes -y, z becomes -z) and set on the tray
-    closed = tray + lid.turn(x=180).move(0, oW, oH + w)
+    closed = tray + lid.rotate(x=180).translate(0, oW, oH + w)
 
-    return {"tray": tray, "lid": lid.move(0, oW + 10, 0), "coupon": coupon.move(oL + 10, 0, 0), "closed": closed}
+    return {"tray": tray, "lid": lid.translate(0, oW + 10, 0), "coupon": coupon.translate(oL + 10, 0, 0),
+            "closed": closed}
 
 
 # --- whole boards on standoffs (CIR-27) -----------------------------------------------------------------------------
 #
-# The same two helpers as funground-solid's board_tray example (funground #58), with today's names: a standoff is a
+# The same two helpers as funground-solid's board_tray example (funground #58), with D-222's names: a standoff is a
 # post with a pilot hole smaller than its screw, and clashes() lists every pair of parts that overlap. A screw must
 # bite into its own standoff; any other overlap is a mistake to fix before printing.
 
@@ -290,29 +291,29 @@ def board_parts(name):
     """A board from :data:`bodies.BOARDS` as solids, in the board's own frame (its corner at the origin, its underside
     at z = 0): ``{"<name> board": the board with its holes, "<name> <block>": each tall part, ...}``.
 
-    Move them together to place the board: ``{k: s.move(x, y, z) for k, s in board_parts("uno").items()}``."""
+    Move them together to place the board: ``{k: s.translate(x, y, z) for k, s in board_parts("uno").items()}``."""
     solid = _solid()
     b = bodies.board(name)
     pcb = solid.box(b.length_mm, b.width_mm, b.thick_mm)
     for x, y in b.holes:
-        pcb = pcb - solid.cylinder(b.thick_mm + 2, b.hole_mm / 2).move(x, y, -1)
+        pcb = pcb - solid.cylinder(b.thick_mm + 2, b.hole_mm).translate(x, y, -1)
     parts = {f"{name} board": pcb}
     for k in b.blocks:
-        parts[f"{name} {k.name}"] = solid.box(k.length_mm, k.width_mm, k.tall_mm).move(k.x_mm, k.y_mm, k.z_mm)
+        parts[f"{name} {k.name}"] = solid.box(k.length_mm, k.width_mm, k.tall_mm).translate(k.x_mm, k.y_mm, k.z_mm)
     return parts
 
 
 def standoff(x, y, tall=5.0, across=6.0, pilot=2.5, floor=FLOOR_MM):
     """A post standing on the floor at (x, y), with a pilot hole down its middle that stops at the floor."""
     solid = _solid()
-    post = solid.cylinder(tall, across / 2).move(x, y, floor)
-    hole = solid.cylinder(tall + 1, pilot / 2).move(x, y, floor)
+    post = solid.cylinder(tall, across).translate(x, y, floor)
+    hole = solid.cylinder(tall + 1, pilot).translate(x, y, floor)
     return post - hole
 
 
 def screw(x, y, top, across=3.0, long=SCREW_LONG_MM):
     """A screw's thread as a plain rod, its head (not drawn) resting at height ``top``: it reaches ``long`` below."""
-    return _solid().cylinder(long, across / 2).move(x, y, top - long)
+    return _solid().cylinder(long, across).translate(x, y, top - long)
 
 
 def clashes(parts):
@@ -371,7 +372,7 @@ def on_standoffs(name, tall=5.0, floor=FLOOR_MM):
         parts[f"standoff {n}"] = standoff(m + x, m + y, tall, across, b.pilot_mm, floor)
     up = floor + tall
     for k, s in board_parts(name).items():
-        parts[k] = s.move(m, m, up)
+        parts[k] = s.translate(m, m, up)
     for n, (x, y) in enumerate(b.holes, 1):
         parts[f"screw {n}"] = screw(m + x, m + y, up + b.thick_mm, b.screw_mm)
     return parts

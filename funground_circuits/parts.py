@@ -621,5 +621,113 @@ class RealTimeClock(Part):
         return out
 
 
+BACKPACK = {"pullup_ohms": 4700.0, "logic_ohms": 3300.0, "backlight_ohms": 250.0, "byte_seconds": 9 / 100e3,
+            "min_volts": 2.7, "contrast": 0.85, "faint_drive": 3.5, "clear_drive": 4.0}   # FC-S-053, at 5 V
+
+
+@dataclass
+class LcdBackpack(Part):
+    """A 16x2 LCD with an I2C backpack: a PCF8574 port expander soldered to its back, so two wires (SDA, SCL) drive it
+    instead of six. FC-S-053 (CIR-5).
+
+    Each byte written to the PCF8574 at ``address`` (0x27; 0x3F for the PCF8574A kind) sets its eight pins, wired as
+    on nearly every backpack: P0 RS, P1 R/W, P2 E, P3 the backlight, P4 to P7 the LCD's D4 to D7. The LCD's controller
+    is ``hd44780.Hd44780`` (ported from Repath), which takes a half byte each time E falls. Each byte takes 90 us on a
+    100 kHz bus (nine clocks), counted from the start of its transfer. ``contrast`` is the backpack's trimmer: the
+    share of VCC the glass is driven with."""
+    address: int = 0x27
+    contrast: float = BACKPACK["contrast"]
+    pullup_ohms: float = BACKPACK["pullup_ohms"]
+    min_volts = BACKPACK["min_volts"]
+    kind = "lcd_i2c"
+    terminals = ("vcc", "gnd", "sda", "scl")
+    fidelity = "simplified"
+    assumptions = ("Simplified: a register-level I2C device: each byte written sets the PCF8574's pins at once, 90 "
+                   "microseconds apart, as at 100 kHz, and the LCD's controller (Repath's HD44780 model) sees them. "
+                   "Its pins wake HIGH, as a PCF8574's do, so the backlight is on. A read gives its pins, with D4 to "
+                   "D7 from the controller while it drives them. The glass shows its dots when the trimmer gives 4 V "
+                   "or more, faintly from 3.5 V. The module's 4.7 kilohm pull-ups are on the circuit; its draw is 3.3 "
+                   "kilohms (1.5 mA at 5 V), and 250 ohms more while the backlight is on (20 mA at 5 V). It does "
+                   "nothing below 2.7 V, and its controller is not reset when power comes back.")
+    units = {"address": ("", "its I2C address"), "contrast": ("", "its trimmer: the share of VCC on the glass"),
+             "pullup_ohms": ("Ω", "pull-ups on SDA and SCL")}
+    sources = {"address": ("typical", "a PCF8574T backpack's address with A0 to A2 open"),
+               "contrast": ("typical", "the trimmer set where text reads (assumed)"),
+               "pullup_ohms": ("typical", "a backpack's pull-ups (assumed)")}
+    model_values = (("address", 0x27, "", 0x27), ("other_address", 0x3F, "", 0x3F), ("byte_time", 90, "µs", 90e-6),
+                    ("bus", 100, "kHz", 100e3), ("clocks", 9, "", 9.0), ("pullup_ohms", 4.7, "kΩ", 4700.0),
+                    ("logic_ohms", 3.3, "kΩ", 3300.0), ("draw", 1.5, "mA", 0.0015), ("backlight_ohms", 250, "Ω", 250.0),
+                    ("backlight", 20, "mA", 0.02), ("supply", 5, "V", 5.0), ("min_volts", 2.7, "V", 2.7),
+                    ("clear_drive", 4, "V", 4.0), ("faint_drive", 3.5, "V", 3.5), ("bit", 7, "", 7.0),
+                    ("bit_zero", 0, "", 0.0))
+    unknowns = ("How dark its dots are for a turn of its trimmer differs between modules: set it on the real one.",
+                "Some backpacks wire the PCF8574's pins to the LCD in another order; this is the common one.")
+
+    def __post_init__(self):
+        from .hd44780 import Hd44780
+        self.port = 0xFF                               # a PCF8574's pins wake HIGH
+        self.controller = Hd44780()
+
+    def params(self):
+        return {"address": self.address, "contrast": self.contrast}
+
+    @property
+    def backlight(self):
+        return bool(self.port & 0x08)
+
+    # --- what it is on the circuit ---------------------------------------------------------------------------------
+    def resistors(self):
+        vcc, gnd, sda, scl = self.nodes
+        out = [("logic", vcc, gnd, BACKPACK["logic_ohms"]), ("sda", vcc, sda, self.pullup_ohms),
+               ("scl", vcc, scl, self.pullup_ohms)]
+        if self.backlight:
+            out.append(("backlight", vcc, gnd, BACKPACK["backlight_ohms"]))
+        return out
+
+    def stamp(self, s, x, t):
+        for _, a, b, ohms in self.resistors():
+            s.conductance(a, b, 1.0 / ohms)
+
+    def dc_paths(self):
+        return [(a, b) for _, a, b, _ in self.resistors()]
+
+    def report(self, sol):
+        vcc = self.nodes[0]
+        v = _voltage(sol, vcc, self.nodes[1])
+        i = sum(_voltage(sol, a, b) / ohms for _, a, b, ohms in self.resistors() if a == vcc)
+        return {"volts": v, "amps": i, "watts": v * i}
+
+    # --- the chip, byte by byte -------------------------------------------------------------------------------------
+    def i2c_write(self, data, circuit_time):
+        """A write transfer after its address: each byte sets its pins, one after another (90 us each)."""
+        for k, byte in enumerate(data):
+            self.port = byte & 0xFF
+            at = circuit_time + (k + 2) * BACKPACK["byte_seconds"]      # its address byte, then this one
+            self.controller.set_pins(bool(byte & 1), bool(byte & 2), bool(byte & 4), byte & 0xF0, at)
+
+    def i2c_read(self, count, circuit_time):
+        """Its pins, ``count`` times: D4 to D7 from the LCD while a read holds E HIGH, else what was last written."""
+        driving = self.controller.output()
+        value = self.port if driving is None else (self.port & 0x0F) | (driving & self.port & 0xF0)
+        return [value] * count
+
+    # --- what it shows ---------------------------------------------------------------------------------------------
+    def shade(self, supply):
+        """How dark its lit dots show, 0 to 1, with ``supply`` volts across VCC and GND."""
+        if supply < self.min_volts:
+            return 0.0
+        lit = (supply * self.contrast - BACKPACK["faint_drive"]) / (BACKPACK["clear_drive"] - BACKPACK["faint_drive"])
+        return min(1.0, max(0.0, lit))
+
+    def text(self, supply=5.0):
+        """Its two lines as a person could read them, with ``supply`` volts on it: blank while it shows nothing."""
+        if self.shade(supply) < 0.5:
+            return [" " * 16, " " * 16]
+        return self.controller.text()
+
+    def screen(self):
+        return self.controller.screen()
+
+
 KINDS = {cls.kind: cls for cls in (Resistor, Switch, Potentiometer, LightSensor, VoltageSource, Diode, LED,
-                                   Capacitor, RealTimeClock)}
+                                   Capacitor, RealTimeClock, LcdBackpack)}

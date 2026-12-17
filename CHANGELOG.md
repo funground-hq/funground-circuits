@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **A 16×2 LCD on an I2C backpack** (FC-S-053): `c.lcd_backpack(vcc, gnd, sda, scl, address)`, a PCF8574 on the
+  board's I2C master whose bytes set the LCD's pins, driving the HD44780 ported from Repath (the same
+  `hd44780.py`, `a00.py` and `tools/repath/make_a00.py` as FC-S-052). `LiquidCrystal_I2C` is the library on a
+  simulated board, with its waits as board time. Bytes are timed as on a 100 kHz bus. Example 35 scans the bus,
+  shows a wrong address's NACK, then puts a DS3231's time on the LCD. Lesson 32.
 - **A clock on I2C** (FC-S-043, CIR-5): `c.clock_module(...)`, a DS3231 module at address 0x68, register by register
   (the time in BCD from the circuit's own clock, 12-hour mode, its temperature, control and status); and the board's
   own I2C master, `board.i2c_write(address, data)` and `board.i2c_read(address, count, register)`, meaning what

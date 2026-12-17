@@ -26,6 +26,7 @@ before the values are the nets its ends join, in order.
 | `c.potentiometer(a, wiper, b, ohms=10000, turn=0.5, name=None)` | end a, wiper, end b | `turn`: 0 puts the wiper at b, 1 at a |
 | `c.light_sensor(a, b, lux=300.0, name=None)` | a, b | `lux`: the light on it |
 | `c.clock_module(vcc, gnd, sda, scl, time="2026-01-01 00:00:00", name=None)` | VCC, GND, SDA, SCL | a DS3231 clock module (`RTC1`, ...) at I2C address 0x68, holding `time` now; its 4.7 kΩ pull-ups on SDA and SCL; read and set it with the board's `i2c_read` and `i2c_write`. `part.now(circuit.time)` gives its `datetime` and day-of-week register; `celsius` sets the temperature it reports |
+| `c.lcd_backpack(vcc, gnd, sda, scl, address=0x27, contrast=0.85, name=None)` | VCC, GND, SDA, SCL | a 16×2 LCD with an I2C backpack (a PCF8574) at `address` (0x27, or 0x3F for the PCF8574A). Each byte written sets P0 RS, P1 R/W, P2 E, P3 backlight, P4–P7 D4–D7. `contrast` is its trimmer. `part.text()`, `part.screen()`, `part.controller` (the HD44780: `ignored` counts what came while it was busy), `part.port`, `part.backlight` |
 | `c.capacitor(a, b, farads, start_volts=0.0, name=None)` | a, b | `farads`; `start_volts` its charge at the start |
 | `c.add(part, *nets)` *(developer)* | | any `Part` object |
 
@@ -107,6 +108,7 @@ with `onboard_led`, the L light on D13.
 | `nano.analog_read(pin)` | 0 to 1023 from the pin's voltage (10 bits, 5 V reference) |
 | `nano.volts(net)` | the voltage at any net now |
 | `nano.advance(seconds)` | move the circuit's time on (capacitors charge) |
+| `LiquidCrystal_I2C(board, address=0x27, columns=16, rows=2)` | the LiquidCrystal_I2C library on a simulated board (`from funground_circuits.liquid_crystal_i2c import LiquidCrystal_I2C`): `init()` or `begin(16, 2)`, `backlight()`, `no_backlight()`, and every call `LiquidCrystal` has (`print`, `set_cursor`, `clear`, `create_char`, ...). Each half byte is three I2C writes, with the library's waits as board time. `acknowledged` turns False if a write had no answer (`board.i2c_problem` says why) |
 | `nano.i2c_write(address, data)` | an I2C write to the device at `address`, as fg_link's `I2C W` and Arduino's `Wire`: for a device with registers, the first byte is the register to start at. True if acknowledged. A4 and A5 become pulled-up inputs, as `Wire.begin()` makes them |
 | `nano.i2c_read(address, count, register=None)` | `count` bytes from `address`, from `register` if given (written first), as fg_link's `I2C R`; None if nothing answered |
 | `nano.i2c_problem` | why the last I2C transfer got no answer, in words: no device at the address, its SDA and SCL not on A4 and A5, a line not resting HIGH (naming an unpowered module whose pull-ups drag it down), or the device not powered |

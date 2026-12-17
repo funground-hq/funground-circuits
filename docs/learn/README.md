@@ -55,6 +55,29 @@ Short of time, or want a goal? [The learner ladder](ladder/README.md) takes one 
 | 11 | [Measuring](11_measuring.md) | Current arrows, a voltmeter, the scope's cursor; measuring τ | 20 |
 | 12 | [Nano or Uno](12_nano_or_uno.md) | The same chip on a bigger board: what changes, and a wiring picture | 10 |
 | 13 | [Is my program right?](13_is_my_program_right.md) | Checks the simulator runs: which failed, and when | 15 |
+| 14 | [Smoothing PWM](14_smoothing_pwm.md) | An RC filter: an average from a fast switch; τ = R × C on the scope's time base | 20 |
+| 16 | [Find the fault](16_find_the_fault.md) | Diagnose three broken circuits with meters, and say why | 25 |
+| 15 | [Power and safety](15_power_and_safety.md) | How long a battery lasts; shorts, too much current, unknown ratings | 15 |
+| 17 | [A pin is too weak](17_a_pin_is_too_weak.md) | A transistor or a MOSFET switches what a pin cannot; a regulator | 25 |
+| 18 | [Sense, sound and move](18_sense_sound_and_move.md) | A temperature sensor, a buzzer and a servo: a thermometer with a dial and an alarm | 20 |
+| 20 | [A motor kicks back](20_a_motor_kicks_back.md) | Back-EMF, stall current, and the spike a flyback diode stops | 25 |
+| 21 | [Modules](21_modules.md) | A relay, a motion sensor, a sound sensor and a soil probe: known parts on one board | 25 |
+| 22 | [A clock on I2C](22_a_clock_on_i2c.md) | Talking to a part over a bus: addresses, registers and BCD | 25 |
+| 23 | [Tilt with an MPU-6050](23_tilt_with_an_mpu6050.md) | Gravity on three axes, signed 16-bit readings, and angles from atan2 | 25 |
+| 24 | [Words on an OLED](24_words_on_an_oled.md) | A screen as memory: commands, pages, and letters made of bits | 30 |
+| 32 | [An LCD on two wires](32_an_lcd_on_two_wires.md) | An I2C backpack: one byte sets the LCD's pins; scanning for an address | 20 |
+| 25 | [A weather station with a DHT11](25_a_weather_station.md) | A sensor that sends bytes on one wire: start signal, checksum, settling | 20 |
+| 29 | [Counting fast pulses](29_counting_fast_pulses.md) | A slotted sensor, interrupts on pins 2 and 3, and what polling misses | 20 |
+| 30 | [Following a line](30_following_a_line.md) | A line sensor's AO and DO, setting its knob, and two sensors steering a robot | 20 |
+| 26 | [Eight LEDs from three pins](26_eight_leds_from_three_pins.md) | A 74HC595: shifting, latching, chaining, and the chip's total current | 25 |
+| 27 | [Both ways, and how fast: an L293D](27_both_ways_with_an_l293d.md) | An H-bridge: direction, brake and coast, PWM speed, and the chip's drop | 25 |
+| 28 | [Turning by steps](28_turning_by_steps.md) | A stepper through a ULN2003: coil patterns, half steps, counting, and missed steps | 25 |
+| 31 | [A 16×2 LCD](31_a_16x2_lcd.md) | Words on an LCD from six pins: RS, E, 4-bit mode, and why a first one shows nothing | 25 |
+| 19 | [A display that talks](19_a_display_that_talks.md) | A compiled sketch writes on a 16×2 I2C display; three ways to get a blank one | 20 |
+| 33 | [A knob that turns forever](33_a_knob_that_turns_forever.md) | A rotary encoder: which way it turns, counting on interrupts, and what polling gets wrong | 20 |
+| 34 | [Temperatures on one wire](34_temperatures_on_one_wire.md) | Two DS18B20s on one wire: the pull-up, addresses, and fine or fast readings | 20 |
+| 35 | [A touch lamp from foil](35_a_touch_lamp_from_foil.md) | A foil plate as a capacitor: timing it through a resistor, baselines, and bigger resistors | 20 |
+| 36 | [Four digits on twelve pins](36_four_digits_on_twelve_pins.md) | A seven-segment display, multiplexed: one digit at a time, flicker, and one pin carrying a whole digit | 25 |
 | 37 | [A ring of colour pixels](37_a_ring_of_colour_pixels.md) | WS2812B pixels: a frame down one wire, GRB, latching, and the power budget | 25 |
 
 ## Words you will meet
@@ -87,6 +110,11 @@ Each word is explained again in the lesson where it first comes up.
 | **voltage divider** | Two resistances in series. The voltage between them is a fraction of the whole. |
 | **ADC** | The analogue-to-digital converter: it turns a voltage from 0 to 5 V into a number from 0 to 1023. |
 | **light sensor** (LDR) | A light-dependent resistor: the more light on it, the lower its resistance. |
+| **back-EMF** | The voltage a turning motor makes, pushing back against its supply. Stopped, it has none, so it takes its **stall current**. |
+| **module** | A small ready-made board: a part and the few parts it needs, with pins for VCC, GND and its signal. |
+| **relay** | A switch thrown by a coil: COM joins NC at rest and NO while the coil is on. |
+| **I2C** | A two-wire bus (SDA and SCL, on A4 and A5) shared by parts that each answer at their own address. |
+| **register** | A numbered byte inside a part, read or written over a bus. |
 | **lux** | How much light falls on something. About 1 in a dark room, 300 at a desk. |
 | **floating** | A net joined to nothing that sets its voltage. A meter there reads nonsense. |
 | **pull-up resistor** | A resistor from an input up to 5 V, so the input reads HIGH when nothing else pulls it down. |
@@ -98,6 +126,17 @@ Each word is explained again in the lesson where it first comes up.
 | **conventional current** | Current drawn from plus to minus, as the bench's arrows show it. Electrons go the other way. |
 | **line_link** | The plain-text language that funground's board lessons use to talk to a board. |
 | **model** | The simplified description of a part that the solver uses. |
+| **transistor** (NPN) | A part with three legs, **collector**, **base** and **emitter**: a small current into the base lets a larger one flow from collector to emitter. |
+| **β** ("beta", gain) | How many times the base current a transistor lets through, when it is not fully on. About 400 for a 2N3904. |
+| **saturated** | A transistor switched fully on: almost no voltage across it, so the load sets the current. |
+| **MOSFET** | A transistor worked by a voltage: a voltage on its **gate**, above its **threshold**, lets current flow from **drain** to **source**. The gate takes no current. |
+| **low-side switch** | A switch between a load and GND, so the load stays joined to the supply. |
+| **regulator** | A part that makes a steady voltage, such as 5 V, from a higher one that may change. |
+| **tone** | A square wave at one frequency: played on a buzzer, it is a note. A4 is 440 Hz. |
+| **piezo buzzer** | A thin disc that bends a little with every change of voltage, and so makes a sound at a tone's frequency. |
+| **servo** | A small motor that turns its arm to the angle its signal's pulses ask for, from 0 to 180 degrees. |
+| **stall** | A motor held so it cannot turn: it draws the most current it ever does. |
+| **dropout** | How far above its output a regulator's input must be, about 2 V for a 7805, for it to hold the output. |
 
 ## How true is it?
 

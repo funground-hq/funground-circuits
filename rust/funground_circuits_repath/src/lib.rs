@@ -12,11 +12,16 @@
 //! | `advance(until)`    | `advance(until)`      |
 //! | `time()`, `signal(i)`, `current(i)` | the same |
 //! | `liveTime()`        | `live_time()`         |
+//! | `sendSerial(n, b, baud, at)` | `send_serial(n, b, baud, at)` |
+//! | `mcuState(n, from)` | `mcu_state(n, from)`  |
+//! | `lcdState(n)`       | `lcd_state(n)`        |
 //!
 //! Results that are records come back as JSON text, as from the WebAssembly; traces as lists of floats.
-//! Story FC-S-011 (the Repath gate); design note `docs/developer/Repath_Engine.md`.
+//! Story FC-S-011 (the Repath gate); design note `docs/developer/Repath_Engine.md`. The two serial calls: story
+//! FC-S-025, design note `docs/developer/AVR_Device.md`.
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
+use repath_core::avr::Mcu;
 use repath_core::prelude::*;
 use repath_core::solver::Running;
 use serde::Serialize;
@@ -161,6 +166,88 @@ impl Simulation {
     /// The current through one element (by its index in `element_names`) at each sample kept.
     fn current(&self, index: usize) -> Vec<f64> {
         self.result.as_ref().map(|r| r.current_signal(index)).unwrap_or_default()
+    }
+
+    /// Type `bytes` into a serial monitor: the `usb_serial` device by that name sends them as 8N1 frames at `baud`,
+    /// from `at` seconds onwards. False if there is no such device. As `repath-wasm`'s `sendSerial`.
+    fn send_serial(&mut self, name: &str, bytes: &[u8], baud: u32, at: f64) -> bool {
+        self.circuit.send_serial(name, bytes, baud, at).is_some()
+    }
+
+    /// What a microcontroller has to report, as JSON `{serial, sent, notices, fault, fault_time, listening}`, or
+    /// `null` if there is none by that name. `serial` is every byte it has sent from the `serial_from`-th on, as
+    /// `{time, byte}`; `sent` is how many it has sent in all (the `serial_from` to ask with next). The engine keeps
+    /// only the newest bytes, so a caller far behind gets fewer than `sent` says went out. `notices` is every
+    /// peripheral the program used that is not simulated, as `{peripheral, time}`. `fault` is why the CPU stopped,
+    /// if it has, and `fault_time` when. `listening` is its receiver's baud rate, or `null` while it is off.
+    /// As `repath-wasm`'s `mcuState`, field for field.
+    fn mcu_state(&self, name: &str, serial_from: usize) -> PyResult<String> {
+        #[derive(Serialize)]
+        struct Byte {
+            time: f64,
+            byte: u8,
+        }
+        #[derive(Serialize)]
+        struct Notice {
+            peripheral: &'static str,
+            time: f64,
+        }
+        #[derive(Serialize)]
+        struct State {
+            serial: Vec<Byte>,
+            sent: usize,
+            notices: Vec<Notice>,
+            fault: Option<String>,
+            fault_time: Option<f64>,
+            listening: Option<f64>,
+        }
+        let mcu = self.circuit.digital.device(name).and_then(|d| d.as_any().downcast_ref::<Mcu>());
+        let state = mcu.map(|mcu| State {
+            serial: mcu.serial_from(serial_from).iter().map(|b| Byte { time: b.time, byte: b.byte }).collect(),
+            sent: mcu.serial_sent(),
+            notices: mcu
+                .notices()
+                .iter()
+                .map(|n| Notice { peripheral: n.peripheral.id(), time: n.time })
+                .collect(),
+            fault: mcu.fault().map(|f| f.to_string()),
+            fault_time: mcu.fault().map(|f| f.cycle as f64 / mcu.frequency()),
+            listening: mcu.listening(),
+        });
+        serde_json::to_string(&state).map_err(value_error)
+    }
+
+    /// What an I2C character LCD shows, as JSON `{time, version, backlight, cells, cursor, blink, overdriven,
+    /// blink_interval}`, or `null` if there is none by that name. `cells` is the 32 character positions (16 x 2),
+    /// each eight rows of five dots, the top row first and the leftmost dot as bit 4. `overdriven` is a controller
+    /// still in 1-line mode (nobody initialised it), whose first line shows as blocks. `time` is the instant this is
+    /// as of, or `null` for a module on no bus. As `repath-wasm`'s `lcdState`, field for field (FC-S-038).
+    fn lcd_state(&self, name: &str) -> PyResult<String> {
+        #[derive(Serialize)]
+        struct State {
+            time: Option<f64>,
+            version: u64,
+            backlight: bool,
+            cells: Vec<[u8; 8]>,
+            cursor: Option<usize>,
+            blink: Option<usize>,
+            overdriven: bool,
+            blink_interval: f64,
+        }
+        let state = repath_core::i2c::find_lcd(&self.circuit.digital, name).map(|(lcd, time)| {
+            let screen = lcd.screen();
+            State {
+                time,
+                version: lcd.version(),
+                backlight: lcd.backlight(),
+                cells: screen.cells.to_vec(),
+                cursor: screen.cursor,
+                blink: screen.blink,
+                overdriven: screen.overdriven,
+                blink_interval: repath_core::i2c::hd44780::BLINK_INTERVAL,
+            }
+        });
+        serde_json::to_string(&state).map_err(value_error)
     }
 }
 

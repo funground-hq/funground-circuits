@@ -208,7 +208,7 @@ class Bench:
                         p.pressed = True                # the rest of its card pushes the knob, while held
                         self._pressing = p
                 elif isinstance(p, (P.Potentiometer, P.LightSensor, P.SoilProbe, P.HumiditySensor, P.SlotSensor,
-                                    P.LineSensor)) and clicked and slider:
+                                    P.LineSensor, P.TemperatureProbe)) and clicked and slider:
                     self._dragging = (p, x, w)
         self._scope_mouse(mx, my, clicked)
         knob = getattr(self, "_pressing", None)         # a knob the bench pushed is let go with the mouse
@@ -236,6 +236,8 @@ class Bench:
                     p.turns_per_second = round(10 * t, 1)     # 0 to 10 turns a second
                 elif isinstance(p, P.LineSensor):
                     p.reflectance = round(t, 2)               # black tape at the left, white paper at the right
+                elif isinstance(p, P.TemperatureProbe):
+                    p.celsius = round(80 * t - 20, 1)          # -20 to 60 °C: a freezer to a hot day in the sun
                 else:
                     p.lux = round(10 ** (t * 4), 1)          # 1 to 10,000 lux, on a log scale
 
@@ -336,6 +338,8 @@ class Bench:
             self._slider(x, y, w, h, min(1.0, max(0.0, p.turns_per_second / 10)), "%g turns/s" % p.turns_per_second)
         elif isinstance(p, P.LineSensor):
             self._slider(x, y, w, h, p.reflectance, "%d%% reflected" % round(100 * p.reflectance))
+        elif isinstance(p, P.TemperatureProbe):
+            self._slider(x, y, w, h, min(1.0, max(0.0, (p.celsius + 20) / 80)), "feels %g °C" % p.celsius)
         elif isinstance(p, P.Switch):
             f.fill(*FAINT)
             f.text_size(10)
@@ -504,6 +508,8 @@ class Bench:
         elif isinstance(p, P.RotaryEncoder):
             a, b_ = p.contacts
             lines.append("%+d clicks · A %s B %s" % (p.clicks, "on" if a else "off", "on" if b_ else "off"))
+        elif isinstance(p, P.TemperatureProbe):
+            lines.append("last %g °C · %d bits" % (p.converted, p.bits))
         else:
             lines.append("P  " + _si(r["watts"], "W"))
         if hasattr(self.result.solution, "pieces"):   # a pin is doing PWM: every meter shows the average, as a real one
@@ -596,6 +602,10 @@ class Bench:
             f.line(cx, cy, cx + 13 * math.cos(turn), cy + 13 * math.sin(turn))
             if p.pressed:
                 f.circle(cx, cy, 22)
+        elif isinstance(p, P.TemperatureProbe):           # its TO-92 body, flat face forward, and three legs
+            f.arc(cx, cy - 4, 26, 26, 180, 360, "chord")
+            for k in (-7, 0, 7):
+                f.line(cx + k, cy - 4, cx + k, cy + 16)
         elif isinstance(p, P.Diode):
             _diode(cx, cy)
         elif isinstance(p, P.HumiditySensor):            # its grille
@@ -933,7 +943,8 @@ def _kind_label(p, board="Nano"):
             "lcd_i2c": "16x2 LCD, I2C backpack", "dht11": "temperature + humidity (DHT11)",
             "slot_sensor": "slotted optical sensor", "line_sensor": "line sensor",
             "74hc595": "shift register (74HC595)", "l293d": "motor driver (L293D)", "uln2003": "driver (ULN2003)",
-            "28byj48": "stepper (28BYJ-48)", "lcd1602": "16x2 LCD", "i2c_lcd": "16x2 display (I2C)"}.get(p.kind, p.kind.replace("_", " "))
+            "28byj48": "stepper (28BYJ-48)", "lcd1602": "16x2 LCD", "i2c_lcd": "16x2 display (I2C)",
+            "ds18b20": "temperature (DS18B20)"}.get(p.kind, p.kind.replace("_", " "))
 
 
 def _value_label(p):

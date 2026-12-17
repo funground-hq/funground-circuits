@@ -112,6 +112,13 @@
   time and presses it. It has a record with every number traced, agrees with ngspice, and comes with example 36 and
   lesson 33 (which way it turns, and how polling too slowly counts backwards). Its firmware side is not there yet:
   fg_link has no command for an encoder (DEV-28).
+- **DS18B20 temperature sensors on a 1-Wire bus** (FC-S-055, ONEW): `c.ds18b20(vdd, dq, gnd)`, many on one wire,
+  each with its own address (family `28`, a CRC-8 that checks). Its datasheet's numbers throughout: 9 to 12 bits, up
+  to 750 ms a conversion, 85 °C at power-up, and the datasheet's temperature bytes and power-up scratchpad, byte for
+  byte. The board reads them as OneWire and DallasTemperature do: `onewire_search`, `ds18b20_request` (waiting or
+  not), `ds18b20_read` (−127 with a reason if a sensor doesn't answer, as with no pull-up) and
+  `ds18b20_resolution`. A bench card with a temperature slider, a traced record, ngspice agreement, example 37 and
+  lesson 34. Its firmware side is not there yet: fg_link has no command for 1-Wire (DEV-28).
 - **An Uno** (FC-S-021, CIR-22): `circuits.Uno(circuit)`, the same chip as the Nano on the bigger board. A0 to A5
   only, the same PWM pins, 5 V and 3.3 V, and the L light driven through a buffer that follows pin 13, as on the R3.
   Its headers are listed in order as printed on the board, and `uno_picture.wiring_svg` draws them with a lead from

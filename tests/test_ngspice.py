@@ -119,6 +119,8 @@ def test_an_nmos_switch_agrees_with_ngspice(gate):
     c.nmos("d", "g", "GND")
     spice = ngspice.operating_point(c)
     assert c.solve().v("d") == pytest.approx(spice["d"], abs=0.002)
+
+
 def test_a_rotary_encoder_s_contacts_and_pull_ups_agree_with_ngspice():
     c = circuits.Circuit()
     c.battery("p", "GND", 5)
@@ -128,3 +130,12 @@ def test_a_rotary_encoder_s_contacts_and_pull_ups_agree_with_ngspice():
     for steps, pressed in ((0, False), (1, True), (2, False), (3, True)):
         knob.steps, knob.pressed = steps, pressed
         agree(c, 0.001)
+
+
+def test_ds18b20s_and_a_module_s_pull_up_agree_with_ngspice():
+    c = circuits.Circuit()
+    c.battery("p", "GND", 5)
+    c.ds18b20("p", "q", "GND")
+    c.ds18b20("p", "q", "GND", module=True)
+    c.resistor("q", "GND", 1e6)                         # a pin's input
+    agree(c, 0.001)

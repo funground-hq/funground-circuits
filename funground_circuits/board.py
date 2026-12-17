@@ -195,6 +195,7 @@ class Nano:
 
         self._counters = {}                            # net -> what counts its edges (count_pulses)
         self._encoders = {}                          # CLK's net -> what track_encoder counts
+        self.onewire_problem = ""                     # why the last 1-Wire command found nothing
         c = self.circuit
         c.add(Supply("5V supply", volts=5.0, ohms=0.05,
                      rating=P.Rating(max_current=0.5, source="the USB supply's 500 mA fuse")), "5V", "GND")
@@ -672,6 +673,109 @@ class Nano:
             else:
                 e["missed"] += 1
             e["levels"] = now
+
+    # --- DS18B20 temperature sensors on a 1-Wire bus (FC-S-055, ONEW), as OneWire and DallasTemperature do ------------
+    ONEWIRE_READ_SECONDS = 0.012       # a reset, a sensor's address and nine bytes back, at about 70 µs a bit
+
+    def onewire_search(self, name):
+        """The addresses of every DS18B20 that answers on pin ``name``, in the order a 1-Wire search finds them (as
+        ``sensors.getAddress(addr, i)`` gives them). Empty if none answers; ``onewire_problem`` then says why."""
+        return [p.address_text for p in self._onewire(name)]
+
+    def ds18b20_request(self, name, wait=True):
+        """Ask every DS18B20 on pin ``name`` to measure, as ``sensors.requestTemperatures()``: each one converts,
+        taking up to 750 ms at 12 bits. With ``wait`` (the library's default) the board's time moves on until the
+        slowest is done. Returns the seconds a conversion takes, or 0 if none answers (``onewire_problem`` says why)."""
+        sensors = self._onewire(name)
+        if not sensors:
+            return 0.0
+        now = self.circuit.time
+        for p in sensors:
+            p.pending, p.done_at = p.measure(), now + p.convert_seconds
+        seconds = max(p.convert_seconds for p in sensors)
+        if wait:
+            self.advance(seconds)
+            self._finish_conversions(sensors)
+        return seconds
+
+    def ds18b20_read(self, name, which=0):
+        """The temperature in °C of one DS18B20 on pin ``name``, as ``sensors.getTempC(addr)``: ``which`` is its place
+        in the search's order (0, 1, ...) or its address. What it last converted; 85 °C until its first conversion
+        is done. A read takes 12 ms of circuit time. ``DEVICE_DISCONNECTED_C`` (-127) if it does not answer, with
+        the reason in ``onewire_problem``."""
+        sensors = self._onewire(name)
+        p = self._which(name, sensors, which)
+        if p is None:
+            return P.DEVICE_DISCONNECTED_C
+        self._finish_conversions(sensors)
+        self.advance(self.ONEWIRE_READ_SECONDS)
+        raw = int.from_bytes(p.scratchpad()[:2], "little", signed=True)
+        return raw / 16.0
+
+    def ds18b20_resolution(self, name, bits, which=None):
+        """Set the resolution, 9 to 12 bits, of one DS18B20 on pin ``name`` (``which``), or of every one (None), as
+        ``sensors.setResolution(bits)``: fewer bits, coarser steps, faster conversions."""
+        if bits not in P.DS18B20["convert_seconds"]:
+            raise ValueError("a DS18B20's resolution is 9, 10, 11 or 12 bits, not %r" % (bits,))
+        sensors = self._onewire(name)
+        chosen = sensors if which is None else [p for p in [self._which(name, sensors, which)] if p is not None]
+        for p in chosen:
+            p.bits = bits
+        return len(chosen)
+
+    def _onewire(self, name):
+        """The DS18B20s that answer on a pin, in search order; ``onewire_problem`` says why any do not."""
+        net = self._check(name)
+        on_bus = [p for p in self.circuit.parts if isinstance(p, P.TemperatureProbe) and p.nodes[1] == net]
+        self._finish_conversions(on_bus)               # any conversion whose time is up is done, read or not
+        self.onewire_problem = ""
+        if not on_bus:
+            self.onewire_problem = "nothing answers on %s: no DS18B20's DQ is joined to it" % net
+            return []
+        self.mode(net, "input")                        # the OneWire library lets go of the line: no pull-up of its own
+        if not self.result.ok:
+            self.onewire_problem = "the circuit could not be solved, so nothing on %s could be read" % net
+            return []
+        if self.result.v(net) < PIN_MODEL["high_above"]:
+            self.onewire_problem = ("%s stays LOW (%.2f V) when the board lets go of it, so no DS18B20 can answer: a "
+                                    "1-Wire bus needs a pull-up, 4.7 kilohms from DQ to VDD"
+                                    % (net, self.result.v(net)))
+            return []
+        answering, quiet = [], []
+        for p in on_bus:
+            vdd, _dq, gnd = p.nodes
+            volts = self.result.v(vdd) - self.result.v(gnd)
+            if vdd == gnd or abs(volts) < 0.1:
+                quiet.append("%s has VDD on GND: that is parasite power, which is not simulated; give VDD 5 V"
+                             % p.name)
+            elif volts < p.min_volts:
+                quiet.append("%s has %.2f V on VDD and needs %g V" % (p.name, volts, p.min_volts))
+            else:
+                answering.append(p)
+        if quiet:
+            self.onewire_problem = "; ".join(quiet)
+        return sorted(answering, key=lambda p: [(b >> k) & 1 for b in p.address for k in range(8)])
+
+    def _which(self, name, sensors, which):
+        if isinstance(which, int):
+            if 0 <= which < len(sensors):
+                return sensors[which]
+            if sensors or not self.onewire_problem:
+                self.onewire_problem = ("there is no sensor %d on %s: %d answer%s" % (which, self._check(name),
+                                        len(sensors), "s" if len(sensors) == 1 else ""))
+            return None
+        wanted = which.hex(" ").upper() if isinstance(which, (bytes, bytearray)) else str(which).upper()
+        for p in sensors:
+            if p.address_text == wanted:
+                return p
+        self.onewire_problem = "no sensor with address %s answers on %s%s" % (
+            wanted, self._check(name), ("; " + self.onewire_problem) if self.onewire_problem else "")
+        return None
+
+    def _finish_conversions(self, sensors):
+        for p in sensors:
+            if p.done_at is not None and self.circuit.time >= p.done_at - 1e-9:
+                p.converted, p.done_at, p.pending = p.pending, None, None
 
     def now(self):
         """Solve for this moment, without moving time, and return the Result (also kept as ``nano.result``)."""

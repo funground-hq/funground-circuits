@@ -48,6 +48,19 @@ the module's 10 kΩ pull-ups to VCC. SW has none, as on most modules (its place 
 pin `input_pullup`. `knob.turn(clicks, seconds=None)` turns it in the circuit's own time, 50 ms a click unless
 given, and the board makes each change at its moment (`board.advance`). Its contacts never bounce, unlike a real
 encoder's. Every number is typical; the pull-ups and contact resistance are assumed. Checked against ngspice.
+## DS18B20 temperature sensor · `simplified`
+
+A 1-Wire digital thermometer (FC-S-055), simulated at the level of whole commands, not bits. Every number is from
+Maxim's datasheet:
+- Range −55 to 125 °C; steps of 0.0625 °C at 12 bits, up to 0.5 °C at 9.
+- Conversions take the datasheet's longest time: 750 ms at 12 bits, down to 93.75 ms at 9.
+- It reads 85 °C until its first conversion.
+- Its address is family code `28`, 48 bits made from its name (or `serial`), and a CRC-8. Its scratchpad matches the
+  datasheet byte for byte at power-up.
+- On the circuit: its standby draw (1 µA), and with `module=True` a 4.7 kΩ pull-up on DQ.
+- A bus with no pull-up, a sensor with too little on VDD, and parasite power (VDD to GND, not simulated) each give
+  −127 °C and a reason in `board.onewire_problem`.
+- It reads exactly: a real one can be 0.5 °C off, and lags. Checked against ngspice.
 
 ## Potentiometer (knob) · `ideal`
 

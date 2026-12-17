@@ -117,12 +117,15 @@ class Circuit:
     def battery(self, plus, minus, volts, ohms=0.0, name=None, mah=None):
         return self.add(P.VoltageSource(name or self._auto("B"), volts=volts, ohms=ohms, mah=mah), plus, minus)
 
-    def switch(self, a, b, closed=False, name=None):
-        return self.add(P.Switch(name or self._auto("S"), closed=closed), a, b)
+    def switch(self, a, b, closed=False, name=None, bounce_ms=0.0, seed=0):
+        """A switch; ``bounce_ms`` above 0 makes its contact bounce for that long after each change (FC-S-063)."""
+        return self.add(P.Switch(name or self._auto("S"), closed=closed, bounce_ms=bounce_ms, seed=seed), a, b)
 
-    def button(self, a, b, name=None):
-        """A push button: a switch that is closed only while it is held (on the bench, while the mouse holds it)."""
-        return self.add(P.Switch(name or self._auto("BTN"), momentary=True), a, b)
+    def button(self, a, b, name=None, bounce_ms=0.0, seed=0):
+        """A push button: a switch that is closed only while it is held (on the bench, while the mouse holds it).
+        ``bounce_ms`` above 0 makes its contact bounce for that long each time it is pressed or let go, as a real
+        one's does: 5 is typical (FC-S-063)."""
+        return self.add(P.Switch(name or self._auto("BTN"), momentary=True, bounce_ms=bounce_ms, seed=seed), a, b)
 
     def light_sensor(self, a, b, lux=300.0, name=None):
         return self.add(P.LightSensor(name or self._auto("LDR"), lux=lux), a, b)
@@ -194,6 +197,17 @@ class Circuit:
             nets.append((a, b, y or "%s.%dY" % (name, k + 1)))
         ins = [n for a, b, _ in nets for n in (a, b)]
         return self.add(P.GateChip(name, chip=chip), vcc, gnd, *ins, *(y for _, _, y in nets))
+
+    def schmitt(self, vcc, gnd, inverters, name=None):
+        """A 74HC14 (``U1``, ...): six inverters with Schmitt-trigger inputs. ``inverters`` is up to six (a, y) nets,
+        inverter 1 first; one left out has its input tied to GND and its output unwired (FC-S-063)."""
+        name = name or self._auto("U")
+        inverters = list(inverters)
+        if len(inverters) > 6:
+            raise ValueError("a 74HC14 has six inverters, not %d" % len(inverters))
+        pairs = [inverters[k] if k < len(inverters) else (gnd, None) for k in range(6)]
+        return self.add(P.SchmittInverter(name), vcc, gnd, *(a for a, _ in pairs),
+                        *(y or "%s.%dY" % (name, k + 1) for k, (_, y) in enumerate(pairs)))
 
     def flip_flops(self, vcc, gnd, flops, name=None):
         """A 74HC74 (``U1``, ...): two D flip-flops. ``flops`` is up to two dicts of nets, ``d``, ``cp`` (its clock),
@@ -430,7 +444,7 @@ class Circuit:
         """Are nets a and b joined by (almost) zero-ohm paths: closed switches?"""
         links = {}
         for p in self.parts:
-            if p is not without and isinstance(p, P.Switch) and p.closed:
+            if p is not without and isinstance(p, P.Switch) and p.conducting:
                 x, y = p.nodes
                 links.setdefault(x, set()).add(y)
                 links.setdefault(y, set()).add(x)
@@ -1197,7 +1211,10 @@ class Result:
                     % (name, "is hearing a burst" if p.active else "hears nothing now", _si(r["out_volts"], "V"),
                        _si(r["amps"], "A")))
         elif isinstance(p, P.Switch):
-            text = "%s is %s: %s flows through it." % (name, "closed" if p.closed else "open", _si(r["amps"], "A"))
+            text = "%s is %s: %s flows through it." % (name, "closed" if p.conducting else "open", _si(r["amps"], "A"))
+            if p.bouncing:
+                text += (" Its contact is still bouncing: it was %s, and it breaks and makes again before it settles."
+                         % ("pressed" if p.closed else "let go"))
         elif isinstance(p, P.SoilProbe):
             text = ("%s is in soil %d%% of the way from dry to standing in water, so its prongs have %s between them; "
                     "%s flows with %s across it. Wetter soil, less resistance."
@@ -1360,6 +1377,11 @@ def _explain_logic(p, r, name):
                 "OR": "HIGH when either input is HIGH", "XOR": "HIGH when its inputs differ"}[p.gate]
         text = ("%s, a %s, has four %s gates: each output is %s. Outputs 1Y to 4Y are %s."
                 % (name, p.chip.upper(), p.gate, rule, bits(p.outputs)))
+    elif isinstance(p, P.SchmittInverter):
+        text = ("%s, a 74HC14, has six inverters with Schmitt-trigger inputs: an input goes HIGH above %s and LOW below "
+                "%s (on its %s VCC), and keeps its level in between. Outputs 1Y to 6Y are %s."
+                % (name, _si(p.thresholds[0] * r["volts"], "V"), _si(p.thresholds[1] * r["volts"], "V"),
+                   _si(r["volts"], "V"), bits(p.outputs)))
     elif isinstance(p, P.FlipFlop):
         each = []
         for k in "12":

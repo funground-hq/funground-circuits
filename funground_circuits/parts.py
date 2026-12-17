@@ -167,30 +167,106 @@ class Resistor(Part):
 @dataclass
 class Switch(Part):
     """A switch: almost no resistance when closed, almost none of a path when open. ``momentary`` makes it a push
-    button: on the bench it is closed only while it is held down."""
+    button: on the bench it is closed only while it is held down.
+
+    ``bounce_ms`` above 0 makes its contact bounce (FC-S-063): each time ``closed`` changes, the contact touches at
+    once, then breaks and makes again a few times over the next ``bounce_ms`` of the circuit's time before it settles,
+    as a real switch's metal springs back. The pattern is fixed by its name, its ``seed`` and how many times it has
+    changed, so a run repeats. ``contact`` is what the contact does now; ``closed`` stays what the hand did. The board
+    moves time on to each break and make (``Nano.advance``), so a counter on it sees every one."""
     closed: bool = False
     momentary: bool = False
     on_ohms: float = 0.01
+    bounce_ms: float = 0.0
+    seed: int = 0
     kind = "switch"
     terminals = ("a", "b")
     fidelity = "simplified"
-    assumptions = "Closed is 0.01 ohms, open is a 1e12 ohm leak; it never bounces."
-    units = {"closed": ("", "closed"), "momentary": ("", "a push button")}
+    units = {"closed": ("", "closed"), "momentary": ("", "a push button"),
+             "bounce_ms": ("ms", "how long its contact bounces after each change"),
+             "seed": ("", "which bounce pattern it makes")}
+    sources = {"bounce_ms": ("typical", "measurements of many switches (Ganssle, A Guide to Debouncing): most stop "
+                                        "bouncing within a few milliseconds, some take far longer"),
+               "seed": ("typical", "funground's default: any seed is as likely as any other")}
     model_values = (("on_ohms", 0.01, "Ω", 0.01),)
     unknowns = ("How much current its contacts can take is not known.",)
 
-    def params(self):
-        return {"closed": self.closed, "momentary": self.momentary}
+    def __post_init__(self):
+        self.contact = self.closed                     # what the contact does now (it differs while bouncing)
+        self._lever = self.closed                      # what the hand had done when the bounce was last planned
+        self._flips = []                               # the circuit times its contact will break or make, in order
+        self._changes = 0
 
+    @property
+    def assumptions(self):
+        if self.bounce_ms > 0:
+            return ("Closed is 0.01 ohms, open is a 1e12 ohm leak. When it is pressed or let go, its contact touches "
+                    "at once, then breaks and makes again a few times before it settles, in a pattern fixed by its "
+                    "name and seed; how long that lasts is bounce_ms.")
+        return "Closed is 0.01 ohms, open is a 1e12 ohm leak; it never bounces."
+
+    def params(self):
+        out = {"closed": self.closed, "momentary": self.momentary}
+        if self.bounce_ms > 0:
+            out.update(bounce_ms=self.bounce_ms, seed=self.seed)
+        return out
+
+    def state(self):
+        return self.conducting if self.bounce_ms > 0 else None
+
+    # --- its contact -------------------------------------------------------------------------------------------------
+    @property
+    def conducting(self):
+        """Whether current can flow through it now: its contact while it bounces, else what the hand did."""
+        if self.bounce_ms <= 0 or self.closed != self._lever:
+            return self.closed                         # a change not yet followed: the contact has just touched
+        return self.contact
+
+    def follow(self, now):
+        """The hand changed it since the last call: plan the bounce that starts at circuit time ``now``."""
+        if self.bounce_ms <= 0 or self.closed == self._lever:
+            return
+        self._lever = self.contact = self.closed
+        noise = random.Random("%s %d %d" % (self.name, self.seed, self._changes))
+        self._changes += 1
+        breaks = noise.randint(2, 6)                   # each a break and a make: it ends as the hand left it
+        span = self.bounce_ms / 1000.0
+        times = sorted(noise.uniform(0.02, 1.0) * span for _ in range(2 * breaks))
+        self._flips = [now + t for t in times]
+
+    def next_flip(self, now):
+        """The circuit time of its next break or make after ``now``, or None when it has settled."""
+        later = [t for t in self._flips if t > now + 1e-12]
+        return later[0] if later else None
+
+    def flip_due(self, now):
+        """Make every break or make due by ``now``. True if its contact changed."""
+        before = self.contact
+        while self._flips and self._flips[0] <= now + 1e-12:
+            self._flips.pop(0)
+            self.contact = not self.contact
+        return self.contact != before
+
+    def record_unknowns(self):
+        if self.bounce_ms > 0:
+            return self.unknowns + ("Each real switch bounces its own way, and more as it wears: the number of "
+                                    "bounces and when each comes are made up here, within bounce_ms.",)
+        return self.unknowns
+
+    @property
+    def bouncing(self):
+        return bool(self._flips)
+
+    # --- the circuit -------------------------------------------------------------------------------------------------
     def stamp(self, s, x, t):
-        s.conductance(self.nodes[0], self.nodes[1], 1.0 / self.on_ohms if self.closed else GMIN)
+        s.conductance(self.nodes[0], self.nodes[1], 1.0 / self.on_ohms if self.conducting else GMIN)
 
     def dc_paths(self):
-        return [self.nodes] if self.closed else []
+        return [self.nodes] if self.conducting else []
 
     def report(self, sol):
         v = _voltage(sol, *self.nodes)
-        i = v / self.on_ohms if self.closed else v * GMIN
+        i = v / self.on_ohms if self.conducting else v * GMIN
         return {"volts": v, "amps": i, "watts": v * i}
 
 
@@ -2406,6 +2482,8 @@ class _LogicChip(Part):
     fidelity = "simplified"
     inputs = ()
     outputs = ()
+    thresholds = (HC["high_share"], HC["low_share"])   # an input reads HIGH above the first share of VCC, LOW below
+                                                       # the second, and keeps its level in between
     rating: Rating = field(default_factory=lambda: Rating(
         absolute_current=HC["chip_amps"],
         source="74HC datasheets: 50 mA through its VCC or its GND, absolute maximum", label="datasheet"))
@@ -2491,10 +2569,11 @@ class _LogicChip(Part):
         supply = _voltage(sol, vcc, gnd)
         last = self._levels or {}
         levels = {"powered": supply >= HC["min_volts"]}
+        high, low = self.thresholds
         for what in self.inputs:
             v = _voltage(sol, self.net(what), gnd)
-            levels[what] = (True if v >= HC["high_share"] * supply else
-                            False if v <= HC["low_share"] * supply else last.get(what, False))
+            levels[what] = (True if v >= high * supply else
+                            False if v <= low * supply else last.get(what, False))
         state = self.memory
         if levels["powered"]:
             state = self.step(levels, last if self._levels is not None else levels, self.memory)
@@ -2684,6 +2763,45 @@ class Counter(_LogicChip):
     def count(self, which=1):
         """The count of counter ``which`` (1 or 2), 0 to 15."""
         return self.memory[which - 1]
+
+
+SCHMITT = {"rise_share": 0.53, "fall_share": 0.31}   # FC-S-063: a 74HC14's typical thresholds at 4.5 V (2.38 V
+                                                     # and 1.40 V), taken as shares of VCC
+
+
+@dataclass
+class SchmittInverter(_LogicChip):
+    """A 74HC14: six inverters (NOT gates) with Schmitt-trigger inputs. FC-S-063.
+
+    Each output is the opposite of its input. What makes it a Schmitt trigger: its input goes HIGH only above about
+    0.53 of VCC and LOW only below about 0.31 of it, and between the two it keeps what it was. That gap (its
+    hysteresis) means a slow, wobbly voltage, such as a capacitor charging behind a bouncing button, crosses each way
+    once, not many times. Pinout: 1A 1, 1Y 2, 2A 3, 2Y 4, 3A 5, 3Y 6, GND 7, 4Y 8, 4A 9, 5Y 10, 5A 11, 6Y 12, 6A 13,
+    VCC 14."""
+    kind = "74hc14"
+    inputs = ("1a", "2a", "3a", "4a", "5a", "6a")
+    outputs = ("1y", "2y", "3y", "4y", "5y", "6y")
+    outputs_may_be_unused = outputs
+    terminals = ("vcc", "gnd") + inputs + outputs
+    thresholds = (SCHMITT["rise_share"], SCHMITT["fall_share"])
+    assumptions = ("Simplified: its logic, at each solve, so nothing about timing is modelled. An input goes HIGH above "
+                   "0.53 of its VCC and LOW below 0.31 of it, its datasheet's typical thresholds at 4.5 V taken as "
+                   "shares of VCC, and between the two keeps what it was. Each output is a switch to VCC or to GND "
+                   "behind 30 ohms. Its outputs at power-up are a fixed pattern from its name. It does nothing below "
+                   "2 V. Its inputs draw nothing.")
+    model_values = (("rise_share", 0.53, "", 0.53), ("fall_share", 0.31, "", 0.31), ("datasheet_volts", 4.5, "V", 4.5),
+                    ("output_ohms", 30, "Ω", 30.0), ("min_volts", 2, "V", 2.0))
+    unknowns = _LogicChip.unknowns + (
+        "Its thresholds differ from chip to chip, between its datasheet's least and most; only the typical is used.",)
+
+    def power_up(self, noise):
+        return tuple(bool(noise.getrandbits(1)) for _ in range(6))
+
+    def step(self, levels, last, state):
+        return tuple(not levels[a] for a in self.inputs)
+
+    def drive(self, state, levels):
+        return dict(zip(self.outputs, state))
 
 
 DECODER = {          # what a 74HC4511 lights for each digit: its 6 has no top bar and its 9 no bottom one
@@ -3924,4 +4042,4 @@ KINDS = {cls.kind: cls for cls in (Resistor, Switch, Potentiometer, LightSensor,
                                    HumiditySensor, SlotSensor, LineSensor, ShiftRegister, MotorDriver,
                                    DarlingtonArray, Stepper, CharacterLcd, I2cLcd, RotaryEncoder, TemperatureProbe,
                                    TouchPlate, Segment, PixelRing, CardReader, IRReceiver, GateChip, FlipFlop,
-                                   Counter, Decoder)}
+                                   Counter, Decoder, SchmittInverter)}

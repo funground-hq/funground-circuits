@@ -667,20 +667,23 @@ class Nano:
         """Move the circuit's own time on (capacitors charge, slotted sensors' wheels turn, a turning encoder
         clicks round); the sketch's frame rate never sets the step. A turning encoder's every change is made at its
         moment, the circuit solved there, and each tracked encoder (``track_encoder``) counts it, as interrupts on its
-        pins would."""
+        pins would. So is every break and make of a bouncing switch's contact (FC-S-063): a chip clocked by it sees
+        each one."""
         if not seconds > 0:
             return
+        bouncy = [p for p in self.circuit.parts if isinstance(p, P.Switch) and p.bounce_ms > 0]
         left = seconds
         while left > _TIME_EPS:
+            now = self.circuit.time
+            for p in bouncy:
+                p.follow(now)                          # pressed or let go since: its bounce starts now
             moving = [p for p in self.circuit.parts if isinstance(p, P.RotaryEncoder) and p.next_step()]
-            if not moving:
-                self._run_for(left)
-                return
             for p in moving:
                 if getattr(p, "_wait", None) is None:
                     p._wait = p.step_seconds
-            dt = min(p._wait for p in moving)
-            if dt > left + _TIME_EPS:                  # no change before this advance ends
+            flips = [t - now for t in (p.next_flip(now) for p in bouncy) if t is not None]
+            dt = min([p._wait for p in moving] + flips, default=None)
+            if dt is None or dt > left + _TIME_EPS:    # no change before this advance ends
                 self._run_for(left)
                 for p in moving:
                     p._wait -= left
@@ -693,6 +696,8 @@ class Nano:
                 if p._wait <= _TIME_EPS:               # its change is due now
                     p.step()
                     p._wait = p.step_seconds if p.next_step() else None
+            for p in bouncy:
+                p.flip_due(now + dt)                   # a break or a make due now
             self._solve()
             self._follow_encoders()
             left -= dt

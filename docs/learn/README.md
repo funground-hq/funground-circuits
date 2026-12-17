@@ -85,6 +85,7 @@ Short of time, or want a goal? [The learner ladder](ladder/README.md) takes one 
 | 41 | [A memory bit](41_a_memory_bit.md) | A latch from two NANDs, the race when both let go, and a 74HC74 D flip-flop | 25 |
 | 42 | [Counting in binary](42_counting_in_binary.md) | A 74HC393: counting falls, overflow at 16, reset, and eight bits from two counters | 20 |
 | 43 | [A number on one digit](43_a_number_on_one_digit.md) | A 74HC4511 decoder on one digit; an AND gate makes the counter stop at 9; lamp test | 25 |
+| 44 | [A button that bounces](44_a_button_that_bounces.md) | Contact bounce on a counter; an RC and a 74HC14 Schmitt trigger count each press once | 20 |
 
 ## Words you will meet
 
@@ -147,6 +148,8 @@ Each word is explained again in the lesson where it first comes up.
 | **flip-flop** | One bit of memory: it takes its input at the rise of its clock, and holds it until the next. |
 | **binary** | Numbers in bits, each place worth twice the one to its right: `1011` is 8 + 2 + 1 = 11. |
 | **decoder** | A chip that turns a code into outputs: a 74HC4511 turns a number in binary into the segments that draw it. |
+| **contact bounce** | A switch's contacts making and breaking a few times, for a few milliseconds, as they close or open. |
+| **Schmitt trigger** | An input with two thresholds, one to go HIGH and a lower one to go LOW, so a slow or wobbly voltage changes it once. |
 | **dropout** | How far above its output a regulator's input must be, about 2 V for a 7805, for it to hold the output. |
 
 ## How true is it?

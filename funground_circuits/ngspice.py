@@ -97,7 +97,7 @@ def netlist(circuit, analysis):
             lines.append("R%d %s %s %.12g" % (k, nm(p.nodes[0]), nm(p.nodes[1]), p.ohms))
         elif isinstance(p, P.Switch):
             lines.append("R%d %s %s %.12g" % (k, nm(p.nodes[0]), nm(p.nodes[1]),
-                                               p.on_ohms if p.closed else 1 / P.GMIN))
+                                               p.on_ohms if p.conducting else 1 / P.GMIN))
         elif isinstance(p, (P.RotaryEncoder, P.TemperatureProbe, P.PixelRing,
                             P.CardReader, P.IRReceiver)):   # each part's resistors()
             lines += ["R%d%s %s %s %.12g" % (k, chr(97 + j), nm(a), nm(b), ohms)

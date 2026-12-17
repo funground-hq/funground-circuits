@@ -295,7 +295,7 @@ def netlist(circuit, capacitors_held, pins_switch):
                             P.CardReader, P.IRReceiver)):   # each part's resistors()
             out += [_resistor(_inner(p, what), a, b, ohms) for what, a, b, ohms in p.resistors()]
         elif isinstance(p, P.Switch):
-            out.append(_resistor(p.name, *p.nodes, p.on_ohms if p.closed else 1.0 / P.GMIN))
+            out.append(_resistor(p.name, *p.nodes, p.on_ohms if p.conducting else 1.0 / P.GMIN))
         elif isinstance(p, P._Module):                 # a sensor module: its own draw, its output, any pull-up
             vcc, o, g = (_net(n) for n in p.nodes)
             volts, ohms, pullup = p._stage()

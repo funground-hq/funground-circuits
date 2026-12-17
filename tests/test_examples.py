@@ -267,3 +267,12 @@ def test_the_number_display_example_counts_0_to_9_on_one_digit(capsys):
     assert "11    12    13    14    15    0     1     2" in out
     assert "holds 2 (binary 0010) and lights segments abdeg, a 2" in out
     assert "lights every segment (lamp test: L-bar-T is LOW)" in out
+
+
+def test_the_debounce_example_shows_the_bounce_and_counts_44_then_5(capsys):
+    """FC-S-063, lesson 44: a bouncing button on a counter, then through an RC and a 74HC14."""
+    runpy.run_path(str(EXAMPLES / "47_debounce.py"))
+    out = capsys.readouterr().out
+    assert "five presses, the button straight on the counter: it counted 44" in out
+    assert "five presses through the RC and the 74HC14: it counted 5" in out
+    assert "‾‾‾‾‾‾‾‾------_____" in out and "goes HIGH above 2.65 V and LOW below 1.55 V" in out

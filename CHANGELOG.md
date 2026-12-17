@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **A button that bounces** (FC-S-063): `c.button(..., bounce_ms=5)` (and `c.switch`) makes its contact break and make
+  2 to 6 times within `bounce_ms` after each change, seeded by its name and `seed`; `Nano.advance` stops at each one,
+  so a counter on it counts every bounce. `c.schmitt(...)` is a 74HC14, six inverters with Schmitt-trigger inputs
+  (HIGH above 0.53 × VCC, LOW below 0.31 × VCC). Lesson 44, *A button that bounces* (`examples/47_debounce.py`): five
+  presses count 44 straight on a 74HC393, and 5 through an RC and two 74HC14 inverters. `tests/test_debounce.py`, also
+  in Pyodide.
 - **Digital logic** (FC-S-062, CIR-14): four 74HC logic chips on the logic hook the 74HC595 uses. `c.gates(chip, vcc, gnd, gates)`
   is a 74HC00 (NAND), 74HC08 (AND), 74HC32 (OR) or 74HC86 (XOR); `c.flip_flops(...)` a 74HC74; `c.counter(...)` a
   74HC393; `c.decoder(...)` a 74HC4511. What they share is one base class, `parts._LogicChip`. Gates wired into each

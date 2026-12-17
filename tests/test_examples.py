@@ -14,6 +14,7 @@ EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
 BENCH = sorted(p for p in EXAMPLES.glob("0*.py") if p.name not in ("01_first_circuit.py",
                                                                   "08_board_lesson_simulated.py"))
 BENCH += [EXAMPLES / "ladder" / "night_light_fade.py"]          # the learner ladder's one drawn sketch (FC-S-020)
+BENCH += [EXAMPLES / "breadboard" / "night_light_bench.py"]     # the breadboard as the bench's live pane (FC-S-004b)
 BENCH += [EXAMPLES / "15_smoothing_pwm.py"]                     # lesson 14: an RC filter, a scope time base (FC-S-028)
 BENCH += [EXAMPLES / "36_rotary_encoder.py"]                    # a rotary encoder (FC-S-054)
 BENCH += [EXAMPLES / "37_two_thermometers.py"]                  # two DS18B20s on one wire (FC-S-055)

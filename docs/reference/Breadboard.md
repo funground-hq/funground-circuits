@@ -1,4 +1,4 @@
-# The breadboard view (FC-S-004, slice 1)
+# The breadboard view (FC-S-004)
 
 *Module: `funground_circuits/breadboard.py`. Tests: `tests/test_breadboard.py`. Example:
 [`examples/breadboard/`](../../examples/breadboard/).*
@@ -125,6 +125,7 @@ The following are **not** refused, because a half-built breadboard is normal:
 | `breadboard.beside(document_path)` | the layout file's path for a document |
 | `breadboard.svg(layout, result=None, title=None)` | the drawing, as SVG text (described below) |
 | `breadboard.strip_of(hole)`, `breadboard.describe(strip)`, `breadboard.hole_xy(hole)` | holes, strips, and where a hole is drawn |
+| `breadboard.body_xy`, `part_at`, `end_xy`, `glow_of`, `meters`, `channel_labels`, `led_lines`, `status` | what the SVG and the bench's pane both draw, from one place |
 
 ## The drawing
 
@@ -147,6 +148,41 @@ made. It refuses (with `PlacementError`) a layout that breaks the rule.
 
 The drawing is pure Python. Like `uno_picture`, it needs neither funground nor a window, so it also runs in Pyodide.
 
+## On the bench, live
+
+*FC-S-004b.* Give the bench the layout and it draws the breadboard in place of the cards, from the bench's own live
+answer, every frame:
+
+```python
+layout = breadboard.Layout.load(breadboard.beside("night_light.json"), c)
+bench = circuits.Bench(nano, scope=["A0", "a"], breadboard=layout)
+```
+
+![The night light live on the bench, in a dark room. The breadboard fills the left: a Nano's pins wired to the rails
+and columns, the light sensor, two resistors and a yellow LED, which glows. Under it, the light sensor's card reads
+23.2 kΩ, 3.5 V, 150 µA and 526 µW, with its light slider at 3 lux, and a voltmeter panel reads 5V 5 V, A0 1.5 V,
+GND 0 V, D9 4.71 V and a 2.11 V, then LED1: 11.8 mA, 59% of rated. The scope on the right traces A0 and
+a.](../images/breadboard_bench.png)
+
+- **The same answer, every frame.** The pane reads `bench.result`, the answer `bench.update()` has just made, whether
+  that comes from frame time, a board or the shared clock. It does no solving of its own.
+- **The same glow and meters.** LEDs glow by `breadboard.glow_of`, which is the cards' formula (current over rated
+  current, at most 1). The voltmeter panel and the LED lines come from `breadboard.meters` and
+  `breadboard.led_lines`, which the SVG uses too, so the picture and the pane cannot disagree. With PWM each reading
+  says `avg`, as on the cards.
+- **The cards are one point away.** Point at a part on the breadboard and its card appears under the board, with its
+  meters, its explanation in the notes, and its controls (a knob's or light sensor's slider). The card stays until
+  another part is pointed at. `bench.selected = c["LDR1"]` shows one from the start. A switch clicks, and a button is
+  held, on the breadboard itself.
+- **Problems show here too.** A part with a problem is ringed in the cards' problem colour.
+- **B switches** between the breadboard and the cards. Without a layout, B does nothing.
+- **Refused:** a layout for another circuit (`ValueError`), or one that breaks the rule (`PlacementError`).
+
+The pane uses funground's drawing calls only, as the rest of the bench does, so it runs wherever the bench runs,
+Play's Pyodide included. Its geometry is `breadboard.py`'s, scaled to the cards' width.
+
+Example: [`examples/breadboard/night_light_bench.py`](../../examples/breadboard/night_light_bench.py).
+
 ## How true it is
 
 - **True:** the strips of a half-size breadboard (columns of five, the centre channel), the 0.1 inch spacing, and
@@ -163,7 +199,6 @@ The drawing is pure Python. Like `uno_picture`, it needs neither funground nor a
 
 | Story | What |
 |---|---|
-| FC-S-004b | the breadboard as a live pane in `Bench`, glowing and metering every frame with the cards |
 | FC-S-004c | move a part or a wire with the mouse; a refused move snaps back and shows the reason |
 | FC-S-004d | lead spacing per part (an LED's legs are 0.1 inch apart, a resistor's bend to 0.4–0.5 inch), as a warning |
 | FC-S-004e | layouts for the remaining lessons, and the Uno's headers as wire ends with their R3 positions |

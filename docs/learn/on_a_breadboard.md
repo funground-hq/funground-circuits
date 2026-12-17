@@ -44,6 +44,19 @@ The LED glows by the same rule as on the bench: its current divided by its rated
 works like a voltmeter with its black lead on GND. Each line is one set of joined holes, with where that set is on
 the board.
 
+## Live, on the bench
+
+```
+python examples/breadboard/night_light_bench.py
+```
+
+This opens lesson 4's night light on the bench, drawn on its breadboard instead of as cards. The light sensor's card
+is under the board. Drag its slider to the left, towards darkness, and watch the code switch the LED on: it glows on
+the breadboard, and the voltmeter panel changes, every frame. Point at any part to bring its card up instead. Press
+**B** to see the same circuit as cards, and **B** again to come back.
+
+![The night light on the bench in a dark room, drawn on a breadboard, with the yellow LED glowing.](../images/breadboard_bench.png)
+
 ## Two files, one circuit
 
 Next to each picture's source are two files:

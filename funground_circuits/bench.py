@@ -23,6 +23,11 @@ The bench only draws and reads the mouse; every number on it comes from the solv
 Instruments (docs/developer/Instruments.md): an arrow under each part shows which way its current flows (A hides the
 arrows); ``voltmeter=("a", "GND")`` adds a voltmeter card whose leads move to the next net when clicked; pointing at
 the scope reads every trace at that moment, and a click there leaves a marker to measure time and volts from.
+
+Breadboard (FC-S-004b, docs/reference/Breadboard.md): ``breadboard=layout`` (a ``breadboard.Layout`` of this circuit)
+draws the parts where they sit on a breadboard instead of as cards, from the same live answer: LEDs glow by the cards'
+formula and a voltmeter panel reads every row in use, each frame. Point at a part on the breadboard and its card, with
+its meters and controls, appears under the board. B switches between the breadboard and the cards.
 """
 from __future__ import annotations
 
@@ -30,6 +35,7 @@ import math
 
 import funground as f
 
+from . import breadboard as BB
 from . import hd44780
 from . import parts as P
 from .board import Nano, Pin, Supply
@@ -55,7 +61,7 @@ class Bench:
     """Draws ``source`` (a Nano or a Circuit) as cards and a scope, and lets the mouse work its controls."""
 
     def __init__(self, source, scope=(), scope_seconds=5.0, x=0, y=0, columns=3, title=None, voltmeter=None,
-                 clock=None, scope_time_base=None):
+                 clock=None, scope_time_base=None, breadboard=None):
         self.nano = source if isinstance(source, Nano) else None
         self.circuit = source.circuit if self.nano else source
         # scope_time_base: seconds a division, ten across (overrides scope_seconds); with a clock, whole steps of it
@@ -78,6 +84,17 @@ class Bench:
         self._was_space = False
         self.result = self.nano.result if self.nano else self.circuit.solve()
         self._revision = self.circuit.revision
+        # The breadboard view (FC-S-004b): positions from a layout kept beside the document; nothing in the circuit
+        # changes. B switches views; the part last pointed at on the breadboard shows its card under the board.
+        if breadboard is not None:
+            if breadboard.circuit is not self.circuit:
+                raise ValueError("the breadboard layout is for circuit %r, not this bench's %r"
+                                 % (breadboard.circuit.name, self.circuit.name))
+            breadboard.check()
+        self.breadboard = breadboard
+        self.view = "breadboard" if breadboard is not None else "cards"
+        self.selected = None
+        self._was_view_key = False
         # The shared simulation clock (FC-S-017, ADR-P2), if one is given: it decides how many fixed steps run each
         # frame, and the bench's circuit is one of its domains. Without one, the bench moves on by each frame's time.
         self.clock = clock
@@ -110,6 +127,19 @@ class Bench:
                     nets.append(n)
         return ground_first(nets)
 
+    def shown(self):
+        """The cards on screen, with their boxes: every card in the cards view; on the breadboard, the selected
+        part's card and the voltmeter's, under the board."""
+        if self.view != "breadboard":
+            return [(p, self._card_box(k)) for k, p in enumerate(self.cards())]
+        x, y = self.x + 16, self._pane_bottom() + 10
+        out = []
+        if self.selected is not None:
+            out.append((self.selected, (x, y, CARD_W, CARD_H)))
+        if self.voltmeter:
+            out.append((self.voltmeter, (x + CARD_W + GAP, y, CARD_W, CARD_H)))
+        return out
+
     def _card_box(self, k):
         col, row = k % self.columns, k // self.columns
         return (self.x + 16 + col * (CARD_W + GAP), self.y + 56 + row * (CARD_H + GAP), CARD_W, CARD_H)
@@ -137,6 +167,10 @@ class Bench:
         if arrows_key and not self._was_arrows_key:
             self.arrows = not self.arrows
         self._was_arrows_key = arrows_key
+        view_key = f.key_down("b")
+        if view_key and not self._was_view_key and self.breadboard is not None:
+            self.view = "cards" if self.view == "breadboard" else "breadboard"
+        self._was_view_key = view_key
         if self.clock is not None:
             return self._tick(seconds)
         if self.paused:
@@ -191,8 +225,17 @@ class Bench:
         clicked = pressed and not self._was_pressed
         self._was_pressed = pressed
         self.hover = None
-        for k, p in enumerate(self.cards()):
-            x, y, w, h = self._card_box(k)
+        if self.view == "breadboard":
+            name = self._pane_part_at(mx, my)
+            if name is not None:
+                self.hover = self.selected = self.circuit[name]
+                p = self.hover
+                if isinstance(p, P.Switch):                # a switch works on the breadboard too
+                    if p.momentary:
+                        p.closed = pressed
+                    elif clicked:
+                        p.closed = not p.closed
+        for p, (x, y, w, h) in self.shown():
             if x <= mx <= x + w and y <= my <= y + h:
                 self.hover = p
                 slider = y + h - 18 <= my <= y + h - 2
@@ -274,8 +317,10 @@ class Bench:
         f.background(*PAPER)
         f.text_style("normal")
         self._title()
-        for k, p in enumerate(self.cards()):
-            self._card(p, *self._card_box(k))
+        if self.view == "breadboard":
+            self._breadboard_pane()
+        for p, box in self.shown():
+            self._card(p, *box)
         right = self.x + 16 + self.columns * (CARD_W + GAP) + 8
         if self.scope:
             self._scope(right, self.y + 56, f.width - right - 16, 220)
@@ -283,6 +328,172 @@ class Bench:
         else:
             self._notes(right, self.y + 56, f.width - right - 16)
         f.pop()
+
+    # --- the breadboard pane (FC-S-004b) --------------------------------------------------------------------------
+    # breadboard.py's drawing units (those of its SVG), scaled to fit the cards' width, and shifted to the bench's
+    # corner. The SVG and this pane share body_xy, glow_of, meters, channel_labels and led_lines, so they agree.
+    def _pane_scale(self):
+        width = self.columns * (CARD_W + GAP) - GAP
+        return width / (BB.LEFT + (BB.COLUMNS + 1) * BB.PITCH)
+
+    def _pane_xy(self, x, y):
+        k = self._pane_scale()
+        return self.x + 16 + x * k, self.y + 56 + (y - BB.TOP + 6) * k
+
+    def _pane_bottom(self):
+        return self._pane_xy(0, BB.TOP + 18 * BB.PITCH)[1]
+
+    def _pane_part_at(self, mx, my):
+        """The part whose body is under the mouse on the breadboard, or None."""
+        k = self._pane_scale()
+        x = (mx - self.x - 16) / k
+        y = (my - self.y - 56) / k + BB.TOP - 6
+        return BB.part_at(self.breadboard, x, y)
+
+    def _breadboard_pane(self):
+        layout, k = self.breadboard, self._pane_scale()
+        xy = self._pane_xy
+        sol = self.result.solution if self.result is not None and self.result.ok else None
+        # the board: body, centre channel, rails, holes
+        x0, y0 = xy(BB.LEFT, BB.TOP)
+        x1, y1 = xy(BB.LEFT + (BB.COLUMNS + 1) * BB.PITCH, BB.TOP + 18 * BB.PITCH)
+        f.stroke(201, 194, 178)
+        f.stroke_width(1)
+        f.fill(244, 241, 234)
+        f.rect(x0, y0, x1 - x0, y1 - y0, 8)
+        f.no_stroke()
+        f.fill(226, 221, 209)
+        f.rect(x0, xy(0, BB.TOP + 8.6 * BB.PITCH)[1], x1 - x0, 0.8 * BB.PITCH * k)
+        for rail in BB.RAILS:
+            ry = xy(0, BB.hole_xy(rail + "1")[1] + (-0.55 if rail[1] == "+" else 0.55) * BB.PITCH)[1]
+            f.stroke(*((211, 47, 47) if rail[1] == "+" else (21, 101, 192)))
+            f.line(x0 + 6, ry, x1 - 6, ry)
+        f.no_stroke()
+        f.fill(154, 147, 132)
+        for row in BB.ROW_Y:
+            for col in range(1, BB.COLUMNS + 1):
+                hx, hy = xy(*BB.hole_xy("%s%d" % (row, col)))
+                f.rect(hx - 2, hy - 2, 4, 4)
+        f.text_size(9)
+        f.fill(*FAINT)
+        for col in (1, 10, 20, 30):
+            hx, hy = xy(*BB.hole_xy("a%d" % col))
+            f.text_align("center", "baseline")
+            f.text(str(col), hx, hy - 6)
+        f.text_align("left", "baseline")
+        # the board's pins the wires use, then the wires
+        pins = BB.pin_ends(layout)
+        if pins:
+            px, py = xy(16, BB.TOP)
+            f.fill(27, 127, 142)
+            f.rect(px, py, 62 * k, (22 * len(pins) + 26) * k, 6)
+            f.fill(255, 255, 255)
+            f.text_size(11)
+            f.text(self.nano.TITLE if self.nano else "board", px + 8, py + 14)
+            for n, end in enumerate(pins):
+                ex, ey = xy(*BB.pin_xy(n))
+                f.fill(255, 212, 0)
+                f.rect(ex - 4, ey - 4, 8, 8)
+                f.fill(255, 255, 255)
+                f.text_size(10)
+                f.text_align("right", "center")
+                f.text(end[len(BB.PIN):], ex - 8, ey)
+                f.text_align("left", "baseline")
+        colours = [(46, 125, 50), (239, 108, 0), (106, 27, 154), (0, 131, 143), (93, 64, 55), (194, 24, 91)]
+        f.stroke_width(3)
+        for n, (a, b) in enumerate(layout.wires):
+            (ax, ay), (bx, by) = xy(*BB.end_xy(layout, a)), xy(*BB.end_xy(layout, b))
+            f.stroke(*colours[n % len(colours)])
+            f.line(ax, ay, bx, by)
+        # parts: legs, then the body; a part with a problem is ringed in the cards' problem colour
+        for name, holes in layout.parts.items():
+            p = self.circuit[name]
+            cx, cy = xy(*BB.body_xy(layout, name))
+            f.stroke(141, 141, 141)
+            f.stroke_width(2)
+            for hole in holes.values():
+                f.line(*xy(*BB.hole_xy(hole)), cx, cy)
+            self._pane_body(p, cx, cy, sol)
+            problems = self._problems_for(p)
+            if problems or p is self.hover:
+                f.no_fill()
+                f.stroke_width(2)
+                f.stroke(*(PROBLEM_COLORS.get(problems[0].kind, FAINT) if problems else (90, 120, 200)))
+                f.circle(cx, cy, 30)
+        # live readings: each strip's net in the channel, and the voltmeter panel under the board
+        if sol is None:
+            return
+        f.no_stroke()
+        f.fill(107, 95, 69)
+        f.text_size(8)
+        f.text_align("center", "center")
+        for hx, hy, net in BB.channel_labels(layout):
+            f.text(net, *xy(hx, hy - 2))
+        f.text_align("left", "baseline")
+        avg = " avg" if hasattr(sol, "pieces") else ""
+        x = self.x + 16 + (CARD_W + GAP) * (2 if self.voltmeter else 1)
+        y = self._pane_bottom() + 24
+        f.fill(*INK)
+        f.text_size(12)
+        f.text("Voltmeter, from GND", x, y)
+        for net, volts, places in BB.meters(layout, sol):
+            y += 18
+            if y > f.height - 40:
+                break
+            f.fill(34, 34, 34)
+            f.rect(x, y - 13, 110, 17, 3)
+            f.fill(159, 245, 159)
+            f.text(net + " " + _si(volts, "V") + avg, x + 6, y)
+            f.fill(*FAINT)
+            f.text_size(10)
+            f.text(", ".join(places[:2]), x + 118, y)
+            f.text_size(12)
+        f.fill(*INK)
+        for line in BB.led_lines(layout, sol):
+            y += 18
+            f.text(line + avg, x, y)
+
+    def _pane_body(self, p, cx, cy, sol):
+        """A part's body on the breadboard: an LED glows exactly as on its card (``breadboard.glow_of``)."""
+        f.stroke(85, 85, 85)
+        f.stroke_width(1)
+        if isinstance(p, P.LED):
+            rgb = LED_COLORS.get(p.color, (235, 50, 40))
+            if sol is not None:
+                glow = BB.glow_of(p, sol)
+                f.no_stroke()
+                for n in range(4, 0, -1):
+                    f.fill(*rgb, int(255 * glow * (0.18 + 0.2 * (4 - n))))
+                    f.circle(cx, cy, 14 + 9 * n * (0.4 + glow))
+                f.stroke(85, 85, 85)
+            f.fill(*rgb)
+            f.circle(cx, cy, 13)
+        elif isinstance(p, P.Resistor):
+            f.fill(216, 185, 138)
+            f.rect(cx - 12, cy - 4, 24, 8, 4)
+        elif isinstance(p, P.Potentiometer):
+            f.fill(30, 90, 168)
+            f.rect(cx - 15, cy - 11, 30, 19, 3)
+            f.fill(232, 232, 232)
+            f.circle(cx, cy - 2, 12)
+        elif isinstance(p, P.LightSensor):
+            f.fill(242, 227, 179)
+            f.circle(cx, cy, 15)
+        elif isinstance(p, P.VoltageSource):
+            f.fill(51, 51, 51)
+            f.rect(cx - 18, cy - 26, 36, 18, 3)
+        elif isinstance(p, P.Switch):
+            f.fill(*((90, 120, 200) if p.closed else (200, 200, 200)))
+            f.rect(cx - 9, cy - 9, 18, 18, 3)
+        else:
+            f.fill(119, 119, 119)
+            f.rect(cx - 11, cy - 7, 22, 14, 3)
+        f.no_stroke()
+        f.fill(*INK)
+        f.text_size(10)
+        f.text_align("center", "baseline")
+        f.text(p.name, cx, cy - 14)
+        f.text_align("left", "baseline")
 
     def _title(self):
         f.no_stroke()
@@ -1002,6 +1213,8 @@ class Bench:
                 text += "  Model: " + said
         else:
             text = "Point at a part to see what it is doing, and why."
+            if self.breadboard is not None:
+                text += " B switches between the breadboard and the cards."
         rest = f.text_box(text, x, y, w, 150)
         y += 160
         problems = [str(q) for q in self.result.problems]

@@ -17,6 +17,9 @@ document, and so every answer the solver gives, stays the same.
     board.save(breadboard.beside("night_light.json"))
     svg = breadboard.svg(board, result)           # LEDs glow and rows show volts from ``result``
 
+On the bench (FC-S-004b), ``Bench(nano, breadboard=layout)`` draws the same layout live, from the bench's own answer
+each frame; the readings it shows come from the same functions as the SVG's (``meters``, ``glow_of``, ``led_lines``).
+
 **The one rule it enforces.** On a breadboard every hole in a strip is joined: a column's a–e, a column's f–j, and
 each power rail along its length. Two legs in one strip are wired together whether you meant it or not. So a
 placement that puts two legs in joined holes when the circuit does *not* join their nets is refused with
@@ -383,6 +386,107 @@ def _si(value, unit):
             return "%.3g %s%s" % (value / scale, prefix, unit)
 
 
+# --- what the SVG and the bench's breadboard pane both draw (FC-S-004b): one source, so they cannot disagree ---------
+def body_xy(layout, name):
+    """Where a placed part's body is drawn: over the middle of its placed legs. None if no leg is placed."""
+    holes = layout.parts.get(name, {})
+    pts = [hole_xy(h) for h in holes.values()]
+    if not pts:
+        return None
+    return sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts)
+
+
+def part_at(layout, x, y, reach=0.8 * PITCH):
+    """The placed part whose body is nearest (x, y), within ``reach`` (drawing units), or None."""
+    best, best_d = None, reach
+    for name in layout.parts:
+        xy = body_xy(layout, name)
+        if xy is None or name not in {p.name for p in layout.circuit.parts}:
+            continue
+        d = ((xy[0] - x) ** 2 + (xy[1] - y) ** 2) ** 0.5
+        if d <= best_d:
+            best, best_d = name, d
+    return best
+
+
+def pin_ends(layout):
+    """The board pins the wires use ("pin:D9" ...), in the order the wires first use them."""
+    pins = []
+    for a, b in layout.wires:
+        for end in (a, b):
+            if end.startswith(PIN) and end not in pins:
+                pins.append(end)
+    return pins
+
+
+def pin_xy(k):
+    """Where the k-th used board pin is drawn, in the board's strip left of the breadboard."""
+    return 72.0, TOP + 34 + 22 * k
+
+
+def end_xy(layout, end):
+    """Where a wire's end is drawn: its hole, or its board pin."""
+    if end.startswith(PIN):
+        return pin_xy(pin_ends(layout).index(end))
+    return hole_xy(end)
+
+
+def glow_of(part, sol):
+    """An LED's glow, 0 to 1: its brightness (current over rated current), as the bench's cards glow."""
+    return min(1.0, max(0.0, part.brightness(sol)))
+
+
+def meters(layout, sol):
+    """The voltmeter panel: for each joined set in use, (net, volts from GND, where it is on the breadboard)."""
+    group = layout._group_of()
+    seen, out = set(), []
+    for _name, _terminal, hole, net in sorted(layout.legs(), key=lambda x: hole_xy(x[2])):
+        g = group[strip_of(hole)]
+        if net is None or g in seen:
+            continue
+        seen.add(g)
+        places = sorted({describe(st) for st, gg in group.items() if gg == g}, key=_place_order)
+        out.append((net, sol.v(net), places))
+    return out
+
+
+def channel_labels(layout):
+    """(x, y, net) for each column strip in use: the net's name in the centre channel beside it."""
+    group = layout._group_of()
+    net_of = {}
+    for _name, _terminal, hole, net in layout.legs():
+        if net is not None:
+            net_of.setdefault(group[strip_of(hole)], net)
+    out = []
+    for st, g in sorted(group.items(), key=lambda item: str(item[0])):
+        if st[0] == "column" and g in net_of:
+            hx, _ = hole_xy("a%d" % st[1])
+            out.append((hx, TOP + (8.9 if st[2] == "top" else 9.75) * PITCH + PITCH, net_of[g]))
+    return out
+
+
+def led_lines(layout, sol):
+    """"LED1: 11.8 mA, 59% of rated" for each LED on the breadboard."""
+    out = []
+    for p in layout.circuit.parts:
+        if isinstance(p, P.LED) and p.name in layout.parts:
+            amps = P.report(p, sol)["amps"]
+            out.append("%s: %s, %d%% of rated" % (p.name, _si(amps, "A"), round(100 * amps / p.rating.max_current)))
+    return out
+
+
+def status(layout, solved=False):
+    """What is left to do, in words, or that nothing is."""
+    notes = []
+    if layout.unplaced():
+        notes.append("Not placed yet: " + ", ".join(layout.unplaced()) + ".")
+    for net, places in layout.gaps():
+        notes.append("Net %s is in more than one place not yet joined: %s." % (net, "; ".join(places)))
+    if not notes:
+        notes.append("Every part placed and every join made." + (" Volts from GND, as solved." if solved else ""))
+    return notes
+
+
 def svg(layout, result=None, title=None):
     """The breadboard with its parts, wires and the board's pins. With a solved ``result`` (``circuit.solve()`` or a
     board's ``result``), each LED glows as on the bench (its brightness: current over rated current) and each strip in
@@ -418,12 +522,7 @@ def svg(layout, result=None, title=None):
         out.append(f'<text x="{x0 + 6:.0f}" y="{hy + 3:.1f}" font-size="8" fill="#777">{row}</text>')
 
     # the board's pins, stacked on the left, in the order the wires first use them
-    pins = []
-    for a, b in layout.wires:
-        for end in (a, b):
-            if end.startswith(PIN) and end not in pins:
-                pins.append(end)
-    pin_xy = {}
+    pins = pin_ends(layout)
     if pins:
         board = type(layout.circuit.board).__name__
         out.append(f'<rect x="16" y="{TOP:.0f}" width="62" height="{22 * len(pins) + 26:.0f}" rx="6" '
@@ -431,14 +530,14 @@ def svg(layout, result=None, title=None):
         out.append(f'<text x="47" y="{TOP + 16:.0f}" font-size="11" fill="white" text-anchor="middle">'
                    f'{escape(board)}</text>')
         for k, end in enumerate(pins):
-            px, py = 72.0, TOP + 34 + 22 * k
-            pin_xy[end] = (px, py)
+            px, py = pin_xy(k)
             out.append(f'<rect x="{px - 4:.0f}" y="{py - 4:.0f}" width="8" height="8" fill="#ffd400"/>'
                        f'<text x="{px - 10:.0f}" y="{py + 4:.0f}" font-size="10" fill="white" text-anchor="end">'
                        f'{escape(end[len(PIN):])}</text>')
+    pin_at = {end: pin_xy(k) for k, end in enumerate(pins)}
 
     def end_xy(end):
-        return pin_xy[end] if end.startswith(PIN) else hole_xy(end)
+        return pin_at[end] if end.startswith(PIN) else hole_xy(end)
 
     # wires
     for k, (a, b) in enumerate(layout.wires):
@@ -455,8 +554,7 @@ def svg(layout, result=None, title=None):
         pts = [hole_xy(holes[t]) for t in part.terminals if t in holes]
         if not pts:
             continue
-        cx = sum(p[0] for p in pts) / len(pts)
-        cy = sum(p[1] for p in pts) / len(pts)
+        cx, cy = body_xy(layout, name)
         for px, py in pts:
             out.append(f'<line x1="{px:.1f}" y1="{py:.1f}" x2="{cx:.1f}" y2="{cy:.1f}" stroke="#8d8d8d" '
                        f'stroke-width="1.6"/>')
@@ -464,27 +562,15 @@ def svg(layout, result=None, title=None):
 
     # meters: one voltmeter reading (from GND) for each joined set in use, in a panel on the right, and the net's
     # name in the centre channel under (or over) each column strip it is on
-    meters, panel_bottom = [], 0
+    panel_bottom = 0
     if sol is not None:
-        group = layout._group_of()
-        seen = {}
-        for name, terminal, hole, net in sorted(layout.legs(), key=lambda x: hole_xy(x[2])):
-            g = group[strip_of(hole)]
-            if net is None or g in seen:
-                continue
-            seen[g] = net
-            places = sorted({describe(st) for st, gg in group.items() if gg == g}, key=_place_order)
-            meters.append((net, sol.v(net), places))
-        for st, g in group.items():
-            if st[0] == "column" and g in seen:
-                hx, _ = hole_xy("a%d" % st[1])
-                cy = TOP + (8.9 if st[2] == "top" else 9.75) * PITCH + PITCH
-                out.append(f'<text x="{hx:.1f}" y="{cy:.1f}" font-size="7" text-anchor="middle" fill="#6b5f45">'
-                           f'{escape(seen[g])}</text>')
+        for hx, hy, net in channel_labels(layout):
+            out.append(f'<text x="{hx:.1f}" y="{hy:.1f}" font-size="7" text-anchor="middle" fill="#6b5f45">'
+                       f'{escape(net)}</text>')
         px = LEFT + bw + 24
         out.append(f'<text x="{px:.0f}" y="{TOP + 12:.0f}" font-size="12" fill="#222">Voltmeter, from GND</text>')
         y = TOP + 32
-        for net, volts, places in meters:
+        for net, volts, places in meters(layout, sol):
             out.append(f'<rect x="{px:.0f}" y="{y - 12:.0f}" width="96" height="17" rx="3" fill="#222"/>'
                        f'<text x="{px + 6:.0f}" y="{y + 1:.0f}" font-size="11" fill="#9ff59f" '
                        f'font-family="Menlo, monospace">{escape(net)} {escape(_si(volts, "V"))}</text>')
@@ -492,22 +578,13 @@ def svg(layout, result=None, title=None):
                 out.append(f'<text x="{px + 4:.0f}" y="{y + 16 + 11 * k:.0f}" font-size="9" fill="#666">'
                            f'{escape(place)}</text>')
             y += 26 + 11 * min(len(places), 3)
-        leds = [p for p in layout.circuit.parts if isinstance(p, P.LED) and p.name in layout.parts]
-        for p in leds:
-            amps = P.report(p, sol)["amps"]
-            out.append(f'<text x="{px:.0f}" y="{y + 4:.0f}" font-size="11" fill="#222">{escape(p.name)}: '
-                       f'{escape(_si(amps, "A"))}, {round(100 * amps / p.rating.max_current)}% of rated</text>')
+        for line in led_lines(layout, sol):
+            out.append(f'<text x="{px:.0f}" y="{y + 4:.0f}" font-size="11" fill="#222">{escape(line)}</text>')
             y += 16
         panel_bottom = y
 
     height = TOP + bh + 70
-    notes = []
-    if layout.unplaced():
-        notes.append("Not placed yet: " + ", ".join(layout.unplaced()) + ".")
-    for net, places in layout.gaps():
-        notes.append("Net %s is in more than one place not yet joined: %s." % (net, "; ".join(places)))
-    if not notes:
-        notes.append("Every part placed and every join made." + (" Volts from GND, as solved." if sol else ""))
+    notes = status(layout, sol is not None)
     for k, line in enumerate(notes):
         out.append(f'<text x="16" y="{TOP + bh + 30 + 16 * k:.0f}" font-size="11" fill="#555">{escape(line)}</text>')
     height = max(height + 16 * len(notes), panel_bottom + 20)
@@ -528,7 +605,7 @@ def _body(part, cx, cy, sol):
     if isinstance(part, P.LED):
         rgb = LED_RGB.get(part.color, (235, 50, 40))
         if sol is not None:
-            glow = min(1.0, part.brightness(sol))
+            glow = glow_of(part, sol)
             for k in range(4, 0, -1):
                 alpha = glow * (0.18 + 0.2 * (4 - k))
                 out.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{(14 + 9 * k * (0.4 + glow)) / 2:.1f}" '

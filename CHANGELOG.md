@@ -9,6 +9,11 @@
   `breadboard.svg(layout, result)` draws it with the LEDs glowing as on the bench and a voltmeter panel. There are
   layouts for lessons 1 to 4 in `examples/breadboard/`, a learner page (`docs/learn/on_a_breadboard.md`) and a
   reference page (`docs/reference/Breadboard.md`).
+- **The breadboard on the bench, live** (FC-S-004b): `Bench(..., breadboard=layout)` draws the parts on the
+  breadboard instead of as cards, from the bench's own answer every frame. LEDs glow by the cards' formula, and a
+  voltmeter panel reads every row in use. Point at a part to bring up its card (meters and controls) under the board.
+  B switches between the breadboard and the cards. The SVG and the pane share their readings
+  (`breadboard.meters`, `glow_of`, `led_lines`). Example: `examples/breadboard/night_light_bench.py`.
 - **Circuits over time** (FC-S-028, CIR-12): every capacitor's time constant is a line in `Result.assumptions()`,
   `time constant, C1: τ = R × C = …`, with R the resistance the capacitor actually sees (a divider halves it), and
   `Result.time_constants()` gives the numbers. The scope gets a **time base**: `Bench(..., scope_time_base=0.1)` is

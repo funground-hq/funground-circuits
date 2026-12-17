@@ -243,3 +243,25 @@ def test_the_example_draws_every_lesson_with_its_code_applied():
                    "04_night_light": ["LED1"]}                  # dark room: the code lights it
     saved = json.loads((LESSONS / "04_night_light.json").read_text(encoding="utf-8"))
     assert saved["parts"][0]["params"]["lux"] == 300            # the file was not touched
+
+
+# --- what the SVG and the bench's pane share (FC-S-004b): pure Python, so Pyodide runs these too ------------------
+def test_the_shared_readings_are_the_solved_ones():
+    c = first_circuit()
+    layout = first_layout(c)
+    sol = c.solve().solution
+    readings = {net: volts for net, volts, _places in bb.meters(layout, sol)}
+    assert readings == {"plus": pytest.approx(9.0), "a": pytest.approx(sol.v("a")), "GND": pytest.approx(0.0)}
+    assert bb.glow_of(c["LED1"], sol) == pytest.approx(min(1.0, c["LED1"].brightness(sol)))
+    assert bb.led_lines(layout, sol) == ["LED1: 14.4 mA, 72% of rated"]
+    assert ("a" in [net for _x, _y, net in bb.channel_labels(layout)])
+    assert bb.status(layout, solved=True) == ["Every part placed and every join made. Volts from GND, as solved."]
+
+
+def test_a_part_is_found_by_its_body_and_nothing_far_from_one():
+    layout = first_layout(first_circuit())
+    x, y = bb.body_xy(layout, "LED1")
+    assert bb.part_at(layout, x + 3, y - 3) == "LED1"
+    assert bb.part_at(layout, x + 200, y + 200) is None
+    assert bb.body_xy(layout, "R9") is None
+    assert bb.end_xy(layout, "a11") == bb.hole_xy("a11")

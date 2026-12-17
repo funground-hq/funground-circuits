@@ -142,4 +142,7 @@ if __name__ == "__main__":
           % (ROCK_DEGREES, worst))
     print("the servo drew at most %.0f mA; more than the USB supply's 500 mA in %d of %d decisions"
           % (peak, over, 6 * DECISIONS))
+    if peak > 500:
+        print("so on a real board give the servo its own 5 V supply, its GND joined to the Uno's: USB's 500 mA is not "
+              "enough for it")
     print(uno.result.explain("ANKLE"))

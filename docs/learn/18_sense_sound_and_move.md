@@ -94,7 +94,11 @@ and against how fast the lean is changing (D, *derivative*).
 from a 10 degree lean, after a second it leans at most 0.2 degrees
 with the foot rocking 8 degrees each way, after two seconds the body leans at most 1.7 degrees
 the servo drew at most 650 mA; more than the USB supply's 500 mA in 7 of 180 decisions
+so on a real board give the servo its own 5 V supply, its GND joined to the Uno's: USB's 500 mA is not enough for it
 ```
+
+Each snap of the ankle draws the servo's stall current, 650 mA, for a few milliseconds: more than USB's 500 mA. On a
+real build this servo needs its own 5 V supply (four AA cells, or a 5 V adapter), with its GND joined to the Uno's.
 
 Three things the circuit taught the sketch on the way:
 

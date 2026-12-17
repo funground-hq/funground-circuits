@@ -2,6 +2,34 @@
 
 ## Unreleased
 
+- **Circuits over time** (FC-S-028, CIR-12): every capacitor's time constant is a line in `Result.assumptions()`,
+  `time constant, C1: τ = R × C = …`, with R the resistance the capacitor actually sees (a divider halves it), and
+  `Result.time_constants()` gives the numbers. The scope gets a **time base**: `Bench(..., scope_time_base=0.1)` is
+  100 ms a division, ten across, with grid lines at fixed circuit times; on the shared clock a division is a whole
+  number of steps. Lesson 14, *Smoothing PWM*, builds an RC filter (`examples/15_smoothing_pwm.py`).
+- CIR-11 (the Nano) closed out against the Uno (FC-S-029): funground's board lessons and the frame-rate test now run on
+  both boards, and PWM dimming is checked on both, with the same current.
+- **Modules** (FC-S-042, CIR-5): the parts the catalogue's three biggest abilities still lacked. `c.relay(...)` (an
+  SRD-05VDC-SL-C: a coil and latched contacts with its datasheet's pull-in and drop-out, Repath only) and
+  `c.relay_module(...)` (with its transistor, resistor and diode); `c.motion_sensor(...)` (an HC-SR501 PIR, 3.3 V out);
+  `c.sound_sensor(...)` (an LM393 module, open collector with a 10 kΩ pull-up); `c.soil_probe(...)`. Each has an honest
+  record, an explanation, a bench card (hold to wave, hold to clap, a moisture slider) and an ngspice form. A relay's
+  unused contact is not an open circuit. Lesson 21, "Modules"; `examples/24_modules.py`.
+- **A DC motor** (FC-S-041, CIR-26): `c.motor(plus, minus)`, a simplified 130 motor (winding, back-EMF, inertia and
+  friction), Repath only, its speed and current carried from run to run; `load_torque=` and `stalled=`. `explain()`
+  gives its speed, back-EMF and stall current. In a circuit with a coil, a run's first 2 µs are stepped finely so a
+  switch-off spike's height does not depend on how the run is cut. `instruments.capture()` records a fine trace.
+  Lesson 20, "A motor kicks back", draws the switch-off with and without a flyback diode; `examples/23_motor.py`.
+- **Coils over time** (FC-S-040, CIR-12 slice): `c.inductor(a, b, henries)`, Repath only, its current carried from
+  run to run. Switched off without a diode, the spike is reported as an `over_voltage` problem with the simplified
+  model's number and the voltage a real switch breaks down at (each transistor and diode now has its datasheet
+  `max_volts`); with a flyback diode it is clamped to the supply plus a diode drop. In a circuit with a coil a pin
+  changes level over 250 ns, about a small transistor's switch-off time.
+- **Bigger loads** (FC-S-039, CIR-21 slice 2): `c.npn(..., model="2N2222")` (600 mA) and `model="TIP120"`, a
+  Darlington (5 A, 2 W in free air) built from two of Repath's transistors with its own resistors and diode;
+  `c.diode(..., model="1N4007")` (1 A). Each has a record naming its datasheet and what is not modelled. A plain diode
+  across another part (a flyback diode) is no longer reported as `reversed`, and `explain()` says why it is there.
+  Lesson 17 gains "Bigger loads"; `examples/22_big_loads.py`.
 - **Words on an OLED** (FC-S-045, CIR-5): `c.oled(...)`, an SSD1306 128×64 OLED module at 0x3C (0x3D with `sa0`),
   command by command: the control byte, display and charge pump (it starts dark), the three addressing modes, column
   and page windows, invert, all-on and mirroring, with noise in its memory until a program clears it. `picture()`,
@@ -26,11 +54,46 @@
   generator whose `yield` is `delay`, or a `loop(board, t)`) in the circuit's time and judges checks on pin levels,
   blink timing, PWM duty and currents, with events (the room goes dark, a button is pressed). The report names the
   first failed check and its time. Lesson 13 and `docs/reference/Checks.md`.
+- **A case for the night light** (FC-S-020, the 3-day rung's days 2 and 3). `case.plan(circuit)` works out a tray,
+  a lid and a USB slot from the parts list, as plain numbers: every hole is the part plus its tolerance plus a
+  clearance, each with its reason, and every choice not in the circuit is an assumption line. Your caliper readings
+  replace the nominal sizes. `case.make_solids(plan)` turns the plan into a tray, a lid and a test coupon to print,
+  with funground-solid, through the new optional extra `case`. `examples/ladder/night_light_case.py` saves them as
+  3MF files and a picture.
+- **Find the fault** (FC-S-032, CIR-10): `faults.case(name)` gives a broken circuit (a dark LED, a broken wire, a
+  dim LED), a story and a meters-only probe. `case.answer(part, fault, why)` says whether the part and kind of fault
+  are right and whether the why quotes a reading the meters show (in the unit written, to the figures written).
+  `case.explain()` shows the solver's own view after a right answer. Answers go into a `faults.Log` that prints and
+  saves as JSON. Lesson 16 and `examples/17_find_the_fault.py`.
+- **Lesson 11 checks itself** (FC-S-033, CIR-9): `tests/test_lesson_11.py` checks every reading lesson 11 promises,
+  also in Pyodide; `tools/lesson11_run.py` drives its sketch on the drawn bench as a learner would (on desktop CI,
+  Linux and Windows). Recorded runs in `docs/developer/runs/`. The lesson now says D9 gives 4.995 V, not 4.99 V.
 - **Every part has a record** (FC-S-030, CIR-6): `part.record()`, `circuit.records()` and `circuit.card()` list
   each value with its unit and where it came from (your circuit, the board, or a default and its source), the
   model's assumptions with their numbers, the rating labelled `typical` or `datasheet`, and what is not known. Made
   of funground's honest model (ADR-014): funground's own when it ships `core_contracts`, a copy otherwise. Every
   number in every line is traced. Lesson 9 shows it.
+- **Power and safety** (FC-S-031, CIR-13): a battery has a capacity (`mah=`, or typical for 1.5 to 9 V), shown in
+  its record, or said to be unknown. `result.battery_life()` says how long it lasts at the circuit's draw, with its
+  assumptions (steady draw, 80 % usable, no shelf loss) as labelled lines. A closed switch across a battery that has
+  internal resistance is now solved and reported as a `short`, with the current. Lesson 15 and
+  `examples/16_battery_life.py`.
+- **A transistor, a MOSFET and a regulator** (FC-S-034, CIR-21): `c.npn(collector, base, emitter)` (2N3904's SPICE
+  numbers, `typical`), `c.nmos(drain, gate, source)` (2N7000-like, `simplified`) and `c.regulator(inp, gnd, out)`
+  (7805-like, `simplified`, made of Repath's reference, op-amp and transistor), each with a record, a datasheet
+  rating, a bench card and an explanation that says off, fully on or part-way on. A regulator below its dropout is a
+  `dropout` problem; a gate joined to nothing is reported. The transistor and the MOSFET agree with ngspice to 2 mV.
+  Repath only: the native engine refuses them by name. Lesson 17 switches five LEDs from one pin with each.
+- **A piezo buzzer, a servo and a TMP36** (FC-S-035, CIR-5), the three parts that unlock the most projects in
+  funground's catalogue of 55 (a tone: 9 projects; an analogue sensor: 12; a servo: 4). `c.piezo` with
+  `board.tone` / `no_tone`; `c.servo` (a load of 10, 250 or 650 mA) with `board.servo_write`; `c.tmp36` (0.5 V and
+  10 mV a degree, from an amplifier powered by its own supply). Each has a record; the explanations name the note, the
+  angle and the temperature; a stalled servo on USB and a TMP36 below 2.7 V are reported. Lesson 18 and
+  `examples/19_project_parts.py`: a thermometer with a dial and an alarm.
+- **An HC-SR04 distance sensor** (FC-S-036, CIR-5; PULSE: 3 projects): `c.ultrasonic(vcc, trig, echo, gnd)` and
+  `board.pulse_in(echo)`, which times the echo in µs as Arduino's `pulseIn` and moves the circuit's time on with it.
+  It answers only a trig pulse of 10 µs or more and only on 4.5 V or more, so a sketch that forgets
+  `delayMicroseconds(10)` gets 0, as on a real one. `examples/20_distance.py`; lesson 18 measures with it.
 
 ## 0.1.0 (not yet on PyPI)
 

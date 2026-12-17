@@ -55,13 +55,30 @@ A knob on A0 of a Nano, as saved:
 | `switch` | `a`, `b` | `closed` (bool), `momentary` (bool) |
 | `potentiometer` | `a`, `wiper`, `b` | `ohms`, `turn` (0 to 1; 0 is at `b`) |
 | `light_sensor` | `a`, `b` | `lux`, `ohms_at_10_lux`, `gamma`, `dark_ohms` |
+| `battery` | `plus`, `minus` | `volts`, `ohms` (internal), `mah` (capacity; only when given) |
 | `mpu6050` | `vcc`, `gnd`, `sda`, `scl` | `pitch`, `roll`, `turn_x`, `turn_y`, `turn_z`, `celsius`, `ad0` |
 | `ssd1306` | `vcc`, `gnd`, `sda`, `scl` | `sa0` |
 | `ds3231` | `vcc`, `gnd`, `sda`, `scl` | `time` (the date and time held at `set_at`), `weekday`, `set_at`, `celsius` |
 | `battery` | `plus`, `minus` | `volts`, `ohms` (internal) |
 | `diode` | `anode`, `cathode` | `saturation` (A), `emission` |
+| `1n4007` | `anode`, `cathode` | as `diode` |
 | `led` | `anode`, `cathode` | `color`, `forward_volts` (at 10 mA) |
 | `capacitor` | `a`, `b` | `farads`, `start_volts` |
+| `inductor` | `a`, `b` | `henries`, `start_amps` |
+| `relay` | `coil_a`, `coil_b`, `com`, `no`, `nc` | `ohms`, `henries`, `pull_in`, `drop_out`, `contact_ohms` |
+| `pir` | `vcc`, `out`, `gnd` | `motion` |
+| `sound_sensor` | `vcc`, `out`, `gnd` | `loud`, `low_when_loud` |
+| `soil_probe` | `a`, `b` | `moisture`, `dry_ohms`, `wet_ohms` |
+| `dc_motor` | `plus`, `minus` | `ohms`, `henries`, `k`, `inertia`, `friction`, `load_torque`, `stalled` |
+| `npn` | `collector`, `base`, `emitter` | `saturation` (A), `beta`, `beta_reverse`, `early_volts` (V) |
+| `2n2222` | `collector`, `base`, `emitter` | as `npn` |
+| `tip120` | `collector`, `base`, `emitter` | `beta` (each of its two transistors), `saturation` (A, the first's) |
+| `nmos` | `drain`, `gate`, `source` | `threshold` (V), `gain` (A/V²) |
+| `regulator` | `in`, `gnd`, `out` | `volts`, `dropout` (V), `quiescent` (A) |
+| `piezo` | `a`, `b` | `farads`, `start_volts` |
+| `servo` | `plus`, `gnd`, `signal` | `load` (`idle`, `moving` or `stalled`) |
+| `tmp36` | `vs`, `out`, `gnd` | `celsius` |
+| `hcsr04` | `vcc`, `trig`, `echo`, `gnd` | `distance_cm` (null: nothing in range) |
 
 ## Rules
 

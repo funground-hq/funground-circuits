@@ -82,6 +82,9 @@ Short of time, or want a goal? [The learner ladder](ladder/README.md) takes one 
 | 38 | [A card lock](38_a_card_lock.md) | An RC522 reader over SPI, register by register; 5 V into a 3.3 V part; a servo | 30 |
 | 39 | [An infrared remote](39_an_infrared_remote.md) | A VS1838B receiver, the NEC code, decoding and repeats; a remote lamp | 25 |
 
+After lesson 4: [On a breadboard](on_a_breadboard.md) lays the first circuits out on a breadboard, shows which
+holes are joined, and refuses the classic mistake of two legs in one strip (15 minutes).
+
 ## Words you will meet
 
 Each word is explained again in the lesson where it first comes up.
@@ -103,6 +106,7 @@ Each word is explained again in the lesson where it first comes up.
 | **rating** | The most a part should carry. Beyond its **absolute maximum**, damage is likely. |
 | **LED** | A light-emitting diode: a part that glows when current goes through it the right way. |
 | **diode** | A part that lets current through in one direction only. |
+| **breadboard** | A board of holes for building circuits without solder. Holes in one strip are joined underneath. |
 | **anode / cathode** | The two ends of a diode or LED. Current goes in at the anode (+) and out at the cathode (−). |
 | **forward voltage** | The voltage an LED takes for itself when it is lit: about 2 V for red, 3 V for blue. |
 | **reverse biased** | A diode or LED put in the wrong way round, so it blocks. |

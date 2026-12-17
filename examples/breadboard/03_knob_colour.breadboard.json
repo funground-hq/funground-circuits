@@ -1,0 +1,15 @@
+{
+  "schema": "funground-circuits-breadboard/1",
+  "circuit": "A knob on A0",
+  "breadboard": "half-size",
+  "parts": {
+    "POT1": {"a": "f10", "wiper": "f11", "b": "f12"}
+  },
+  "wires": [
+    ["pin:5V", "B+1"],
+    ["pin:GND", "B-1"],
+    ["B+10", "j10"],
+    ["B-12", "j12"],
+    ["pin:A0", "h11"]
+  ]
+}

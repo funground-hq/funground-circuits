@@ -61,6 +61,7 @@ flowchart TB
 | `fg_link.py` | fg_link 2's lines on the simulated Uno: the firmware's rules and words, its loop in the circuit's time, the transcript | solving, drawing |
 | `checks.py` | running a program in the circuit's time and judging checks on what it saw | drawing, how a part is solved |
 | `uno_picture.py` | the Uno seen from above as SVG text, its pins where the R3 has them, leads to the parts | funground, solving |
+| `breadboard.py` | where each part's legs sit on a breadboard (a layout beside the document, keyed by part name), the rule that a strip may not join nets the circuit keeps apart, and the layout as SVG ([Breadboard.md](../reference/Breadboard.md)) | funground, solving; it never changes the circuit |
 | `scope.py` | `(time, volts)` histories | drawing |
 | `instruments.py` | reading a solved answer: current direction, a voltmeter's leads, whether a rating is known ([Instruments.md](Instruments.md)) | drawing, solving |
 | `faults.py` | find-the-fault cases: broken circuits, a meters-only probe, answers checked for a quoted reading, a log | drawing |
@@ -265,7 +266,7 @@ Repath by default ([Repath_Engine.md](Repath_Engine.md)), or the native referenc
 | Not here | Why | Next step |
 |---|---|---|
 | Inductors, transistors, motors, op-amps | each needs a learning project that needs it; Repath has the models | wired in against a concrete lesson (FC-S-009) |
-| Breadboard and schematic drawing | the document is ready for them (§ 3); the bench shows cards | a view module |
+| A live breadboard pane, and schematic drawing | the breadboard is drawn as SVG from a layout beside the document (FC-S-004 slice 1, `breadboard.py`); the bench shows cards | the breadboard in `Bench` (FC-S-004b); a schematic view module |
 | Running Arduino C (`.ino`) | funground's learners write Python. Repath already has a cycle-exact ATmega328P that runs through our binding today ([AVR device](AVR_Device.md), FC-S-024) | serial in and out from Python (proposed FC-S-025), then a firmware board class |
 | I2C (an LCD, sensors) | 6 of the catalogue's 55 projects. Repath's chip already has a transaction-level I2C bus and a 16×2 LCD backpack ([I2C](I2C.md), FC-S-037) | an `i2c_lcd` part, filled by a compiled sketch through the provisional `firmware.run`, with the bus's pull-ups checked on the analogue side (FC-S-038) |
 | `from funground import circuits` | a public name in funground's core is a decision for its maintainer | a stub as for `funground.ml` |

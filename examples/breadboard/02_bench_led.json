@@ -1,0 +1,39 @@
+{
+  "schema": "funground-circuits/1",
+  "name": "An LED on pin 9",
+  "parts": [
+    {
+      "kind": "resistor",
+      "name": "R1",
+      "nodes": {
+        "a": "D9",
+        "b": "a"
+      },
+      "params": {
+        "ohms": 220
+      }
+    },
+    {
+      "kind": "led",
+      "name": "LED1",
+      "nodes": {
+        "anode": "a",
+        "cathode": "GND"
+      },
+      "params": {
+        "color": "red",
+        "forward_volts": 2.0
+      }
+    }
+  ],
+  "board": {
+    "type": "nano",
+    "onboard_led": true,
+    "pins": {
+      "D13": {
+        "mode": "input",
+        "level": 0
+      }
+    }
+  }
+}

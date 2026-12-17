@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **A breadboard view** (FC-S-004, slice 1): `breadboard.Layout(circuit)` keeps where each part's legs go on a
+  half-size breadboard, in its own file beside the circuit document (`x.breadboard.json` next to `x.json`), keyed by
+  part name. The circuit document and its schema do not change, and moving a part changes only the layout. A
+  placement or wire that would join two legs the circuit does not join raises `PlacementError` and is not made.
+  `breadboard.svg(layout, result)` draws it with the LEDs glowing as on the bench and a voltmeter panel. There are
+  layouts for lessons 1 to 4 in `examples/breadboard/`, a learner page (`docs/learn/on_a_breadboard.md`) and a
+  reference page (`docs/reference/Breadboard.md`).
 - **Circuits over time** (FC-S-028, CIR-12): every capacitor's time constant is a line in `Result.assumptions()`,
   `time constant, C1: τ = R × C = …`, with R the resistance the capacitor actually sees (a divider halves it), and
   `Result.time_constants()` gives the numbers. The scope gets a **time base**: `Bench(..., scope_time_base=0.1)` is

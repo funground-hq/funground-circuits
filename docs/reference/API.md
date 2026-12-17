@@ -237,6 +237,21 @@ each press and when. The board's time going on (`nano.advance`) plays the bursts
 `nec_code(address, command)`, `repeat_code()` and `bursts(code, start)` give the timings; `NEC`, `DECODER` and
 `KIT_REMOTE` hold the numbers.
 
+## Breadboard
+
+`from funground_circuits import breadboard`. Where each part's legs go on a half-size breadboard, kept in a file of
+its own beside the circuit document (`breadboard.beside("x.json")` → `"x.breadboard.json"`), keyed by part name.
+The document is never changed by it ([Breadboard.md](Breadboard.md)).
+
+| | |
+|---|---|
+| `breadboard.Layout(circuit)` | an empty breadboard for `circuit` |
+| `layout.place("R1", "a5", "a9")`, `layout.place("LED1", anode="e9", cathode="e10")` | legs into holes (`move` is the same); raises `breadboard.PlacementError` and changes nothing if two legs the circuit does not join would share a strip |
+| `layout.wire("pin:D9", "a5")`, `layout.unwire(...)`, `layout.lift("R1")` | jumpers (a hole, or a board pin), and taking a part off |
+| `layout.unplaced()`, `layout.gaps()`, `layout.check()` | what is left to do; the rule checked again |
+| `layout.save(path)`, `breadboard.Layout.load(path, circuit)` | the file, schema `funground-circuits-breadboard/1` |
+| `breadboard.svg(layout, result=None)` | SVG text: the breadboard, LEDs glowing and a voltmeter panel from `result` |
+
 ## Bench
 
 `circuits.Bench(nano_or_circuit, scope=(), scope_seconds=5.0, x=0, y=0, columns=3, title=None, voltmeter=None,

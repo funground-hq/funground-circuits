@@ -1,0 +1,170 @@
+# The breadboard view (FC-S-004, slice 1)
+
+*Module: `funground_circuits/breadboard.py`. Tests: `tests/test_breadboard.py`. Example:
+[`examples/breadboard/`](../../examples/breadboard/).*
+
+A breadboard view shows where each leg of each part goes on a real breadboard. It draws the same circuit the bench
+shows as cards, and it adds no electrical information. The circuit document says what is joined to what, and the
+layout says where things sit.
+
+![The night light on a half-size breadboard. A Nano's 5V, GND, A0 and D9 pins are wired to the top rails and to
+columns. The light sensor, a 10 kΩ resistor, a 220 Ω resistor and a yellow LED, which glows, sit in the top half. A
+panel on the right reads 5V 5 V, A0 1.9 V, GND 0 V, D9 4.71 V and a 2.11 V, then LED1: 11.8 mA, 59% of
+rated.](../images/breadboard_night_light.svg)
+
+## Where positions live
+
+```
+lessons/
+  night_light.json              ← the circuit document, schema funground-circuits/1 (unchanged, view-free)
+  night_light.breadboard.json   ← its layout, schema funground-circuits-breadboard/1
+```
+
+`breadboard.beside("night_light.json")` gives `"night_light.breadboard.json"`. A layout is keyed by **part name**,
+which is the part's ID in the document ([Circuit_Document.md](Circuit_Document.md)). Moving a part rewrites one line
+of the layout file and changes nothing in the document. The circuit's `revision`, its `to_dict()` and every solved
+number stay the same, and a test checks that.
+
+### The layout file
+
+```json
+{
+  "schema": "funground-circuits-breadboard/1",
+  "circuit": "Night light",
+  "breadboard": "half-size",
+  "parts": {
+    "LDR1": {"a": "c5", "b": "c8"},
+    "LED1": {"anode": "d24", "cathode": "d25"}
+  },
+  "wires": [
+    ["pin:5V", "T+1"],
+    ["T+5", "a5"]
+  ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `schema` | always `"funground-circuits-breadboard/1"`; a reader refuses any other |
+| `circuit` | the document's `name`, for people reading the file (not checked) |
+| `breadboard` | `"half-size"`, the only board so far |
+| `parts` | part name → {terminal → hole}. Terminal names are the part's own (`a`/`b`, `anode`/`cathode`, `a`/`wiper`/`b`, `plus`/`minus`). A part may have only some legs placed |
+| `wires` | jumper wires, each a pair of ends. An end is a hole, or `"pin:<net>"` for a pin of the board (`pin:D9`, `pin:A0`, `pin:5V`, `pin:GND`) |
+
+### Holes
+
+A half-size breadboard has 30 columns and 10 rows, `a` to `j`, with a channel down the middle. It also has two power
+rails along each long edge.
+
+```
+   T+  ● ● ● ● ● … ●      top + rail       ┐ each rail is one strip, the whole length
+   T-  ● ● ● ● ● … ●      top − rail       ┘
+        1 2 3 4 5    30
+   a   ● ● ● ● ● … ●   ┐
+   b   ● ● ● ● ● … ●   │  in each column, a to e is one strip (5 holes joined underneath)
+   c   ● ● ● ● ● … ●   │
+   d   ● ● ● ● ● … ●   │
+   e   ● ● ● ● ● … ●   ┘
+       ─ ─ ─ channel ─ ─ ─   not joined across
+   f   ● ● ● ● ● … ●   ┐
+   …                   │  f to j: another strip per column
+   j   ● ● ● ● ● … ●   ┘
+   B+  ● ● ● ● ● … ●      bottom + rail
+   B-  ● ● ● ● ● … ●      bottom − rail
+```
+
+A hole is named by its row and column, as `c7`, or by its rail and column, as `T+3` or `B-12`. A **strip** is a set
+of holes joined by the metal clip under the board. `strip_of(hole)` gives a hole's strip, and `describe(strip)` says
+it in words ("column 9, a–e", "the top + rail").
+
+## The rule
+
+> The breadboard may not join two legs that the circuit does not join.
+
+Every hole in a strip is joined, and a wire joins its two strips. A board pin carries its own net. So each set of
+joined strips is one electrical node, and every leg placed in it must have the same net in the document. `GND` and
+`0` count as the same net.
+
+A placement that breaks the rule raises `breadboard.PlacementError` and leaves the layout as it was. The message
+names both legs, the strip and the two nets:
+
+```
+LED1's anode leg (c10) and LED1's cathode leg (e10) are joined on the breadboard, in column 10, a–e, but the
+circuit has them on different nets (a and GND). Move one of them to a strip of its own.
+```
+
+The same error covers:
+- a hole that does not exist;
+- a hole already in use;
+- a part the circuit does not have;
+- a part that belongs to the board itself (the L light);
+- a pin the board does not have.
+
+The following are **not** refused, because a half-built breadboard is normal:
+
+| | Ask |
+|---|---|
+| a part with legs not placed yet | `layout.unplaced()` → `["B1"]` |
+| two legs on one net, in strips not yet joined | `layout.gaps()` → `[("a", ["R1 b", "LED1 anode"])]` |
+
+## API
+
+`from funground_circuits import breadboard`
+
+| | |
+|---|---|
+| `breadboard.Layout(circuit, name=None)` | an empty breadboard for `circuit` (read, never changed) |
+| `layout.place(name, *holes)` / `layout.place(name, **{terminal: hole})` | put a part's legs in holes, in `terminals` order or by name. Placing again moves it. `move` is the same call |
+| `layout.lift(name)` | take a part off (it stays in the circuit) |
+| `layout.wire(a, b)` / `layout.unwire(a, b)` | add or remove a jumper between two holes, or between a `pin:` end and a hole |
+| `layout.check()` | raise `PlacementError` if the layout joins what the circuit does not (for example after the circuit changed) |
+| `layout.unplaced()`, `layout.gaps()` | what is left to do |
+| `layout.groups()`, `layout.legs()` | the joined sets of strips, and every placed leg with its net |
+| `layout.to_dict()`, `Layout.from_dict(data, circuit)` | plain data. Reading checks, and refuses a file that breaks the rule |
+| `layout.save(path)`, `Layout.load(path, circuit)` | the file: one line per part and per wire, so a move is a one-line diff |
+| `breadboard.beside(document_path)` | the layout file's path for a document |
+| `breadboard.svg(layout, result=None, title=None)` | the drawing, as SVG text (described below) |
+| `breadboard.strip_of(hole)`, `breadboard.describe(strip)`, `breadboard.hole_xy(hole)` | holes, strips, and where a hole is drawn |
+
+## The drawing
+
+`breadboard.svg(layout, result)` draws:
+- the breadboard;
+- the board's pins that the wires use, on the left;
+- the wires;
+- each part over the middle of its legs.
+
+With a solved `result` (`circuit.solve()`, or a board's `result`), it reads that result the same way the bench does:
+- Each LED glows in proportion to its brightness, which is its current divided by its rated current. This is the
+  formula `Bench` uses.
+- A **voltmeter panel** gives the voltage of each joined set in use, measured from GND, and lists where that set is
+  on the breadboard.
+- Each LED's current is shown as a share of its rated current.
+- Each column strip in use is labelled with its net in the centre channel.
+
+Under the board, the drawing lists what is unplaced and unjoined, or says that every part is placed and every join is
+made. It refuses (with `PlacementError`) a layout that breaks the rule.
+
+The drawing is pure Python. Like `uno_picture`, it needs neither funground nor a window, so it also runs in Pyodide.
+
+## How true it is
+
+- **True:** the strips of a half-size breadboard (columns of five, the centre channel), the 0.1 inch spacing, and
+  rails that run the whole length.
+- **Simplified:**
+  - Some long breadboards split each rail in the middle; this one does not.
+  - A leg can go in any free hole. The view does not know a part's real lead spacing, so it cannot tell that a 5 mm
+    LED's legs will not stretch across ten columns.
+  - Parts are drawn as small symbols, not to scale.
+- **Not drawn:** contact resistance and the clip's own capacitance. The view adds nothing to the circuit, so the
+  answers are the document's.
+
+## Later slices (not in this one)
+
+| Story | What |
+|---|---|
+| FC-S-004b | the breadboard as a live pane in `Bench`, glowing and metering every frame with the cards |
+| FC-S-004c | move a part or a wire with the mouse; a refused move snaps back and shows the reason |
+| FC-S-004d | lead spacing per part (an LED's legs are 0.1 inch apart, a resistor's bend to 0.4–0.5 inch), as a warning |
+| FC-S-004e | layouts for the remaining lessons, and the Uno's headers as wire ends with their R3 positions |
+| FC-S-004f | breadboard checks in `checks.run`, so a lesson can ask "is LED1 the right way round on the board?" |

@@ -79,7 +79,7 @@ and no Rust. Without Repath, a circuit tells you how to get it;
 | You are | Read |
 |---|---|
 | learning electronics, or teaching it | [The circuits lessons](docs/learn/README.md): ten short lessons, from Ohm's law to capacitors, mistakes and PWM |
-| writing sketches | [API reference](docs/reference/API.md) · [Parts and their models](docs/reference/Parts_and_Models.md) · [The Nano and line_link](docs/reference/Nano_and_line_link.md) · [Boards and standoffs](docs/reference/Boards_and_Standoffs.md) |
+| writing sketches | [API reference](docs/reference/API.md) · [Parts and their models](docs/reference/Parts_and_Models.md) · [The Nano and line_link](docs/reference/Nano_and_line_link.md) · [The breadboard view](docs/reference/Breadboard.md) · [Boards and standoffs](docs/reference/Boards_and_Standoffs.md) |
 | building on it, or reviewing it | [Architecture](docs/developer/Architecture.md) · [Backends](docs/developer/Backends.md) · [Adding a part](docs/developer/Adding_a_part.md) · [Part records](docs/developer/Part_Records.md) · [Instruments](docs/developer/Instruments.md) · [Releasing](docs/developer/Releasing.md) · [Simulation clock](docs/developer/Simulation_Clock.md) · [AVR device (design note)](docs/developer/AVR_Device.md) · [I2C (design note)](docs/developer/I2C.md) · [Real Uno timing](docs/developer/Real_Uno_Timing.md) · [Testing](docs/developer/Testing.md) · [The circuit document](docs/reference/Circuit_Document.md) |
 
 ## Examples
@@ -95,6 +95,7 @@ and no Rust. Without Repath, a circuit tells you how to get it;
 | 7 | [`07_mistakes.py`](examples/07_mistakes.py) | no resistor, an LED backwards, a loose wire: found and explained |
 | 8 | [`08_board_lesson_simulated.py`](examples/08_board_lesson_simulated.py) | funground's board lesson 4 on a simulated Nano |
 | 9 | [`09_fade.py`](examples/09_fade.py) | a knob dimming an LED with PWM (`analog_write`) |
+| | [`breadboard/draw.py`](examples/breadboard/draw.py) | lessons 1 to 4 on a breadboard, from each circuit document and the layout beside it |
 
 | | |
 |---|---|
@@ -103,7 +104,7 @@ and no Rust. Without Repath, a circuit tells you how to get it;
 
 ## What it does not do (yet)
 
-Inductors, transistors, motors and op-amps (Repath has them; they are not wired in yet); breadboard or schematic drawing (the bench shows cards); Arduino C
+Inductors, transistors, motors and op-amps (Repath has them; they are not wired in yet); a live breadboard on the bench (the first lessons' breadboards are drawn as pictures, `examples/breadboard/`) or a schematic; Arduino C
 programs. See [Architecture § 9](docs/developer/Architecture.md#9-what-is-deliberately-not-here-yet).
 
 ## Licence and credits

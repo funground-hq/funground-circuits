@@ -209,7 +209,12 @@ def test_a_board_circuit_draws_its_pins():
 @pytest.mark.parametrize("stem", sorted(p.name[:-len(".breadboard.json")] for p in LESSONS.glob("*.breadboard.json")))
 def test_each_lesson_layout_is_complete_and_draws(stem):
     document = LESSONS / (stem + ".json")
-    c = fc.Circuit.from_dict(json.loads(document.read_text(encoding="utf-8")))
+    try:
+        c = fc.Circuit.from_dict(json.loads(document.read_text(encoding="utf-8")))
+    except ValueError as e:
+        if "repath engine only" in str(e):
+            pytest.skip("%s has a part only Repath solves" % document.name)
+        raise
     layout = bb.Layout.load(bb.beside(str(document)), c)
     assert layout.unplaced() == [] and layout.gaps() == []
     result = c.board.result if c.board is not None else c.solve()

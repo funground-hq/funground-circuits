@@ -61,6 +61,14 @@ Maxim's datasheet:
 - A bus with no pull-up, a sensor with too little on VDD, and parasite power (VDD to GND, not simulated) each give
   −127 °C and a reason in `board.onewire_problem`.
 - It reads exactly: a real one can be 0.5 °C off, and lags. Checked against ngspice.
+## Touch plate (foil) · `simplified`
+
+A capacitor from its pin to GND (FC-S-056): 10 pF for the foil, its wire and the pin, and 100 pF more while
+`touched`, the human-body model's figure. Both are typical, not measured. A real body's capacitance is to the room and
+the earth, not the board's GND, and only part of it couples through a cover. Real readings jump about with mains hum
+and noise; these don't. `board.capacitive_sense(send, receive, samples=30)` times it as the CapacitiveSensor library
+does, by solving the circuit through each edge. The answer is in microseconds; the library's loop counts differ by a
+factor that depends on the chip. Checked against the RC formula and ngspice.
 
 ## Potentiometer (knob) · `ideal`
 

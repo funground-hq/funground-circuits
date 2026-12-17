@@ -207,6 +207,8 @@ class Bench:
                     elif clicked:
                         p.pressed = True                # the rest of its card pushes the knob, while held
                         self._pressing = p
+                elif isinstance(p, P.TouchPlate):
+                    p.touched = pressed                 # a finger on the foil while the mouse is held on its card
                 elif isinstance(p, (P.Potentiometer, P.LightSensor, P.SoilProbe, P.HumiditySensor, P.SlotSensor,
                                     P.LineSensor, P.TemperatureProbe)) and clicked and slider:
                     self._dragging = (p, x, w)
@@ -220,6 +222,8 @@ class Bench:
             elif getattr(p, "name", None) in self._holding and (not pressed or p is not self.hover):   # let go: only what it set
                 setattr(p, "motion" if isinstance(p, P.MotionSensor) else "loud", False)
                 self._holding.discard(p.name)
+            if isinstance(p, P.TouchPlate) and p is not self.hover:
+                p.touched = False
         if self._dragging:
             if not pressed:
                 self._dragging = None
@@ -348,6 +352,10 @@ class Bench:
             f.fill(*FAINT)
             f.text_size(10)
             f.text("◀ click a click back · on ▶ · hold above to press", x + 12, y + h - 8)
+        elif isinstance(p, P.TouchPlate):
+            f.fill(*FAINT)
+            f.text_size(10)
+            f.text("hold to touch", x + 12, y + h - 8)
 
     def _oled(self, p, x, y, w, h):
         """Its screen, a pixel a pixel, black with its lit pixels pale blue; under it, why it is dark if it is."""
@@ -510,6 +518,8 @@ class Bench:
             lines.append("%+d clicks · A %s B %s" % (p.clicks, "on" if a else "off", "on" if b_ else "off"))
         elif isinstance(p, P.TemperatureProbe):
             lines.append("last %g °C · %d bits" % (p.converted, p.bits))
+        elif isinstance(p, P.TouchPlate):
+            lines.append("%s · %s" % ("touched" if p.touched else "not touched", _si(p.farads, "F")))
         else:
             lines.append("P  " + _si(r["watts"], "W"))
         if hasattr(self.result.solution, "pieces"):   # a pin is doing PWM: every meter shows the average, as a real one
@@ -730,6 +740,13 @@ class Bench:
             f.line(cx + 16, cy, cx + 24, cy)
             for k in range(4):
                 f.arc(cx - 12 + 8 * k, cy, 8, 10, 180, 360)
+        elif isinstance(p, P.TouchPlate):                # a square of foil, and a fingertip on it when touched
+            f.rect(cx - 14, cy - 10, 28, 20, 2)
+            f.line(cx, cy + 10, cx, cy + 20)
+            if p.touched:
+                f.fill(230, 190, 160)
+                f.circle(cx + 4, cy - 2, 14)
+                f.no_fill()
         elif isinstance(p, P.Capacitor):
             f.line(cx - 4, cy - 14, cx - 4, cy + 14)
             f.line(cx + 4, cy - 14, cx + 4, cy + 14)
@@ -944,7 +961,8 @@ def _kind_label(p, board="Nano"):
             "slot_sensor": "slotted optical sensor", "line_sensor": "line sensor",
             "74hc595": "shift register (74HC595)", "l293d": "motor driver (L293D)", "uln2003": "driver (ULN2003)",
             "28byj48": "stepper (28BYJ-48)", "lcd1602": "16x2 LCD", "i2c_lcd": "16x2 display (I2C)",
-            "ds18b20": "temperature (DS18B20)"}.get(p.kind, p.kind.replace("_", " "))
+            "ds18b20": "temperature (DS18B20)",
+            "touch_plate": "touch plate (foil)"}.get(p.kind, p.kind.replace("_", " "))
 
 
 def _value_label(p):

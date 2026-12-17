@@ -270,6 +270,12 @@ class Circuit:
         ``board.ds18b20_read(pin, which)``."""
         return self.add(P.TemperatureProbe(name or self._auto("T"), celsius=celsius, module=module), vdd, dq, gnd)
 
+    def touch_plate(self, plate, gnd="GND", touched=False, name=None):
+        """A touch sensor made of foil (``F1``, ...) on net ``plate``: a small capacitor to ``gnd`` that grows when
+        touched. Join it to a pin, and that pin to another through a resistor of 1 megohm or more; read it with
+        ``board.capacitive_sense(send, receive)``. ``.touched`` puts a finger on it."""
+        return self.add(P.TouchPlate(name or self._auto("F"), touched=touched), plate, gnd)
+
     def records(self, board=False):
         """Every part's record (``Part.record``); the board's own parts too with ``board=True``."""
         return [p.record() for p in self.parts if board or not getattr(p, "board_part", False)]
@@ -1074,6 +1080,10 @@ class Result:
                        _si(r["volts"], "V"), _si(r["amps"], "A"), ", its pull-up included" if p.module else ""))
             if r["volts"] < p.min_volts:
                 text += " That is too little to work: it needs %g V." % p.min_volts
+        elif isinstance(p, P.TouchPlate):
+            text = ("%s, a foil touch plate, is %s: %s to its surroundings (%s of foil and wire%s), with %s on it."
+                    % (name, "touched" if p.touched else "not touched", _si(p.farads, "F"), _si(p.plate_farads, "F"),
+                       (", %s of body" % _si(p.body_farads, "F")) if p.touched else "", _si(r["volts"], "V")))
         elif isinstance(p, P.Switch):
             text = "%s is %s: %s flows through it." % (name, "closed" if p.closed else "open", _si(r["amps"], "A"))
         elif isinstance(p, P.SoilProbe):

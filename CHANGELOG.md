@@ -32,6 +32,16 @@
 - **Lesson 11 checks itself** (FC-S-033, CIR-9): `tests/test_lesson_11.py` checks every reading lesson 11 promises,
   also in Pyodide; `tools/lesson11_run.py` drives its sketch on the drawn bench as a learner would (on desktop CI,
   Linux and Windows). Recorded runs in `docs/developer/runs/`. The lesson now says D9 gives 4.995 V, not 4.99 V.
+- **Every part has a record** (FC-S-030, CIR-6): `part.record()`, `circuit.records()` and `circuit.card()` list
+  each value with its unit and where it came from (your circuit, the board, or a default and its source), the
+  model's assumptions with their numbers, the rating labelled `typical` or `datasheet`, and what is not known. Made
+  of funground's honest model (ADR-014): funground's own when it ships `core_contracts`, a copy otherwise. Every
+  number in every line is traced. Lesson 9 shows it.
+- **Power and safety** (FC-S-031, CIR-13): a battery has a capacity (`mah=`, or typical for 1.5 to 9 V), shown in
+  its record, or said to be unknown. `result.battery_life()` says how long it lasts at the circuit's draw, with its
+  assumptions (steady draw, 80 % usable, no shelf loss) as labelled lines. A closed switch across a battery that has
+  internal resistance is now solved and reported as a `short`, with the current. Lesson 15 and
+  `examples/16_battery_life.py`.
 
 ## 0.1.0 (not yet on PyPI)
 

@@ -9,6 +9,28 @@ label is on every part (`part.fidelity`) and its **assumptions** are in `Result.
 | `simplified` | a real effect reduced to a few numbers; right in shape and roughly in size |
 | `typical` | numbers from a datasheet's typical values for a common part |
 
+## Every part's record
+
+`part.record()` (or `circuit.card()` for all of them) lists, for one part:
+
+- **each value**, with its unit and **where it came from**: set in your circuit, set by the board, or a default with its
+  source ("a common 10 kΩ knob", "GL5528 datasheet"). A default you left alone is an assumption, so it is labelled
+  `ideal`, `typical` or `datasheet`;
+- **its model**: the `assumptions` sentence, labelled with the part's fidelity, with every number in it;
+- **its rating**, labelled `typical` (a common part) or `datasheet` (this part's datasheet), with its source;
+- **what is not known** (`?` lines): a missing rating, tolerance, how the real part differs from the typical one.
+
+```
+POT1 (potentiometer, ideal)
+  end-to-end resistance: 10 kΩ, a common 10 kΩ knob (typical)
+  turn, from end b to end a: 0.5, funground's default: half way (ideal)
+  model (typical): rated at most 0.1 W (a small trimmer)
+  ? Its tolerance is not known: the model takes the resistance as exact.
+  ? Its track is taken as perfectly even, with no wear and no crackle.
+```
+
+Records are made of funground's honest model (ADR-014), and every number in every line is one of the line's values.
+
 ## Resistor · `ideal`
 
 I = V / R. Rated 0.25 W (a common through-hole resistor): above that, an `over_rating` problem.
@@ -86,7 +108,14 @@ series resistance, no polarity (electrolytic capacitors are polarised in life; h
 
 V(plus) − V(minus) = volts, with `ohms` of internal resistance (0 by default: ideal). An ideal source shorted by wire
 or a closed switch is reported as a `short` and not solved: an ideal source would push an unlimited current. Give it
-some `ohms` (a 9 V battery is roughly 1 to 2 Ω) to see what a real short does.
+some `ohms` (a 9 V battery is roughly 1 to 2 Ω) to see what a real short does: it is solved, and reported as a
+`short` that names the current only its internal resistance limits.
+
+**Capacity** (`mah`, milliamp-hours): given, or typical for its voltage (`parts.TYPICAL_BATTERIES`: 1.5, 3, 4.5 and
+6 V are one to four AA alkaline cells, 2500 mAh; 9 V is a PP3 alkaline battery, 550 mAh; at a low steady draw, from
+makers' datasheets, rounded down). Any other voltage has no capacity until it is given. `Result.battery_life()`:
+hours = mAh × 0.8 (the usable share, an estimate) ÷ mA drawn, assuming a steady draw (a switching pin's average) and no
+loss on the shelf. The simulation itself never runs a battery down. No rating is known for a battery.
 
 ## Nano pin · `simplified`
 

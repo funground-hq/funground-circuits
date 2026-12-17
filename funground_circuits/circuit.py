@@ -67,8 +67,8 @@ class Circuit:
     def diode(self, anode, cathode, name=None):
         return self.add(P.Diode(name or self._auto("D")), anode, cathode)
 
-    def battery(self, plus, minus, volts, ohms=0.0, name=None):
-        return self.add(P.VoltageSource(name or self._auto("B"), volts=volts, ohms=ohms), plus, minus)
+    def battery(self, plus, minus, volts, ohms=0.0, name=None, mah=None):
+        return self.add(P.VoltageSource(name or self._auto("B"), volts=volts, ohms=ohms, mah=mah), plus, minus)
 
     def switch(self, a, b, closed=False, name=None):
         return self.add(P.Switch(name or self._auto("S"), closed=closed), a, b)
@@ -85,6 +85,14 @@ class Circuit:
 
     def capacitor(self, a, b, farads, start_volts=0.0, name=None):
         return self.add(P.Capacitor(name or self._auto("C"), farads=farads, start_volts=start_volts), a, b)
+
+    def records(self, board=False):
+        """Every part's record (``Part.record``); the board's own parts too with ``board=True``."""
+        return [p.record() for p in self.parts if board or not getattr(p, "board_part", False)]
+
+    def card(self, board=False):
+        """The parts' records as text, for printing: each value, where it came from, and what is not known."""
+        return "\n\n".join(str(r) for r in self.records(board))
 
     def __getitem__(self, name):
         for p in self.parts:
@@ -502,6 +510,11 @@ class Result:
             if rt.max_power and watts > rt.max_power:
                 found.append(Problem("over_rating", p.name, "%s turns %s into heat, more than its %s rating (%s)."
                                      % (p.name, _si(watts, "W"), _si(rt.max_power, "W"), rt.source)))
+            if (isinstance(p, P.VoltageSource) and p.ohms > 0 and not getattr(p, "board_part", False)
+                    and self.circuit._joined(p.nodes[0], p.nodes[1], without=p)):
+                found.append(Problem("short", p.name, "%s is shorted: its two ends are joined by wire or a closed "
+                                     "switch, so only its own %s limits the current, %s. A real battery would get "
+                                     "hot, and its voltage would fall." % (p.name, _si(p.ohms, "Ω"), _si(amps, "A"))))
             if isinstance(p, P.Diode) and r["volts"] < -1.0 and not (set(p.nodes) & floating):
                 found.append(Problem("reversed", p.name, "%s is reverse biased: its cathode is %s above its anode, "
                                      "so only %s flows. %s conducts only from anode (+) to cathode (-)."
@@ -534,6 +547,11 @@ class Result:
         notes = [str(q) for q in self.problems if q.part == name]
         unknown = unknown_rating_note(p) if not getattr(p, "board_part", False) else ""
         return " ".join([text] + notes + ([unknown] if unknown else []))
+
+    def battery_life(self, name=None):
+        """How long a battery lasts at this result's draw: a ``power.BatteryLife`` (``str()`` it to read it)."""
+        from .power import battery_life
+        return battery_life(self, name)
 
     def table(self):
         """Every part's volts, amps and watts as a text table, for printing when there is no bench to look at."""

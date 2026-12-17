@@ -67,7 +67,17 @@ class Pin(P.Part):
     board_part = True
     rating: P.Rating = field(default_factory=lambda: P.Rating(
         max_current=PIN_MODEL["pin_max_amps"], absolute_current=PIN_MODEL["pin_absolute_amps"],
-        source="the ATmega328P datasheet"))
+        source="the ATmega328P datasheet", label="datasheet"))
+    units = {"mode": ("", "mode"), "level": ("", "level, HIGH or LOW"), "duty": ("", "share of each period HIGH"),
+             "hertz": ("Hz", "PWM frequency")}
+    sources = {"hertz": ("datasheet", "Arduino's PWM on pins 3, 9, 10 and 11: 16 MHz / 64 / 510")}
+    model_values = (("supply_volts", 5, "V", PIN_MODEL["supply_volts"]), ("low_volts", 0, "V", 0.0),
+                    ("output_ohms", 25, "Ω", PIN_MODEL["output_ohms"]),
+                    ("pullup_ohms", 35, "kΩ", PIN_MODEL["pullup_ohms"]),
+                    ("adc_steps", 1024, "", 2 ** PIN_MODEL["adc_bits"]),
+                    ("adc_reference", 5, "V", PIN_MODEL["supply_volts"]))
+    unknowns = ("This chip's own values are not known: the model uses the datasheet's typical ones.",
+                "Noise on an analogue reading is not modelled, so a reading never wobbles.")
 
     def __post_init__(self):
         self.forced = None        # while switching: whether it is HIGH for the solve at hand (set by the Circuit)
@@ -139,6 +149,8 @@ class Supply(P.VoltageSource):
     fidelity = "simplified"
     assumptions = ("The Nano's 5V pin (from USB, behind a 500 mA fuse) and 3V3 pin (about 50 mA) as steady sources "
                    "behind a fraction of an ohm; the fuse does not trip here, it is reported.")
+    model_values = (("fuse_amps", 500, "mA", 0.5), ("regulator_amps", 50, "mA", 0.05))
+    unknowns = ("How much current the computer's USB port itself can give is not known.",)
 
 
 class Buffer(Pin):
@@ -150,6 +162,10 @@ class Buffer(Pin):
     drive_volts: float = 0.0
     assumptions = ("The Uno R3's L light is driven by an LMV358 op-amp wired as a voltage follower of pin 13, through "
                    "1 kilohm: it follows pin 13's voltage, behind 25 ohms (assumed), and draws nothing from the pin.")
+    units = dict(Pin.units, drive_volts=("V", "voltage it follows"))
+    model_values = (("follows_pin", 13, "", 13), ("series_ohms", 1, "kΩ", 1000.0),
+                    ("output_ohms", 25, "Ω", PIN_MODEL["output_ohms"]))
+    unknowns = ("The op-amp's own output resistance is assumed, not known.",)
 
     def _thevenin(self, forced=None):
         if self.duty is not None:

@@ -9,6 +9,10 @@ Models are simple on purpose and say so in ``fidelity``:
 - ``ideal``: the textbook law, exactly (a resistor is V = I x R).
 - ``simplified``: a real effect, reduced to a few numbers (an LED's curve from one forward voltage).
 - ``typical``: numbers from a datasheet's typical values.
+
+Every part also has a record (``records.py``, CIR-6): each value with its unit and where it came from, the numbers in
+its ``assumptions``, and what the model does not know. The class attributes ``units``, ``sources``, ``model_values``
+and ``unknowns`` feed it.
 """
 from __future__ import annotations
 
@@ -21,6 +25,13 @@ GMIN = 1e-12                     # a tiny leak (siemens) across every junction a
 # Forward voltage at 10 mA for each LED colour: typical 5 mm LEDs, rounded. Used to fit the LED's curve.
 LED_FORWARD_VOLTS = {"red": 2.0, "orange": 2.05, "yellow": 2.1, "green": 2.2, "blue": 3.0, "white": 3.0}
 
+# A battery's typical capacity by its voltage: (what it is, milliamp-hours). Alkaline cells at a low steady draw (about
+# 25 mA), from makers' datasheets, rounded down; a heavy draw gets less out of them. A battery of any other voltage
+# has no typical capacity: give it one with ``mah=``.
+TYPICAL_BATTERIES = {1.5: ("one AA alkaline cell", 2500.0), 3.0: ("two AA alkaline cells", 2500.0),
+                     4.5: ("three AA alkaline cells", 2500.0), 6.0: ("four AA alkaline cells", 2500.0),
+                     9.0: ("a 9 V (PP3) alkaline battery", 550.0)}
+
 
 @dataclass
 class Rating:
@@ -29,6 +40,7 @@ class Rating:
     absolute_current: float | None = None  # amps, beyond which damage is likely
     max_power: float | None = None        # watts
     source: str = ""                      # where the numbers come from
+    label: str = "typical"                # how true they are: "typical" (a common part) or "datasheet" (this part's)
 
 
 @dataclass
@@ -42,9 +54,33 @@ class Part:
     assumptions = ""
     rating: Rating = field(default_factory=Rating)
 
+    # --- the record (records.py): every value, where it came from, and what is not known ---------------------------
+    units = {}            # parameter -> (unit, what it is); a parameter with no entry is shown as its name
+    sources = {}          # parameter -> (label, where its default comes from), for a parameter the circuit's helper
+                          # lets the learner leave out; any other value is "set in this circuit"
+    model_values = ()     # (name, value, unit, si) for every number in ``assumptions``, as the sentence shows it
+    unknowns = ()         # what the model does not know about the real part: one sentence each, with no numbers
+
     # --- the document -------------------------------------------------------------------------------------------
     def params(self) -> dict:
         return {}
+
+    def record_params(self) -> dict:
+        """The parameters a record shows: ``params()``, and any value the part works out when it is not given."""
+        return self.params()
+
+    def source_of(self, key):
+        """(label, where the default of ``key`` comes from), or (None, None): ``sources``, unless it depends on more."""
+        return self.sources.get(key, (None, None))
+
+    def record_unknowns(self):
+        """What is not known about this part: ``unknowns``, and anything that depends on its values."""
+        return self.unknowns
+
+    def record(self):
+        """Every value of this part, where each came from, how true its model is and what is not known (CIR-6)."""
+        from .records import record
+        return record(self)
 
     def to_dict(self) -> dict:
         return {"kind": self.kind, "name": self.name, "nodes": dict(zip(self.terminals, self.nodes)),
@@ -94,6 +130,9 @@ class Resistor(Part):
     ohms: float = 1000.0
     kind = "resistor"
     terminals = ("a", "b")
+    units = {"ohms": ("Ω", "resistance")}
+    unknowns = ("Its tolerance is not known: the model takes the resistance as exact.",
+                "It does not warm up: its resistance stays the same however much heat it makes.")
     rating: Rating = field(default_factory=lambda: Rating(max_power=0.25, source="a common 1/4 W resistor"))
 
     def params(self):
@@ -122,6 +161,9 @@ class Switch(Part):
     terminals = ("a", "b")
     fidelity = "simplified"
     assumptions = "Closed is 0.01 ohms, open is a 1e12 ohm leak; it never bounces."
+    units = {"closed": ("", "closed"), "momentary": ("", "a push button")}
+    model_values = (("on_ohms", 0.01, "Ω", 0.01),)
+    unknowns = ("How much current its contacts can take is not known.",)
 
     def params(self):
         return {"closed": self.closed, "momentary": self.momentary}
@@ -145,6 +187,10 @@ class Potentiometer(Part):
     turn: float = 0.5
     kind = "potentiometer"
     terminals = ("a", "wiper", "b")
+    units = {"ohms": ("Ω", "end-to-end resistance"), "turn": ("", "turn, from end b to end a")}
+    sources = {"ohms": ("typical", "a common 10 kΩ knob"), "turn": ("ideal", "funground's default: half way")}
+    unknowns = ("Its tolerance is not known: the model takes the resistance as exact.",
+                "Its track is taken as perfectly even, with no wear and no crackle.")
     rating: Rating = field(default_factory=lambda: Rating(max_power=0.1, source="a small trimmer"))
 
     def params(self):
@@ -191,7 +237,17 @@ class LightSensor(Part):
     fidelity = "typical"
     assumptions = ("A GL5528-like LDR: R = 10 kilohms x (lux / 10)^-0.7, between 100 ohms and 1 megohm. It answers "
                    "light at once (a real one takes tens of milliseconds) and does not warm up.")
-    rating: Rating = field(default_factory=lambda: Rating(max_power=0.1, source="GL5528 datasheet (100 mW)"))
+    rating: Rating = field(default_factory=lambda: Rating(max_power=0.1, source="GL5528 datasheet (100 mW)",
+                                                         label="datasheet"))
+    units = {"lux": ("lux", "light on it"), "ohms_at_10_lux": ("Ω", "resistance at 10 lux"),
+             "gamma": ("", "gamma, how fast resistance falls with light"), "dark_ohms": ("Ω", "resistance in the dark")}
+    sources = {"lux": ("typical", "funground's default: a desk"),
+               "ohms_at_10_lux": ("datasheet", "GL5528 datasheet: 8 to 20 kΩ at 10 lux"),
+               "gamma": ("datasheet", "GL5528 datasheet: about 0.7"),
+               "dark_ohms": ("datasheet", "GL5528 datasheet: 1 MΩ in the dark")}
+    model_values = (("ohms_at_10_lux", 10, "kΩ", 10000.0), ("reference_lux", 10, "lux", 10.0),
+                    ("exponent", -0.7, "", -0.7), ("least_ohms", 100, "Ω", 100.0), ("dark_ohms", 1, "MΩ", 1e6))
+    unknowns = ("This cell's own curve is not known: cells of the same type differ.",)
 
     def params(self):
         return {"lux": self.lux, "ohms_at_10_lux": self.ohms_at_10_lux, "gamma": self.gamma,
@@ -217,15 +273,54 @@ class LightSensor(Part):
 
 @dataclass
 class VoltageSource(Part):
-    """A battery or a supply: holds ``volts`` between ``plus`` and ``minus``, behind ``ohms`` of its own."""
+    """A battery or a supply: holds ``volts`` between ``plus`` and ``minus``, behind ``ohms`` of its own.
+
+    A battery holds ``mah`` milliamp-hours; left out, a typical capacity for its voltage (``TYPICAL_BATTERIES``), if
+    there is one. The simulation never runs it down: ``Result.battery_life`` says how long it would last."""
     volts: float = 5.0
     ohms: float = 0.0                                  # 0: ideal; a short across it is then reported, not solved
+    mah: float | None = None
     kind = "battery"
     terminals = ("plus", "minus")
     branches = 1
+    units = {"volts": ("V", "voltage"), "ohms": ("Ω", "internal resistance"), "mah": ("mAh", "capacity")}
+    sources = {"ohms": ("ideal", "funground's default: none, an ideal source")}
+    unknowns = ("Its voltage is taken as steady: in the simulation it never sags or runs down as it empties.",)
 
     def params(self):
-        return {"volts": self.volts, "ohms": self.ohms}
+        if self.mah is None:
+            return {"volts": self.volts, "ohms": self.ohms}
+        return {"volts": self.volts, "ohms": self.ohms, "mah": self.mah}
+
+    def typical(self):
+        """(what it is, mAh) of a common battery of this voltage, or None (a supply has none)."""
+        return TYPICAL_BATTERIES.get(round(self.volts, 2)) if self.kind == "battery" else None
+
+    @property
+    def capacity_mah(self):
+        """Its capacity: ``mah`` when given, else the typical one for its voltage, else None (not known)."""
+        if self.mah is not None:
+            return self.mah
+        typical = self.typical()
+        return typical[1] if typical else None
+
+    def record_params(self):
+        found = self.params()
+        if self.mah is None and self.capacity_mah is not None:
+            found["mah"] = self.capacity_mah
+        return found
+
+    def source_of(self, key):
+        typical = self.typical()
+        if key == "mah" and typical:
+            return "typical", "%s, at a low steady draw" % typical[0]
+        return super().source_of(key)
+
+    def record_unknowns(self):
+        if self.kind == "battery" and self.capacity_mah is None:
+            return ("Its capacity is not known, so how long it lasts cannot be worked out: give it mah=.",
+                    ) + self.unknowns
+        return self.unknowns
 
     def stamp(self, s, x, t):
         p, n = self.nodes
@@ -254,6 +349,10 @@ class Diode(Part):
     nonlinear = True
     rating: Rating = field(default_factory=lambda: Rating(max_current=0.2, absolute_current=0.3,
                                                          source="1N4148-like small-signal diode"))
+    units = {"saturation": ("A", "saturation current Is"), "emission": ("", "emission coefficient n")}
+    sources = {"saturation": ("typical", "a 1N4148-like diode"), "emission": ("typical", "a 1N4148-like diode")}
+    model_values = (("thermal_volts", 26, "mV", THERMAL_VOLTAGE), ("native_knee_amps", 1, "A", 1.0))
+    unknowns = ("The voltage at which it breaks down backwards is not known: nothing here warns about it.",)
 
     def params(self):
         return {"saturation": self.saturation, "emission": self.emission}
@@ -312,6 +411,12 @@ class LED(Diode):
                    "proportional to current.")
     rating: Rating = field(default_factory=lambda: Rating(max_current=0.020, absolute_current=0.030,
                                                          source="a typical 5 mm LED"))
+    units = {"color": ("", "colour"), "forward_volts": ("V", "forward voltage at 10 mA")}
+    sources = {"color": ("typical", "funground's default"),
+               "forward_volts": ("typical", "a typical 5 mm LED of its colour")}
+    model_values = (("emission", 2, "", 2.0), ("fit_amps", 10, "mA", 0.010))
+    unknowns = ("How bright it is in light units is not known: only its share of the rated current.",
+                "This LED's own forward voltage is not known: LEDs of one colour differ.")
 
     def __post_init__(self):
         self.forward_volts = self.forward_volts or LED_FORWARD_VOLTS.get(self.color, 2.0)
@@ -344,6 +449,10 @@ class Capacitor(Part):
     kind = "capacitor"
     terminals = ("a", "b")
     fidelity = "ideal"
+    units = {"farads": ("F", "capacitance"), "start_volts": ("V", "voltage at the start")}
+    sources = {"start_volts": ("ideal", "funground's default: empty")}
+    model_values = (("step_error", 0.1, "%", 0.001),)
+    unknowns = ("Its tolerance and its leak are not known: the model takes it as exact and leak-free.",)
     assumptions = ("An ideal capacitor with no leak and no series resistance; Repath sizes the time steps so the "
                    "error in each stays under about 0.1 % (SPICE's usual tolerance). PWM into a capacitor: Repath's "
                    "steps do not stop at the pin's edges, so a small average current can be a few % off.")

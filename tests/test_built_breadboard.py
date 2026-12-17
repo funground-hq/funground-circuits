@@ -4,6 +4,7 @@ runs these too (the lesson files, where they are not copied, are skipped)."""
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 
 import pytest
@@ -16,6 +17,25 @@ from funground_circuits import parts as P
 LESSONS = Path(__file__).resolve().parent.parent / "examples" / "breadboard"
 DOCUMENTS = sorted(p for p in LESSONS.glob("*.json") if not p.name.endswith(".breadboard.json")) \
     if LESSONS.exists() else []
+
+
+def same(a, b):
+    """Two reports alike: the same keys, numbers equal to one part in 10^9 (a bigger circuit's nets can be solved in
+    another order, which moves the last digits), anything else equal."""
+    if set(a) != set(b):
+        return False
+    return all(math.isclose(a[k], b[k], rel_tol=1e-9, abs_tol=1e-15)
+               if isinstance(a[k], float) and isinstance(b[k], float) else a[k] == b[k] for k in a)
+
+
+def lesson(document):
+    """A lesson's circuit from its document; skipped on the native engine if only Repath solves one of its parts."""
+    try:
+        return fc.Circuit.from_dict(json.loads(document.read_text(encoding="utf-8")))
+    except ValueError as e:
+        if "repath engine only" in str(e):
+            pytest.skip("%s has a part only Repath solves" % document.name)
+        raise
 
 
 def night_light(lux=2.0):
@@ -74,12 +94,12 @@ def test_a_matching_breadboard_s_run_gives_identical_results():
     assert str(on_board).startswith("Run on the circuit the breadboard builds: the same as the document's.")
     a, b = uno2.now(), on_board.built.circuit.board.now()
     for p in c2.parts:                                  # every part's every reading, to the last bit
-        assert P.report(p, a.solution) == P.report(on_board.built.circuit[p.name], b.solution), p.name
+        assert same(P.report(p, a.solution), P.report(on_board.built.circuit[p.name], b.solution)), p.name
 
 
 @pytest.mark.parametrize("document", DOCUMENTS, ids=lambda p: p.stem)
 def test_every_lesson_s_breadboard_builds_its_document_s_circuit(document):
-    c = fc.Circuit.from_dict(json.loads(document.read_text(encoding="utf-8")))
+    c = lesson(document)
     built = bb.build(bb.Layout.load(bb.beside(str(document)), c))
     assert built.same, built.differences()
     assert [(p.name, p.nodes) for p in built.circuit.parts] == [(p.name, p.nodes) for p in c.parts]
@@ -87,12 +107,12 @@ def test_every_lesson_s_breadboard_builds_its_document_s_circuit(document):
     assert a.ok == b.ok and [str(q) for q in a.problems] == [str(q) for q in b.problems]
     for p in c.parts:
         if p.kind != "pin" and a.ok:
-            assert P.report(p, a.solution) == P.report(built.circuit[p.name], b.solution), p.name
+            assert same(P.report(p, a.solution), P.report(built.circuit[p.name], b.solution)), p.name
 
 
 @pytest.mark.parametrize("document", DOCUMENTS, ids=lambda p: p.stem)
 def test_every_lesson_s_built_circuit_steps_through_time_as_the_document_does(document):
-    c = fc.Circuit.from_dict(json.loads(document.read_text(encoding="utf-8")))
+    c = lesson(document)
     if c.board is None:
         pytest.skip("no board to drive")
     built = bb.build(bb.Layout.load(bb.beside(str(document)), c)).circuit
@@ -105,7 +125,7 @@ def test_every_lesson_s_built_circuit_steps_through_time_as_the_document_does(do
         assert a.ok == b.ok
         for p in c.parts:
             if a.ok:
-                assert P.report(p, a.solution) == P.report(built[p.name], b.solution), (k, p.name)
+                assert same(P.report(p, a.solution), P.report(built[p.name], b.solution)), (k, p.name)
 
 
 # --- a breadboard built wrong: the run shows the real mistake ---------------------------------------------------------

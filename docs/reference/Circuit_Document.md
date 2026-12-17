@@ -68,6 +68,7 @@ A knob on A0 of a Nano, as saved:
 | `mpu6050` | `vcc`, `gnd`, `sda`, `scl` | `pitch`, `roll`, `turn_x`, `turn_y`, `turn_z`, `celsius`, `ad0` |
 | `ssd1306` | `vcc`, `gnd`, `sda`, `scl` | `sa0` |
 | `ds3231` | `vcc`, `gnd`, `sda`, `scl` | `time` (the date and time held at `set_at`), `weekday`, `set_at`, `celsius` |
+| `rotary_encoder` | `vcc`, `gnd`, `clk`, `dt`, `sw` | `steps` (where the knob is, 4 a click), `pressed` (bool), `target` (where a turn in progress is going; left out when still) |
 | `battery` | `plus`, `minus` | `volts`, `ohms` (internal) |
 | `diode` | `anode`, `cathode` | `saturation` (A), `emission` |
 | `1n4007` | `anode`, `cathode` | as `diode` |

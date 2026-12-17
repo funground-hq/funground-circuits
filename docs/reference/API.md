@@ -55,6 +55,7 @@ before the values are the nets its ends join, in order.
 | `c.tmp36(vs, out, gnd, celsius=25.0, name=None)` | vs, out, gnd | a TMP36 temperature sensor (`TEMP1`, ...); Repath only |
 | `c.ultrasonic(vcc, trig, echo, gnd, distance_cm=100.0, name=None)` | vcc, trig, echo, gnd | an HC-SR04 distance sensor (`US1`, ...); `None` means nothing in range; Repath only |
 | `c.i2c_lcd(vcc, gnd, sda, scl, address=0x27, pullups=True, name=None)` | vcc, gnd, sda, scl | a 16×2 display on an I2C backpack (`LCD1`, ...), with its own 4.7 kΩ pull-ups unless `pullups=False`; a compiled sketch fills it (`firmware.run`); Repath only |
+| `c.rotary_encoder(vcc, gnd, clk, dt, sw, name=None)` | VCC, GND, CLK (A), DT (B), SW (push) | a rotary encoder module (`K1`...): `.turn(clicks, seconds=None)` turns it in the circuit's time, `.pressed` pushes the knob, `.clicks` and `.steps` say where it is |
 | `c.add(part, *nets)` *(developer)* | | any `Part` object |
 
 ```python
@@ -147,11 +148,14 @@ with `onboard_led`, the L light on D13.
 | `LiquidCrystal(board, rs, e, d4, d5, d6, d7)` | Arduino's LiquidCrystal on a simulated board: `begin(16, 2)`, `print(text_or_number)`, `write(code)`, `set_cursor(column, row)`, `clear()`, `home()`, `display()`/`no_display()`, `cursor()`/`no_cursor()`, `blink()`/`no_blink()`, `scroll_display_left()`/`right()`, `left_to_right()`/`right_to_left()`, `autoscroll()`/`no_autoscroll()`, `create_char(n, rows)`, `command(byte)`. It moves the pins as the library does and lets the board's time pass for each of its waits. Give 8 data pins for 8-bit mode |
 | `nano.shift_out(data, clock, value, bit_order="MSBFIRST")` | as Arduino's `shiftOut`: for each of the 8 bits, write `data`, then `clock` HIGH, then LOW. `"LSBFIRST"` sends bit 0 first |
 | `nano.volts(net)` | the voltage at any net now |
-| `nano.advance(seconds)` | move the circuit's time on (capacitors charge) |
+| `nano.advance(seconds)` | move the circuit's time on (capacitors charge; a turning encoder makes each change at its moment) |
 | `LiquidCrystal_I2C(board, address=0x27, columns=16, rows=2)` | the LiquidCrystal_I2C library on a simulated board (`from funground_circuits.liquid_crystal_i2c import LiquidCrystal_I2C`): `init()` or `begin(16, 2)`, `backlight()`, `no_backlight()`, and every call `LiquidCrystal` has (`print`, `set_cursor`, `clear`, `create_char`, ...). Each half byte is three I2C writes, with the library's waits as board time. `acknowledged` turns False if a write had no answer (`board.i2c_problem` says why) |
 | `nano.i2c_write(address, data)` | an I2C write to the device at `address`, as fg_link's `I2C W` and Arduino's `Wire`: for a device with registers, the first byte is the register to start at. True if acknowledged. A4 and A5 become pulled-up inputs, as `Wire.begin()` makes them |
 | `nano.i2c_read(address, count, register=None)` | `count` bytes from `address`, from `register` if given (written first), as fg_link's `I2C R`; None if nothing answered |
 | `nano.i2c_problem` | why the last I2C transfer got no answer, in words: no device at the address, its SDA and SCL not on A4 and A5, a line not resting HIGH (naming an unpowered module whose pull-ups drag it down), or the device not powered; or, when two devices share the address and both answered, that their answers were mixed |
+| `nano.track_encoder(clk, dt)` | count a rotary encoder's every change from now, as the Encoder library does on interrupts: +1 a change clockwise, 4 a click. Only pins 2 and 3 |
+| `nano.encoder_read(clk)` / `nano.encoder_write(clk, count=0)` | the count, as `knob.read()`; set it, as `knob.write(0)` |
+| `nano.encoder_missed(clk)` | changes that came too fast to tell which way (0 on interrupts, as here) |
 | `nano.now()` | solve for this moment without moving time; returns the Result (also `nano.result`) |
 | `nano.result` | the last `Result` |
 | `nano.pin(pin)` *(developer)* | the `Pin` part for a pin |

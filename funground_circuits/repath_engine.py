@@ -291,6 +291,8 @@ def netlist(circuit, capacitors_held, pins_switch):
             a, w, b = p.nodes
             upper, lower = p._halves()
             out += [_resistor(_inner(p, "upper"), a, w, upper), _resistor(_inner(p, "lower"), w, b, lower)]
+        elif isinstance(p, P.RotaryEncoder):          # CLK's and DT's pull-ups, and each closed contact to GND
+            out += [_resistor(_inner(p, what), a, b, ohms) for what, a, b, ohms in p.resistors()]
         elif isinstance(p, P.Switch):
             out.append(_resistor(p.name, *p.nodes, p.on_ohms if p.closed else 1.0 / P.GMIN))
         elif isinstance(p, P._Module):                 # a sensor module: its own draw, its output, any pull-up

@@ -182,11 +182,17 @@ the servo, since #26's servo has no ngspice model.
   2. **#64** (the case's fix, on `fc-s-020-case`) merges immediately after it, never before: it calls `translate` and
      pins CI's funground-solid to #66's commit `537b7da`. Then FC-S-020's case PR.
   3. #46 (CIR-27) and #47 (CIR-28) add their own `cylinder(..., x / 2)` calls (board holes, standoffs, pilots,
-     screws), many `.move`/`.turn` calls, and `Boards_and_Standoffs.md` names `.move`/`.turn`. Each needs the same fix
-     on top of #64 before it lands. Until then they work only with funground before #66.
-  4. When the stacks meet here, every case and board-body `cylinder` takes a diameter: #64's
-     `test_each_hole_measures_its_planned_diameter` measures holes with boxes only, so it fails on a half-size hole
-     where a probe made with `cylinder` would shrink with the hole and pass.
+     screws), many `.move`/`.turn` calls, and `Boards_and_Standoffs.md` names `.move`/`.turn`. Their fixes:
+     **#65** (into #46's branch; #64's change carried as one commit, not a merge of the case branch's later commits,
+     plus CIR-27's own) and **circuits #66** (into #47's branch; merges #65, plus CIR-28's upward screws). The full
+     order: funground #66, then #64, then #65, then circuits #66, each into its parent; then the case (FC-S-020),
+     #46 and #47 as before. Not to be confused: **funground #66** is D-222 itself; **circuits #66** is #47's fix.
+  4. When the stacks meet here, every case and board-body `cylinder` takes a diameter and nothing calls `.move` or
+     `.turn` on a solid (`knob.turn`, `meter.move` and `imu.turn` are parts, not solids, and stay). Three tests
+     measure round things from area and volume, never with `cylinder`, so a half-size hole fails them where a probe
+     made with `cylinder` would shrink with it and pass: #64's `test_each_hole_measures_its_planned_diameter`, #65's
+     `test_each_board_hole_standoff_pilot_and_screw_measures_its_diameter`, and circuits #66's
+     `test_every_post_pilot_board_hole_and_screw_in_the_closed_case_measures_its_diameter`.
 
 ## Checking a landing
 

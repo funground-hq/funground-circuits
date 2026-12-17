@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+import os
 
 import pytest
 
@@ -89,3 +90,32 @@ def test_pwm_through_an_rc_filter_agrees_with_ngspice():
         c.run(when - c.time)
         k = min(range(len(times)), key=lambda i: abs(times[i] - when))
         assert c["C1"].volts == pytest.approx(spice["f"][k], abs=0.01 * 5 * 64 / 255)
+
+
+# FC-S-034 (CIR-21): a transistor and a MOSFET, with the same model numbers in both ------------------------------------
+
+@pytest.mark.skipif(os.environ.get("FUNGROUND_CIRCUITS_ENGINE") == "native", reason="Repath only")
+@pytest.mark.parametrize("base_ohms", [1000, 100_000], ids=["saturated", "part-way on"])
+def test_an_npn_switch_agrees_with_ngspice(base_ohms):
+    c = circuits.Circuit()
+    c.battery("p", "GND", 5)
+    c.battery("in", "GND", 5)
+    c.resistor("in", "b", base_ohms)
+    c.resistor("p", "c", 100)
+    c.npn("c", "b", "GND")
+    spice = ngspice.operating_point(c)
+    r = c.solve()
+    for net in ("b", "c"):
+        assert r.v(net) == pytest.approx(spice[net], abs=0.002)
+
+
+@pytest.mark.skipif(os.environ.get("FUNGROUND_CIRCUITS_ENGINE") == "native", reason="Repath only")
+@pytest.mark.parametrize("gate", [5.0, 3.0], ids=["fully on", "part-way on"])
+def test_an_nmos_switch_agrees_with_ngspice(gate):
+    c = circuits.Circuit()
+    c.battery("p", "GND", 5)
+    c.battery("g", "GND", gate)
+    c.resistor("p", "d", 100)
+    c.nmos("d", "g", "GND")
+    spice = ngspice.operating_point(c)
+    assert c.solve().v("d") == pytest.approx(spice["d"], abs=0.002)

@@ -39,3 +39,6 @@ packages = ["funground_circuits"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# tests/ holds helpers the tests import (clock_fake.py); this finds them in every import mode, as the wheels
+# workflow runs pytest with --import-mode=importlib.
+pythonpath = ["tests"]

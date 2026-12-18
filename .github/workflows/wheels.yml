@@ -1,7 +1,7 @@
 # Release builds and publishing (FC-S-014). Every file that goes to PyPI is built and tested here; a run started by
 # hand (Actions, "wheels", Run workflow) then publishes them, once approved in the `pypi` environment. A pull request
-# that changes the release tooling itself builds and tests, and never publishes. macOS minutes cost about 10 times
-# Linux's, so nothing else runs this.
+# that changes the release tooling itself builds and tests once it has the `sprint-run` label (D-236, once a sprint), and
+# never publishes. macOS minutes cost about 10 times Linux's, so nothing else runs this.
 #
 #   funground-circuits          one pure-Python wheel and its sdist; it depends on funground-circuits-repath
 #   funground-circuits-repath   abi3 wheels (one per platform serves CPython 3.10 and later):
@@ -18,6 +18,7 @@ on:
   workflow_dispatch:
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, labeled]
     paths: [".github/workflows/wheels.yml", "tools/release/**", "rust/funground_circuits_repath/pyproject.toml",
             "rust/funground_circuits_repath/Cargo.toml", "rust/funground_circuits_repath/Cargo.lock"]
 
@@ -32,6 +33,8 @@ permissions:
 
 jobs:
   notices:
+    # Every other job needs this one, so this condition holds them all back until the label (D-236).
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'sprint-run')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

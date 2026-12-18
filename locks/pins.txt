@@ -1,0 +1,18 @@
+# Versions held for the circuits environment (S-488). funground's own dependencies first, at the versions funground's
+# CI tests with: a copy of the first block of funground's tests/constraints.txt. Keep the two equal.
+pygame-ce==2.5.8
+pycairo==1.29.1
+fonttools==4.66.0
+uharfbuzz==0.56.2
+skia-pathops==0.9.2
+svgelements==1.9.6
+pypdf==6.19.0
+
+# The test tools at funground's versions (S-488, 18 Dec 2026). Raise them on purpose.
+pillow==12.3.0
+pytest==9.1.1
+pytest-timeout==2.4.0
+
+# funground-solid's own requirements, for the night light's case, at the solid lock's versions.
+manifold3d==4.0.0
+numpy==2.5.5

@@ -1,0 +1,11 @@
+# The circuits environment: funground-circuits with its dev and bench extras, the Repath engine, and what the case
+# extra needs. funground and funground-solid are installed from funground's checkout (pip install --no-deps -e), so
+# they are left out; funground-solid's own requirements (manifold3d, numpy) are listed here instead.
+# funground-circuits-repath is not on PyPI: its wheel comes from the wheels workflow on main (D-235), kept in
+# %APPDATA%\funground\wheels; compile and install with --find-links pointing there.
+-c pins.txt
+-e ..[dev,bench]
+funground-circuits-repath==0.1.0
+pytest-timeout
+manifold3d
+numpy

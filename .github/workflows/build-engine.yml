@@ -1,0 +1,46 @@
+# Builds Repath's WebAssembly for Play (S-483, circuits in Play) and keeps it as a run artifact. It publishes nothing:
+# a person downloads the artifact, checks the sums and makes the release that funground-web's tools/build_runtime.py pins.
+# A hand-started run works only from main, so a pull request starts it by carrying the `build-engine` label.
+#
+# The artifact "repath-wasm" holds web/ (what the page loads: repath_wasm.js and repath_wasm_bg.wasm, with their .d.ts
+# files), node/ (for tools/pyodide), the licences, and SHA256SUMS over every file.
+# Rust comes from rust-toolchain.toml (FC-D-013); wasm-bindgen is pinned to the version Repath's Cargo.lock pins.
+
+name: build-engine
+
+on:
+  pull_request:
+    branches: [main]
+    types: [labeled, synchronize]
+
+concurrency:
+  group: build-engine-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  engine:
+    if: contains(github.event.pull_request.labels.*.name, 'build-engine')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install
+      - run: cargo install wasm-bindgen-cli --version 0.2.126 --locked
+      - run: tools/repath/build_wasm.sh "$RUNNER_TEMP/repath-wasm"
+      - name: Gather the files, the licences and the sums
+        run: |
+          mkdir -p repath-wasm/licences
+          cp -r "$RUNNER_TEMP/repath-wasm/web" "$RUNNER_TEMP/repath-wasm/node" repath-wasm/
+          cp third_party/repath/LICENSE repath-wasm/licences/LICENSE-repath-MIT.txt
+          cp rust/funground_circuits_repath/THIRD_PARTY_NOTICES.txt repath-wasm/licences/THIRD_PARTY_NOTICES.txt
+          (cd repath-wasm && find . -type f ! -name SHA256SUMS | sort | xargs sha256sum > SHA256SUMS)
+          cat repath-wasm/SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: repath-wasm
+          path: repath-wasm
+          if-no-files-found: error
+          retention-days: 30

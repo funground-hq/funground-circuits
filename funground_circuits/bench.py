@@ -86,6 +86,7 @@ class Bench:
         self.hover = None
         self._picked = None                             # the part last pointed at: a tall window shows only its row
         self._hits = None                               # what the mouse can point at in the diagram, as drawn
+        self._lines = {}                                # a sentence -> its lines, for the parts list
         self._layout, self._layout_revision, self._why = None, None, ""
         self._dragging = None
         self._holding = set()                           # sensors the mouse is holding active (a wave, a clap)
@@ -539,15 +540,25 @@ class Bench:
         used = {pin.net for pin in layout.pins}
         rows = [self.circuit[n] for n in layout.part_names()]
         rows += [p for p in self.circuit.parts if _is_pin(p) and p.nodes[0] in used]
+        shown = self._shown(rows)
         for p in rows:
-            h = self._row(p, x, y, w, limit=f.height - 12)
+            h = self._row(p, x, y, w, p is shown, limit=f.height - 12)
             if h is None:
                 return
             y += h + 6
         self._problem_lines(x, y, w)
 
-    def _row_text(self, p):
-        """What a row says of a part: where it connects, and the part's own explanation of what it is doing."""
+    def _shown(self, rows):
+        """The part whose row says what it is doing: the one pointed at, else the one last pointed at, else the first
+        LED (or the first part). Every row's sentence would be a screenful of text a frame, which Play draws slowly
+        (S-506, measured in docs/developer/Instruments.md)."""
+        for p in (self.hover, self._picked):
+            if p in rows:
+                return p
+        return next((p for p in rows if isinstance(p, P.LED)), rows[0])
+
+    def _connects(self, p):
+        """Where a part's ends are, in words."""
         ends = " to ".join(dict.fromkeys((p.nodes[0], p.nodes[-1]))) if not _is_pin(p) else ""
         if isinstance(p, P.Potentiometer):
             ends += ", wiper to " + p.nodes[1]
@@ -556,16 +567,17 @@ class Bench:
             ends = "joins the board to " + (", ".join(mine) if mine else "nothing")
         else:
             ends = "connects " + ends
-        said = self.result.explain(p.name) if self.result and self.result.ok else "Not solved."
-        return ends, said
+        return ends
 
-    def _row(self, p, x, y, w, limit=None):
+    def _row(self, p, x, y, w, shown=True, limit=None):
         """A part's row; returns its height (None, and nothing drawn, if it would pass ``limit``). Pointing at it marks
-        the part in the diagram too."""
-        ends, said = self._row_text(p)
-        lines = max(1, math.ceil(len(said) * 6.5 / (w - 20)))
+        the part in the diagram too. The row of the ``shown`` part says what it is doing, and its volts, current and
+        power."""
+        ends = self._connects(p)
+        said = self._wrapped(self.result.explain(p.name) if self.result and self.result.ok else "Not solved.",
+                             w - 20) if shown else []
         control = self._control(p)
-        h = 34 + 15 * lines + (16 if p is self.hover else 0) + (32 if control or isinstance(p, P.Switch) else 0)
+        h = 28 + (15 * len(said) + 22 if shown else 0) + (32 if control or isinstance(p, P.Switch) else 0)
         if limit is not None and y + h > limit:
             return None
         problems = self._problems_for(p)
@@ -586,13 +598,14 @@ class Bench:
         f.text(ends, name_end + 8, y + 18)
         f.fill(*INK)
         f.text_size(12)
-        f.text_box(said, x + 10, y + 26, w - 20, 15 * lines + 2)
-        if p is self.hover and self.result and self.result.ok:
+        for k, line in enumerate(said):
+            f.text(line, x + 10, y + 38 + 15 * k)
+        if shown and self.result and self.result.ok:
             r = P.report(p, self.result.solution)
             volts, amps = r.get("volts", 0.0), r.get("amps", 0.0)
             f.fill(90, 90, 90)
             f.text("%s · %s · %s" % (_si(volts, "V"), _si(amps, "A"), _si(r.get("watts", volts * amps), "W")),
-                   x + 10, y + 26 + 15 * lines + 14)
+                   x + 10, y + 38 + 15 * len(said))
         if control:
             self._slider(x, y, w, h, *control)
         elif isinstance(p, P.Switch):
@@ -601,6 +614,25 @@ class Bench:
             f.text("hold to press" if p.momentary else "click to switch", x + 10, y + h - 8)
         self._hits.append((p, (x, y, w, h)))
         return h
+
+    def _wrapped(self, text, width):
+        """``text`` broken into lines no wider than ``width`` at size 12. A sentence is measured once and kept: the
+        words are measured one by one, which costs more than drawing the line."""
+        key = (text, round(width))
+        lines = self._lines.get(key)
+        if lines is None:
+            if len(self._lines) > 200:
+                self._lines.clear()
+            f.text_size(12)
+            lines, line = [], ""
+            for word in text.split():
+                if line and f.text_width(line + " " + word) > width:
+                    lines.append(line)
+                    line = word
+                else:
+                    line = (line + " " + word).strip()
+            self._lines[key] = lines = lines + [line]
+        return lines
 
     def _problem_lines(self, x, y, w):
         if not (self.result and self.result.problems):

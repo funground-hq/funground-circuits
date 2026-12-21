@@ -222,6 +222,36 @@ def test_the_chart_remembers_when_each_output_pin_was_on_and_names_what_it_drive
     assert chart.on_runs(9.5)["D9"][0][0] == 4.0
 
 
+@pytest.mark.parametrize("scope", [["A0"], ["A0", "a"], {"A0": 512, "a": None, "D9": 2.5}, ["A0", "a", "D9", "5V"],
+                                   {"A0": 512, "a": 2, "D9": None, "5V": 1}])
+@pytest.mark.parametrize("width", [300, 636, 960])
+def test_no_text_of_the_chart_sits_on_its_plot_whatever_the_lines(scope, width):
+    from funground_circuits.chart import frame, height_for
+    c, nano = night_light()
+    n = len(scope)
+    top, panel = 40, D.Box(10, 40, width, height_for(n))
+    boxes = frame(panel.x, panel.y, panel.w, panel.h, n)
+    assert len(boxes.legend) == n
+    everything = boxes.boxes()
+    for k, a in enumerate(everything):
+        assert panel.x <= a.x and a.right <= panel.right and panel.y <= a.y and a.bottom <= panel.bottom
+        assert not any(a.overlaps(b) for b in everything[k + 1:]), (k, a)
+    assert boxes.plot.h >= 70 and boxes.plot.y >= boxes.band.bottom >= boxes.legend[-1].bottom
+    assert circuits.Bench(nano, scope=scope)._chart.lines()
+
+
+def test_a_part_is_named_in_plain_words_beside_its_code_name():
+    import funground_circuits.bench as B
+    c, nano = night_light()
+    c.button("D2", "GND")
+    c.potentiometer("5V", "A1", "GND")
+    said = {p.name: B._plain_name(p) for p in D.learner_parts(c)}
+    assert said == {"LDR1": "light sensor", "R1": "resistor", "R2": "resistor", "LED1": "yellow LED",
+                    "BTN1": "push button", "POT1": "knob"}
+    assert B._plain_name(c.capacitor("D3", "GND", 1e-6)) == "capacitor"
+    assert B._plain_name(c.tmp36("5V", "A2", "GND")) == "temperature sensor"
+
+
 # --- drawing ---------------------------------------------------------------------------------------------------------
 NIGHT_SKETCH = '''
 import funground as f

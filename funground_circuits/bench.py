@@ -37,6 +37,8 @@ from . import hd44780
 from . import parts as P
 from .board import Nano, Pin, Supply
 from .chart import ADC_TOP, Chart, counts
+from .chart import frame as chart_frame
+from .chart import height_for as chart_height
 from .circuit import _si
 from .display import DISPLAY, LETTERS, FourDigitDisplay
 from .instruments import BOARD, Voltmeter, flow, ground_first
@@ -44,7 +46,6 @@ from .scope import Scope
 
 CARD_W, CARD_H, GAP = 196, 124, 12
 LIST_WIDTH = 250                                        # the parts list's least width beside the diagram
-CHART_H = 120                                           # the chart under the diagram
 DOTS_MIN_AMPS = 5e-5                                    # under 50 microamps the current is not shown moving
 DOT_EDGES, DOT_SPEEDS = (1e-3, 1e-2), (24, 56, 110)     # pixels a second: under 1 mA slow, under 10 mA, then fast
 DOT_SPACING, MAX_DOTS = 18, 60
@@ -359,8 +360,9 @@ class Bench:
         below = top + layout.height * s + 10
         shown = layout.width * s if wide else f.width - 32
         if self.scope:
-            self._scope(left, below, shown, CHART_H)
-            below += CHART_H + 10
+            height = chart_height(len(self.scope.nets))
+            self._scope(left, below, shown, height)
+            below += height + 10
         if wide:
             self._parts_list(layout, left + shown + 16, top, f.width - (left + shown + 16) - 16)
         else:
@@ -419,7 +421,10 @@ class Bench:
             f.text_style("normal")
             f.fill(*FAINT)
             f.text_size(11)
-            f.text(_value_label(p), tx, box.y + 30)
+            plain, value = _plain_name(p), _value_label(p)
+            f.text(plain, tx, box.y + 29)
+            if value and value != plain:                # "yellow LED" says it already
+                f.text(value, tx, box.y + 44)
         elif kind == "volts" and self.result and self.result.ok:
             f.fill(colors.get(item.name, INK))
             f.text_style("bold")
@@ -578,7 +583,7 @@ class Bench:
         said = self._wrapped(self.result.explain(p.name) if self.result and self.result.ok else "Not solved.",
                              w - 20) if shown else []
         control = self._control(p)
-        h = 28 + (15 * len(said) + 22 if shown else 0) + (32 if control or isinstance(p, P.Switch) else 0)
+        h = 42 + (15 * len(said) + 22 if shown else 0) + (32 if control or isinstance(p, P.Switch) else 0)
         if limit is not None and y + h > limit:
             return None
         problems = self._problems_for(p)
@@ -596,17 +601,18 @@ class Bench:
         f.text_style("normal")
         f.fill(*FAINT)
         f.text_size(11)
-        f.text(ends, name_end + 8, y + 18)
+        f.text(_plain_name(p) if not _is_pin(p) else "pin", name_end + 8, y + 18)
+        f.text(ends, x + 10, y + 32)
         f.fill(*INK)
         f.text_size(12)
         for k, line in enumerate(said):
-            f.text(line, x + 10, y + 38 + 15 * k)
+            f.text(line, x + 10, y + 52 + 15 * k)
         if shown and self.result and self.result.ok:
             r = P.report(p, self.result.solution)
             volts, amps = r.get("volts", 0.0), r.get("amps", 0.0)
             f.fill(90, 90, 90)
             f.text("%s · %s · %s" % (_si(volts, "V"), _si(amps, "A"), _si(r.get("watts", volts * amps), "W")),
-                   x + 10, y + 38 + 15 * len(said))
+                   x + 10, y + 52 + 15 * len(said))
         if control:
             self._slider(x, y, w, h, *control)
         elif isinstance(p, P.Switch):
@@ -1280,6 +1286,8 @@ class Bench:
         f.fill(24, 28, 34)
         f.rect(x, y, w, h, 8)
         lines = self._chart.lines()
+        frame = chart_frame(x, y, w, h, len(lines))
+        plot = frame.plot
         top = max([5.0] + [v for ln in lines if not ln.analog for _, v in self.scope.trace(ln.net)]
                   + [ln.limit for ln in lines if not ln.analog and ln.limit is not None])
 
@@ -1288,16 +1296,23 @@ class Bench:
 
         f.stroke(55, 62, 72)
         for k in range(1, 5):
-            f.line(x + 8, y + h * k / 5, x + w - 8, y + h * k / 5)
+            f.line(plot.x, plot.y + plot.h * k / 5, plot.right, plot.y + plot.h * k / 5)
         for t in self.scope.divisions():                # the time base's grid: fixed times, scrolling left
             gx = self._scope_x(t, x, w)
-            f.line(gx, y + 6, gx, y + h - 6)
-        self._on_times(x, y, w, h)
+            f.line(gx, plot.y, gx, plot.bottom)
+        self._on_times(x, w, frame)
         for k, line in enumerate(lines):
             color = TRACE_COLORS[k % len(TRACE_COLORS)]
             if line.limit is not None:
-                self._dashed(color, x + 8, x + w - 8, y + h - 10 - (h - 20) * height(line, line.limit))
+                self._dashed(color, plot.x, plot.right, plot.bottom - plot.h * height(line, line.limit))
             trace = self.scope.trace(line.net)
+            text = "%s  %s" % (line.name, self._reading(line, trace[-1][1])) if trace else line.name
+            if line.limit is not None:
+                text += "   (limit %s)" % self._worded(line, line.limit)
+            f.no_stroke()
+            f.fill(color)
+            f.text_size(12)
+            f.text(text, frame.legend[k].x + 4, frame.legend[k].bottom - 4)
             if len(trace) < 2:
                 continue
             end = trace[-1][0]
@@ -1306,22 +1321,16 @@ class Bench:
             f.no_fill()
             f.begin_shape()
             for t, v in trace:
-                f.vertex(x + 8 + (w - 16) * (1 - (end - t) / self.scope.seconds),
-                         y + h - 10 - (h - 20) * height(line, self._chart.value(line, v)))
+                f.vertex(plot.x + plot.w * (1 - (end - t) / self.scope.seconds),
+                         plot.bottom - plot.h * height(line, self._chart.value(line, v)))
             f.end_shape()
-            f.no_stroke()
-            f.fill(color)
-            f.text_size(12)
-            text = "%s  %s" % (line.name, self._reading(line, trace[-1][1]))
-            if line.limit is not None:
-                text += "   (limit %s)" % self._worded(line, line.limit)
-            f.text(text, x + 12, y + 18 + 16 * k)
+        f.no_stroke()
         f.fill(150, 155, 165)
         f.text_size(10)
         f.text_align("right", "baseline")
         ranges = (["0 to %d" % ADC_TOP] if any(ln.analog for ln in lines) else []) + (
             ["%g V top" % top] if any(not ln.analog for ln in lines) else [])
-        f.text("%s · %s" % (" · ".join(ranges), self.scope.label()), x + w - 10, y + h - 6)
+        f.text("%s · %s" % (" · ".join(ranges), self.scope.label()), frame.scale.right - 2, frame.scale.bottom - 3)
         f.text_align("left", "baseline")
         self._scope_cursors(x, y, w, h)
 
@@ -1339,8 +1348,10 @@ class Bench:
         for x in range(int(x0), int(x1) - 6, 12):
             f.line(x, y, x + 6, y)
 
-    def _on_times(self, x, y, w, h):
-        """Behind the lines, a band for each stretch an output pin was on, named after what it drives."""
+    def _on_times(self, x, w, frame):
+        """Behind the lines, a band for each stretch an output pin was on, named after what it drives; its name goes in
+        the strip above the plot, at the band's own x."""
+        plot, strip = frame.plot, frame.band
         last = self.scope.last_time
         if last is None:
             return
@@ -1350,16 +1361,16 @@ class Bench:
             part = next((p for p in self.circuit.parts if p.name == driven), None)
             rgb = LED_COLORS.get(getattr(part, "color", None), (255, 215, 0))
             for a, b in runs:
-                x0, x1 = max(x + 8, self._scope_x(a, x, w)), self._scope_x(b, x, w)
+                x0, x1 = max(plot.x, self._scope_x(a, x, w)), min(plot.right, self._scope_x(b, x, w))
                 if x1 <= x0:
                     continue
                 f.fill(*rgb, 70)
-                f.rect(x0, y + 6, x1 - x0, h - 12)
-                if x1 - x0 > 70:
+                f.rect(x0, plot.y, x1 - x0, plot.h)
+                if x1 - x0 > 60:
                     f.fill(*rgb)
                     f.text_size(11)
                     f.text_align("center", "baseline")
-                    f.text("%s on" % driven, (x0 + x1) / 2, y + h - 14)
+                    f.text("%s on" % driven, (x0 + x1) / 2, strip.bottom - 3)
                     f.text_align("left", "baseline")
 
     def _scope_x(self, t, x, w):
@@ -1506,6 +1517,26 @@ def _kind_label(p, board="Nano"):
             "pixel_ring": "WS2812B pixel ring",
             "rc522": "RC522 card reader",
             "vs1838b": "infrared receiver"}.get(p.kind, p.kind.replace("_", " "))
+
+
+def _plain_name(p):
+    """What a part is, in plain words, for a learner who sees only its code name ("R1"): "resistor", "yellow LED",
+    "light sensor". A part kind with no words of its own is called by its kind."""
+    if isinstance(p, P.LED):
+        return "%s LED" % p.color
+    if isinstance(p, P.Resistor):
+        return "resistor"
+    if isinstance(p, P.Potentiometer):
+        return "knob"
+    if isinstance(p, P.LightSensor):
+        return "light sensor"
+    if isinstance(p, P.Switch):
+        return "push button" if p.momentary else "switch"
+    if isinstance(p, P.Capacitor):
+        return "capacitor"
+    if isinstance(p, P.VoltageSource):
+        return "battery"
+    return _kind_label(p)
 
 
 def _value_label(p):

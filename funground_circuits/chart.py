@@ -16,7 +16,7 @@ from dataclasses import dataclass
 
 from . import parts as P
 from .board import PIN_MODEL, Pin
-from .diagram import learner_parts
+from .diagram import Box, learner_parts
 from .solver import GROUND_NAMES
 
 ADC_TOP = 2 ** PIN_MODEL["adc_bits"] - 1          # what an analog pin reads at most: 1023
@@ -32,6 +32,40 @@ class Line:
     @property
     def unit(self):
         return "" if self.analog else "V"
+
+
+LEGEND_ROW, BAND_ROW, SCALE_ROW, MARGIN, PLOT_MIN = 16, 14, 16, 8, 70      # pixels of the panel's parts
+
+
+@dataclass(frozen=True)
+class Frame:
+    """Where the chart's parts go in its panel, so no text sits on a line: a row for the name of each line at the top,
+    a strip for the shaded time's label, the ``plot`` where the lines and the shading are drawn, and a row under it
+    for the scale."""
+    legend: tuple
+    band: Box
+    plot: Box
+    scale: Box
+
+    def boxes(self):
+        return [*self.legend, self.band, self.plot, self.scale]
+
+
+def height_for(lines, plot=80):
+    """The panel's height for ``lines`` lines and a plot ``plot`` high."""
+    return MARGIN + LEGEND_ROW * lines + BAND_ROW + plot + SCALE_ROW + MARGIN // 2
+
+
+def frame(x, y, w, h, lines):
+    """The ``Frame`` of a panel of w x h at (x, y) for ``lines`` lines (at least one row, whatever the circuit)."""
+    inner = w - 2 * MARGIN
+    legend = tuple(Box(x + MARGIN, y + MARGIN + LEGEND_ROW * k, inner, LEGEND_ROW) for k in range(max(1, lines)))
+    band_top = legend[-1].bottom
+    plot_top = band_top + BAND_ROW
+    scale_top = y + h - MARGIN // 2 - SCALE_ROW
+    return Frame(legend, Box(x + MARGIN, band_top, inner, BAND_ROW),
+                 Box(x + MARGIN, plot_top, inner, max(PLOT_MIN, scale_top - plot_top)),
+                 Box(x + MARGIN, scale_top, inner, SCALE_ROW))
 
 
 def counts(volts):

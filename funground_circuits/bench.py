@@ -601,7 +601,8 @@ class Bench:
         f.text_style("normal")
         f.fill(*FAINT)
         f.text_size(11)
-        f.text(_plain_name(p) if not _is_pin(p) else "pin", name_end + 8, y + 18)
+        if not _is_pin(p):                              # "pin A0" is plain already
+            f.text(_plain_name(p), name_end + 8, y + 18)
         f.text(ends, x + 10, y + 32)
         f.fill(*INK)
         f.text_size(12)

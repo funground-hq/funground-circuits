@@ -88,8 +88,8 @@ about 10 lux". The solver agrees: searching for where the reading crosses 512 la
 
 ```python
 def draw():
-    light = nano.analog_read("A0")             # circuit → code: measure a voltage
-    nano.write(9, 1 if light < DARK else 0)    # code → circuit: drive a pin
+    light = uno.analog_read("A0")             # circuit → code: measure a voltage
+    uno.write(9, 1 if light < DARK else 0)    # code → circuit: drive a pin
 ```
 
 ```

@@ -97,8 +97,8 @@ simulated version of a wire that has slipped out of its hole. Often it is a typi
          R1
 ```
 
-Build it: `c = circuits.Circuit(); nano = circuits.Nano(c); c.resistor("A0", "x", 10_000)`, then
-`nano.analog_read("A0")`. Among the problems:
+Build it: `c = circuits.Circuit(); uno = circuits.Uno(c); c.resistor("A0", "x", 10_000)`, then
+`uno.analog_read("A0")`. Among the problems:
 
 ```
 A0 is not joined to anything that sets its voltage (an open circuit). A meter there reads whatever it picks up.
@@ -158,7 +158,7 @@ Voltages are always measured from somewhere. Without a **ground**, the solver ca
    "backwards", and join `"loose"` to an LED going to GND. Run it again. No borders.
 2. **Make a typing mistake.** Write `"gnd"` for one end and `"GND"` for another. Both are taken as ground, so it
    still works. Now try `"Gnd"`: that is just a net name, and you get an `open` problem.
-3. **Short the board.** Add `c.switch("D9", "GND", closed=True)` to a new Nano with pin 9 HIGH. The pin gives
+3. **Short the board.** Add `c.switch("D9", "GND", closed=True)` to a new Uno with pin 9 HIGH. The pin gives
    200 mA, five times its absolute maximum.
 
 ## Islands

@@ -63,7 +63,7 @@ If a lead is on a **floating** net, the card shows a dash and says so. No number
 To put a voltmeter on your own bench:
 
 ```python
-bench = circuits.Bench(nano, scope=["A0"], voltmeter=("A0", "GND"))
+bench = circuits.Bench(uno, scope=["A0"], voltmeter=("A0", "GND"))
 ```
 
 ## Instrument 3: the scope's cursor and marker

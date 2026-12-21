@@ -2,7 +2,7 @@
 
 *Circuits · 20 minutes*
 
-**You will** blink an LED from code on a simulated Arduino Nano, and work out the resistor it needs.
+**You will** blink an LED from code on a simulated Arduino Uno, and work out the resistor it needs.
 
 **Open it:** [the example, `02_bench_led.py`](../../examples/02_bench_led.py)
 
@@ -20,13 +20,13 @@ The LED glows for half a second, then goes dark for half a second, again and aga
 **V** (voltage), **I** (current) and **P** (power). The dark panel on the right is a **scope**: a graph of voltage
 against time. Its two lines go up and down together, like steps. Point at a card to read about it.
 
-Two cards you did not add: **pin D13** and **L**. The Nano has its own small orange light, called L, joined to pin 13.
+Two cards you did not add: **pin D13** and **L**. The Uno has its own small orange light, called L, joined to pin 13.
 It stays dark here because nothing switches pin 13 on.
 
 ## The circuit
 
 ```
-     inside the Nano                    on your bench
+     inside the Uno                     on your bench
    ┌──────────────────────┐
    │  5 V or 0 V ─/\/\/\─ │── D9 ───/\/\/\/\──── a ────▶|──── GND
    │              25 Ω    │          R1 220 Ω         LED1 (red)
@@ -35,20 +35,20 @@ It stays dark here because nothing switches pin 13 on.
 
 ```python
 c = circuits.Circuit("An LED on pin 9")
-nano = circuits.Nano(c)
+uno = circuits.Uno(c)
 c.resistor("D9", "a", 220)
 c.led("a", "GND", color="red")
 ```
 
-Once there is a `Nano`, the net names `"D2"` to `"D13"`, `"A0"` to `"A7"`, `"5V"`, `"3V3"` and `"GND"` are its
+Once there is a `Uno`, the net names `"D2"` to `"D13"`, `"A0"` to `"A5"`, `"5V"`, `"3V3"` and `"GND"` are its
 pins. Writing `"D9"` joins the resistor to pin 9.
 
 ## What a pin is
 
 A **pin** is one of the board's metal legs. When code makes a pin an **output**, it becomes a tiny power supply:
 
-- `nano.write(9, 1)` sets it **HIGH**: about 5 V.
-- `nano.write(9, 0)` sets it **LOW**: 0 V.
+- `uno.write(9, 1)` sets it **HIGH**: about 5 V.
+- `uno.write(9, 0)` sets it **LOW**: 0 V.
 
 It is not a perfect 5 V. Inside the chip there is a little resistance, about **25 Ω**, between the 5 V and the pin.
 The more current you take, the more the voltage at the pin sags. That is why the D9 card reads 4.69 V and not 5 V.
@@ -56,7 +56,7 @@ The more current you take, the more the voltage at the pin sags. That is why the
 The line in `draw()` that blinks it:
 
 ```python
-nano.write(9, f.frame_count // 30 % 2)       # on for half a second, off for half a second
+uno.write(9, f.frame_count // 30 % 2)       # on for half a second, off for half a second
 ```
 
 `f.frame_count // 30` counts up by one every 30 frames, and `% 2` turns that into 0, 1, 0, 1… At 60 frames a second,

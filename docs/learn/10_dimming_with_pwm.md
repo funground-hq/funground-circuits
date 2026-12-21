@@ -44,9 +44,9 @@ light, and looks like a dimmer LED.
 ## The code
 
 ```python
-knob = nano.analog_read("A0")     # 0 to 1023
+knob = uno.analog_read("A0")     # 0 to 1023
 level = knob // 4                 # 0 to 255
-nano.analog_write(9, level)
+uno.analog_write(9, level)
 ```
 
 `analog_write(pin, value)` takes 0 to 255. The pin is on for value ÷ 255 of each period: 153 ÷ 255 = 60 %. 0 is
@@ -54,9 +54,9 @@ always off and 255 always on. On a real Arduino this is `analogWrite(9, level)`:
 
 `//` divides and drops what is left over, so 614 // 4 is 153. It squeezes 0 to 1023 into 0 to 255.
 
-Only some pins can do PWM. On a Nano they are **3, 5, 6, 9, 10 and 11** (marked ~ on the board). Pins 5 and 6
-switch about 980 times a second, and the others about 490. Try `nano.analog_write(4, 100)` and you get an error that
-says so. `nano.write(9, 1)` stops the PWM, as `digitalWrite` does on a real board.
+Only some pins can do PWM. On an Uno they are **3, 5, 6, 9, 10 and 11** (marked ~ on the board). Pins 5 and 6
+switch about 980 times a second, and the others about 490. Try `uno.analog_write(4, 100)` and you get an error that
+says so. `uno.write(9, 1)` stops the PWM, as `digitalWrite` does on a real board.
 
 ## Why not just use a lower voltage?
 
@@ -98,7 +98,7 @@ A capacitor (lesson 6) can turn PWM into a steady voltage. Put a resistor and a 
 ```python
 c.resistor("D9", "f", 10_000)
 c.capacitor("f", "GND", 10e-6)    # time constant: 10,000 × 0.00001 = 0.1 s
-nano.analog_write(9, 64)          # 25 %
+uno.analog_write(9, 64)          # 25 %
 ```
 
 The capacitor fills during each "on" and empties a little during each "off". It is far too slow (0.1 s) to follow

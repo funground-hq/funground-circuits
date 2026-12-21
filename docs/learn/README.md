@@ -49,7 +49,7 @@ Short of time, or want a goal? [The learner ladder](ladder/README.md) takes one 
 | 5 | [Buttons and pull-ups](05_buttons_and_pull_ups.md) | Floating inputs, and why LOW can mean pressed | 20 |
 | 6 | [Capacitors take time](06_capacitors_take_time.md) | Charging curves and the time constant | 20 |
 | 7 | [When things go wrong](07_when_things_go_wrong.md) | The six kinds of problem the solver reports | 20 |
-| 8 | [Board lessons without a board](08_board_lessons_without_a_board.md) | funground's board lessons on a simulated Nano | 20 |
+| 8 | [Board lessons without a board](08_board_lessons_without_a_board.md) | funground's board lessons on a simulated Uno | 20 |
 | 9 | [How true is it?](09_how_true_is_it.md) | What the models leave out, and why that is fine | 15 |
 | 10 | [Dimming with PWM](10_dimming_with_pwm.md) | Switching fast to dim an LED; averages and peaks | 20 |
 | 11 | [Measuring](11_measuring.md) | Current arrows, a voltmeter, the scope's cursor; measuring τ | 20 |

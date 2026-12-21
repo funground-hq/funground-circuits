@@ -2,7 +2,7 @@
 
 *Circuits · 20 minutes*
 
-**You will** run funground's board lessons, unchanged, against a simulated Nano, and see what the simulated board
+**You will** run funground's board lessons, unchanged, against a simulated Uno, and see what the simulated board
 can and cannot do.
 
 **Open it:** [the example, `08_board_lesson_simulated.py`](../../examples/08_board_lesson_simulated.py)
@@ -30,9 +30,9 @@ This is funground's board lesson 4, "Make a knob from a pencil line". On a real 
 pencil and slide a wire along it. Here, the pencil strip is a simulated potentiometer, turned 60 % of the way:
 
 ```python
-bench_circuit = circuits.Circuit("lesson 4 on a simulated Nano")
+bench_circuit = circuits.Circuit("lesson 4 on a simulated Uno")
 bench_circuit.potentiometer("5V", "A0", "GND", turn=0.6)
-circuits.plug_in(circuits.Nano(bench_circuit))
+circuits.plug_in(circuits.Uno(bench_circuit))
 ```
 
 60 % of 5 V is 3.0 V, and 3.0 × 1024 ÷ 5 = 614.4, so A0 reads **614**, as in lesson 3. The colour is
@@ -60,12 +60,12 @@ All the replies above come from the simulated board, which answers the same way 
 ## How it works: `plug_in`
 
 On a real computer, `board.py` opens the cable with **pyserial**, a Python package imported as `serial`.
-`circuits.plug_in(nano)` puts a stand-in `serial` module in its place. Its "cable" leads to the simulated Nano,
+`circuits.plug_in(uno)` puts a stand-in `serial` module in its place. Its "cable" leads to the simulated Uno,
 which answers in line_link. So `board.connect("COM4")` finds a board, and `board.read("A0")` gets a number the solver
 worked out. Not a line of the lesson changes. That is why the four new lines come **before** `import board`.
 
 ```
-   the lesson sketch ─▶ board.py ─▶ "serial" ─▶ LineLink ─▶ Nano ─▶ the circuit, solved
+   the lesson sketch ─▶ board.py ─▶ "serial" ─▶ LineLink ─▶ Uno ─▶ the circuit, solved
                         (unchanged)  (plug_in)   (line_link)
 ```
 
@@ -73,10 +73,10 @@ worked out. Not a line of the lesson changes. That is why the four new lines com
 
 The other lessons work the same way. Build the circuit the lesson expects, `plug_in`, then run the lesson's own code.
 
-1. **The light (board lesson 2).** The board's own L light is already part of every simulated Nano. To light one
+1. **The light (board lesson 2).** The board's own L light is already part of every simulated Uno. To light one
    of your own as well, add `bench_circuit.resistor("D13", "x", 330)` and
    `bench_circuit.led("x", "GND", color="green", name="mine")`.
-   After a click sends `LED 1`, "mine" carries 7.73 mA and L carries 2.75 mA. Pin D13 gives both: 10.5 mA.
+   After a click sends `LED 1`, "mine" carries 7.92 mA, and pin D13 gives just that. L takes nothing from the pin, because on an Uno a buffer drives it (see lesson 12).
 2. **The wire (board lesson 3).** Add `bench_circuit.switch("D2", "GND", name="wire")`. Set
    `bench_circuit["wire"].closed = True` from your code (say, while a key is held) and the board sends `WIRE 1`;
    the lesson's circle turns green.
@@ -84,16 +84,16 @@ The other lessons work the same way. Build the circuit the lesson expects, `plug
 
 ## What the simulated board can and cannot do
 
-The simulated Nano has the same chip as an Arduino Uno (the ATmega328P), and its pins behave like a real one's on
+The simulated Uno is a model of the Arduino Uno (the ATmega328P chip), and its pins behave like a real one's on
 the outside: outputs sag under load, inputs have thresholds, pull-ups, a 10-bit ADC. But it is not a real board.
 
-| | Simulated Nano | Real Uno or Nano |
+| | Simulated Uno | Real Uno or Nano |
 |---|---|---|
 | Runs line_link's commands | yes, written again in Python | yes, the C++ firmware |
 | Runs any other Arduino program | no | yes |
-| Analogue pins | A0 to A7 in Python; A0 to A5 through line_link | Uno A0 to A5; Nano A0 to A7 |
+| Analogue pins | A0 to A5, in Python and through line_link | Uno A0 to A5; Nano A0 to A7 |
 | Pin outputs | 5 V or 0 V behind 25 Ω | close to that, but curved, and varies by chip |
-| PWM (`analogWrite`, dimming) | `nano.analog_write` in Python (lesson 10); not through line_link | yes |
+| PWM (`analogWrite`, dimming) | `uno.analog_write` in Python (lesson 10); not through line_link | yes |
 | Timing | the circuit's clock; no baud rate, no 2-second restart | real time, a USB cable at 115200 baud |
 | Button bounce, noise | none | yes; line_link waits 20 ms for a wire to settle |
 | Damage | warns, never breaks | a pin pushed too hard can die |

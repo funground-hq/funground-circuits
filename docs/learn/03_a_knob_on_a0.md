@@ -2,7 +2,7 @@
 
 *Circuits · 15 minutes*
 
-**You will** turn a knob on the bench and watch the Nano turn a voltage into a number from 0 to 1023.
+**You will** turn a knob on the bench and watch the Uno turn a voltage into a number from 0 to 1023.
 
 **Open it:** [the example, `03_knob_colour.py`](../../examples/03_knob_colour.py)
 
@@ -66,14 +66,14 @@ A current goes down the whole strip all the time: 5 V ÷ 10 kΩ = 0.5 mA. You ca
 
 ## How it works: from volts to a number
 
-Pin **A0** is an **analogue input**: a measuring pin. Inside the Nano's chip is an **ADC** (analogue-to-digital
+Pin **A0** is an **analogue input**: a measuring pin. Inside the Uno's chip is an **ADC** (analogue-to-digital
 converter). It turns a voltage from 0 to 5 V into a whole number from 0 to 1023:
 
 ```
    reading = whole part of ( volts × 1024 ÷ 5 ),  never more than 1023
 ```
 
-`nano.analog_read("A0")` gives you that number, just as `analogRead(A0)` does on a real board.
+`uno.analog_read("A0")` gives you that number, just as `analogRead(A0)` does on a real board.
 
 | Knob turned | Wiper voltage | A0 reads |
 |---|---|---|

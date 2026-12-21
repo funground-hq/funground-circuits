@@ -24,7 +24,7 @@ and reads 1. Each time you press, the count goes up by one, however long you hol
 ## The circuit
 
 ```
-              inside the Nano
+              inside the Uno
            ┌──────────────────┐
            │   5 V            │
            │    │             │
@@ -39,7 +39,7 @@ and reads 1. Each time you press, the count goes up by one, however long you hol
 
 ```python
 c.button("D2", "GND")
-nano.mode(2, "input_pullup")
+uno.mode(2, "input_pullup")
 ```
 
 ## How it works: inputs that float
@@ -63,8 +63,8 @@ D2 is not joined to anything that sets its voltage (an open circuit). A meter th
 
 ## How it works: the pull-up
 
-The cure is a resistor from the pin **up** to 5 V: a **pull-up resistor**. The Nano has one inside every pin. You
-switch it on with `nano.mode(2, "input_pullup")`, the same as `pinMode(2, INPUT_PULLUP)` on a real board. In the
+The cure is a resistor from the pin **up** to 5 V: a **pull-up resistor**. The Uno has one inside every pin. You
+switch it on with `uno.mode(2, "input_pullup")`, the same as `pinMode(2, INPUT_PULLUP)` on a real board. In the
 model it is 35 kΩ (the chip's datasheet says somewhere from 20 to 50 kΩ).
 
 | Button | What decides D2 | D2 voltage | `digital_read(2)` |
@@ -87,7 +87,7 @@ stray electricity.
 With a pull-up, the button reads **backwards**: 0 when pressed, 1 when not. So the sketch says:
 
 ```python
-down = nano.digital_read(2) == 0           # LOW means pressed
+down = uno.digital_read(2) == 0           # LOW means pressed
 ```
 
 How does the pin decide 1 or 0? Above 3.0 V it reads 1. Below 1.5 V it reads 0. In between, it keeps whatever it

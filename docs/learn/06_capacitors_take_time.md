@@ -81,7 +81,7 @@ its 25 Ω inside.
 ## How it works: the circuit's own clock
 
 ```python
-nano.write(9, int(c.time // 2) % 2 == 0)  # the circuit's own clock, not the frame count
+uno.write(9, int(c.time // 2) % 2 == 0)  # the circuit's own clock, not the frame count
 ```
 
 In lesson 2 the LED blinked by **frames**. Here the pin switches by `c.time`, the **circuit's own time** in seconds.
@@ -109,7 +109,7 @@ HIGH for two seconds, then LOW for two.
   between D9 and A0.
 - **The curve stops.** The circuit is paused. Press **Space**.
 - **`c.solve()` gives 5 V at once.** `solve()` answers "what happens after a very long time", with every capacitor
-  full. To see time pass, the bench uses `run()` (and `nano.advance()`) instead.
+  full. To see time pass, the bench uses `run()` (and `uno.advance()`) instead.
 
 ## Your turn
 

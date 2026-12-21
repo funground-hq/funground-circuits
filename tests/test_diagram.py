@@ -41,7 +41,7 @@ def test_every_part_of_a_simple_example_is_placed_and_nothing_overlaps(name, boa
     made = load(name, monkeypatch)
     capsys.readouterr()
     c = made["c"]
-    layout = made["bench"].diagram() if board else D.place(c, None)
+    layout = made["bench"]._placed() if board else D.place(c, None)
     assert layout is not None
     mine = [p.name for p in D.learner_parts(c)]
     assert sorted(layout.part_names()) == sorted(mine) and mine
@@ -142,8 +142,8 @@ def test_a_circuit_beyond_the_ladder_has_no_layout_and_the_bench_says_why(make):
     with pytest.raises(D.NotALadder):
         D.place(c, nano)
     bench = circuits.Bench(nano)
-    assert bench.diagram() is None
-    assert bench.why_cards == "This circuit is too large for a diagram, so its parts are shown as cards."
+    assert bench._placed() is None
+    assert bench._why_cards() == "This circuit is too large for a diagram, so its parts are shown as cards."
 
 
 def test_a_net_three_parts_meet_at_is_not_a_ladder():
@@ -159,31 +159,31 @@ def test_a_net_three_parts_meet_at_is_not_a_ladder():
 def test_a_voltmeter_or_no_parts_at_all_keeps_the_cards_and_a_fair_reason():
     c, nano = night_light()
     meter = circuits.Bench(nano, voltmeter=("A0", "GND"))
-    assert meter.diagram() is None and "voltmeter" in meter.why_cards
+    assert meter._placed() is None and "voltmeter" in meter._why_cards()
     empty = circuits.Bench(circuits.Nano(circuits.Circuit("nothing")))
-    assert empty.diagram() is None and empty.why_cards == ""
+    assert empty._placed() is None and empty._why_cards() == ""
 
 
 def test_the_layout_is_made_once_and_made_again_only_when_the_parts_change():
     c, nano = night_light()
     bench = circuits.Bench(nano)
-    first = bench.diagram()
-    assert bench.diagram() is first
+    first = bench._placed()
+    assert bench._placed() is first
     nano.write(9, 1)                                                     # what the code does is not the circuit's parts
     nano.write(9, 0)
-    assert bench.diagram() is first
+    assert bench._placed() is first
     c.resistor("D2", "GND", 1000)
-    assert bench.diagram() is not first
+    assert bench._placed() is not first
 
 
 # --- the chart: its lines, limits and when the outputs were on (FC-D-023) ---------------------------------------------
 def test_scope_takes_a_list_as_it_always_did_and_a_dict_of_net_to_limit():
     c, nano = night_light()
     listed = circuits.Bench(nano, scope=["A0", "a"])
-    assert listed.scope.nets == ["A0", "a"] and [ln.limit for ln in listed.chart.lines()] == [None, None]
+    assert listed.scope.nets == ["A0", "a"] and [ln.limit for ln in listed._chart.lines()] == [None, None]
     limited = circuits.Bench(nano, scope={"A0": 512, "a": None, "D9": 2.5})
     assert limited.scope.nets == ["A0", "a", "D9"]
-    assert [ln.limit for ln in limited.chart.lines()] == [512, None, 2.5]
+    assert [ln.limit for ln in limited._chart.lines()] == [512, None, 2.5]
 
 
 def test_a_line_is_named_after_the_parts_on_its_net_and_drawn_in_the_units_the_code_reads():
@@ -265,10 +265,10 @@ def run_sketch(source, frames=30):
 @pytest.mark.parametrize("size", [(960, 600), (390, 760), (480, 480)])
 def test_the_bench_draws_the_diagram_in_a_wide_a_tall_and_a_small_window(size):
     bench = run_sketch(NIGHT_SKETCH % size)
-    assert bench.diagram() is not None
+    assert bench._placed() is not None
     names = {p.name for p, _ in bench._hits}
     assert {"LDR1", "R1", "R2", "LED1"} <= names                       # the parts, in the diagram or in a row
-    assert bench.chart.on_runs(bench.scope.last_time)                  # the LED was on: the sketch ran in the dark
+    assert bench._chart.on_runs(bench.scope.last_time)                  # the LED was on: the sketch ran in the dark
 
 
 def test_pointing_at_a_part_in_the_list_or_the_diagram_marks_it_in_both(monkeypatch):
@@ -283,6 +283,17 @@ def test_pointing_at_a_part_in_the_list_or_the_diagram_marks_it_in_both(monkeypa
         monkeypatch.setattr(funground, "mouse_y", box[1] + box[3] / 2, raising=False)
         bench._mouse()
         assert bench.hover is bench.circuit["LED1"]
+
+
+def test_the_row_that_says_what_a_part_does_is_the_one_pointed_at_else_the_last_one_else_the_led():
+    bench = run_sketch(NIGHT_SKETCH % (960, 600), frames=3)
+    rows = [bench.circuit[n] for n in ("LDR1", "R1", "R2", "LED1")]
+    bench.hover = bench._picked = None
+    assert bench._shown(rows) is bench.circuit["LED1"]
+    bench._picked = rows[1]
+    assert bench._shown(rows) is rows[1]
+    bench.hover = rows[0]
+    assert bench._shown(rows) is rows[0]
 
 
 def test_the_current_is_drawn_as_dots_that_are_never_more_than_a_bound_and_none_when_it_is_tiny():

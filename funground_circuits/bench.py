@@ -1,5 +1,7 @@
-"""The bench: a circuit drawn with funground, live. Every part is a card with its meters; LEDs glow with their
-computed current; switches click, buttons press, knobs and light sensors slide; a scope draws voltages over time.
+"""The bench: a circuit drawn with funground, live. A simple circuit is drawn as a circuit diagram (diagram.py places the
+parts and wires) with a list of its parts and a chart; any other is a card for each part with its meters. LEDs glow with
+their computed current; switches click, buttons press, knobs and light sensors slide; the chart (or scope) draws
+voltages over time.
 
     import funground as f
     import funground_circuits as circuits
@@ -72,7 +74,7 @@ class Bench:
         # scope_time_base: seconds a division, ten across (overrides scope_seconds); with a clock, whole steps of it
         self.scope = (Scope(list(scope), scope_seconds, time_base=scope_time_base, step=clock.h if clock else None)
                       if scope else None)
-        self.chart = Chart(self.circuit, scope, self.nano.ANALOG_PINS if self.nano else ()) if scope else None
+        self._chart = Chart(self.circuit, scope, self.nano.ANALOG_PINS if self.nano else ()) if scope else None
         self.x, self.y, self.columns = x, y, columns
         self.title = title or self.circuit.name
         self.voltmeter = Voltmeter(*voltmeter) if voltmeter else None
@@ -130,10 +132,10 @@ class Bench:
         col, row = k % self.columns, k // self.columns
         return (self.x + 16 + col * (CARD_W + GAP), self.y + 56 + row * (CARD_H + GAP), CARD_W, CARD_H)
 
-    def diagram(self):
+    def _placed(self):
         """Where the diagram puts the parts and wires (``diagram.Layout``), made once and kept until the circuit's
         parts change; None when the circuit is not a ladder or has a voltmeter or a display (then the bench draws
-        cards, and ``why_cards`` says why)."""
+        cards, and ``_why_cards()`` says why)."""
         if self.voltmeter or self.displays():
             self._layout, self._layout_revision = None, None
             self._why = "A voltmeter or a display is shown on a card, so the parts are shown as cards."
@@ -149,15 +151,14 @@ class Bench:
                     self._why = "This circuit is too large for a diagram, so its parts are shown as cards."
         return self._layout
 
-    @property
-    def why_cards(self):
+    def _why_cards(self):
         """The sentence the bench shows when it draws cards in place of the diagram, or "" when there is no need."""
-        self.diagram()
+        self._placed()
         return self._why
 
     def _targets(self):
         """What the mouse can point at, as (part, (x, y, w, h)): the cards, or the diagram's parts and list rows."""
-        if self._hits is not None and self.diagram() is not None:
+        if self._hits is not None and self._placed() is not None:
             return self._hits
         return [(p, self._card_box(k)) for k, p in enumerate(self.cards())]
 
@@ -205,7 +206,7 @@ class Bench:
             before = self.scope.last_time
             self.scope.sample(result)
             if self.scope.last_time != before:
-                self.chart.sample(self.scope.last_time, self.scope.seconds)
+                self._chart.sample(self.scope.last_time, self.scope.seconds)
 
     @property
     def paused(self):
@@ -327,7 +328,7 @@ class Bench:
         f.background(*PAPER)
         f.text_style("normal")
         self._title()
-        layout = self.diagram()
+        layout = self._placed()
         if layout is not None:
             self._draw_diagram(layout)
         else:
@@ -1278,7 +1279,7 @@ class Bench:
         f.stroke_width(1)
         f.fill(24, 28, 34)
         f.rect(x, y, w, h, 8)
-        lines = self.chart.lines()
+        lines = self._chart.lines()
         top = max([5.0] + [v for ln in lines if not ln.analog for _, v in self.scope.trace(ln.net)]
                   + [ln.limit for ln in lines if not ln.analog and ln.limit is not None])
 
@@ -1306,7 +1307,7 @@ class Bench:
             f.begin_shape()
             for t, v in trace:
                 f.vertex(x + 8 + (w - 16) * (1 - (end - t) / self.scope.seconds),
-                         y + h - 10 - (h - 20) * height(line, self.chart.value(line, v)))
+                         y + h - 10 - (h - 20) * height(line, self._chart.value(line, v)))
             f.end_shape()
             f.no_stroke()
             f.fill(color)
@@ -1326,7 +1327,7 @@ class Bench:
 
     def _reading(self, line, volts):
         """A voltage as the chart names it: a whole number for an analog pin, volts for any other net."""
-        return self._worded(line, self.chart.value(line, volts))
+        return self._worded(line, self._chart.value(line, volts))
 
     @staticmethod
     def _worded(line, value):
@@ -1344,8 +1345,8 @@ class Bench:
         if last is None:
             return
         f.no_stroke()
-        for net, runs in self.chart.on_runs(last).items():
-            driven = self.chart.driven(net)
+        for net, runs in self._chart.on_runs(last).items():
+            driven = self._chart.driven(net)
             part = next((p for p in self.circuit.parts if p.name == driven), None)
             rgb = LED_COLORS.get(getattr(part, "color", None), (255, 215, 0))
             for a, b in runs:
@@ -1388,14 +1389,14 @@ class Bench:
         lines = ["%s s ago" % _short(last - self.cursor)]
         if self.marker is not None:
             lines[0] += "   Δt %s s" % _short(self.cursor - self.marker)
-        for ln in self.chart.lines():
+        for ln in self._chart.lines():
             here = self.scope.at(ln.net, self.cursor)
             if here is None:
                 continue
             line = "%s  %s" % (ln.net, self._reading(ln, here[1]))
             there = self.scope.at(ln.net, self.marker) if self.marker is not None else None
             if there is not None:
-                line += "   Δ%s %s" % ("" if ln.analog else "V", self._worded(ln, self.chart.value(ln, here[1]) - self.chart.value(ln, there[1])))
+                line += "   Δ%s %s" % ("" if ln.analog else "V", self._worded(ln, self._chart.value(ln, here[1]) - self._chart.value(ln, there[1])))
             lines.append(line)
         wide = max(f.text_width(line) for line in lines)
         f.fill(24, 28, 34, 230)                         # the scope's own colour, so the readings sit clear of traces

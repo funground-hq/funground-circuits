@@ -147,11 +147,11 @@ from funground_circuits import bodies        # noqa: E402
 
 
 def faded(lux):
-    c, nano = NL.build(lux=lux)
-    reading = nano.analog_read("A0")
-    nano.analog_write(9, NL.fade_level(reading))
-    nano.advance(0.02)                       # ten PWM periods: the card's average current
-    return reading, nano.result.amps("LED1") * 1000
+    c, uno = NL.build(lux=lux)
+    reading = uno.analog_read("A0")
+    uno.analog_write(9, NL.fade_level(reading))
+    uno.advance(0.02)                       # ten PWM periods: the card's average current
+    return reading, uno.result.amps("LED1") * 1000
 
 
 def test_the_light_fades_in_as_the_room_darkens_and_is_off_above_the_line():

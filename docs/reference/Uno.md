@@ -7,6 +7,8 @@ An Arduino Uno and an Arduino Nano carry the same chip, the ATmega328P, at the s
 simulation their pins are the same part (`Pin`, [Parts_and_Models.md](Parts_and_Models.md)), with the same numbers
 (`PIN_MODEL`). What differs is the board around the chip.
 
+The Uno is the board the lessons use. The Nano is kept for later: it has the same pins and runs the same code.
+
 ## What differs from the Nano
 
 | | Nano | Uno R3 | In the simulation |

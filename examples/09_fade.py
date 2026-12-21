@@ -5,11 +5,11 @@ import funground as f
 import funground_circuits as circuits
 
 c = circuits.Circuit("Dimming an LED with PWM")
-nano = circuits.Nano(c)
+uno = circuits.Uno(c)
 c.potentiometer("5V", "A0", "GND", ohms=10_000, turn=0.25)
 c.resistor("D9", "a", 220)
 c.led("a", "GND", color="green")
-bench = circuits.Bench(nano, scope=["A0"])
+bench = circuits.Bench(uno, scope=["A0"])
 
 
 def setup():
@@ -17,9 +17,9 @@ def setup():
 
 
 def draw():
-    knob = nano.analog_read("A0")             # 0 to 1023
+    knob = uno.analog_read("A0")             # 0 to 1023
     level = knob // 4                         # 0 to 255, as Arduino's analogWrite takes
-    nano.analog_write(9, level)
+    uno.analog_write(9, level)
     bench.update()
     bench.draw()
     f.fill(40)

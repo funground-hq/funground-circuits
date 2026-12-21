@@ -22,21 +22,21 @@ UNITS = {"led_ohms": "Ω", "fixed_ohms": "Ω", "dark": "", "color": ""}
 
 
 def build(values=None, lux=2.0):
-    """The night light with these values (any left out are lesson 4's), the LDR in ``lux``. Returns (circuit, nano)."""
+    """The night light with these values (any left out are lesson 4's), the LDR in ``lux``. Returns (circuit, uno)."""
     v = {**ORIGINAL, **(values or {})}
     c = circuits.Circuit("Night light")
-    nano = circuits.Nano(c)
+    uno = circuits.Uno(c)
     c.light_sensor("5V", "A0", lux=lux)
     c.resistor("A0", "GND", v["fixed_ohms"])
     c.resistor("D9", "a", v["led_ohms"])
     c.led("a", "GND", color=v["color"])
-    return c, nano
+    return c, uno
 
 
-def decide(nano, dark):
+def decide(uno, dark):
     """What the sketch does each frame: read A0, light the LED if it is dark. Returns the reading."""
-    reading = nano.analog_read("A0")
-    nano.write(9, 1 if reading < dark else 0)
+    reading = uno.analog_read("A0")
+    uno.write(9, 1 if reading < dark else 0)
     return reading
 
 
@@ -51,9 +51,9 @@ def fade_level(reading, dark=ORIGINAL["dark"]):
 def at(values=None, lux=2.0):
     """The night light at one light level, after the code has decided: what the meters would show (simulated)."""
     v = {**ORIGINAL, **(values or {})}
-    c, nano = build(v, lux)
-    reading = decide(nano, v["dark"])
-    r = nano.now()
+    c, uno = build(v, lux)
+    reading = decide(uno, v["dark"])
+    r = uno.now()
     return {
         "lux": lux,
         "ldr_ohms": c["LDR1"].ohms,

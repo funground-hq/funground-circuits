@@ -13,8 +13,8 @@ import funground_circuits as circuits
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from night_light import ORIGINAL, build, fade_level   # noqa: E402
 
-circuit, uno = build(lux=300)
-bench = circuits.Bench(uno, scope=["A0", "a"])
+circuit, nano = build(lux=300)
+bench = circuits.Bench(nano, scope=["A0", "a"])
 
 
 def setup():
@@ -22,9 +22,9 @@ def setup():
 
 
 def draw():
-    reading = uno.analog_read("A0")
+    reading = nano.analog_read("A0")
     level = fade_level(reading, ORIGINAL["dark"])
-    uno.analog_write(9, level)
+    nano.analog_write(9, level)
     bench.update()
     bench.draw()
     f.fill(40)

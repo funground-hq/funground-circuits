@@ -1,7 +1,7 @@
 """The bench: a circuit drawn with funground, live. A simple circuit is drawn as a circuit diagram (diagram.py places the
 parts and wires) with a list of its parts and a chart; any other is a card for each part with its meters. LEDs glow with
 their computed current; switches click, buttons press, knobs and light sensors slide; the chart (or scope) draws
-voltages over time.
+voltages over time. In the diagram, a voltmeter and a four-digit display are rows of the list.
 
     import funground as f
     import funground_circuits as circuits
@@ -23,7 +23,8 @@ voltages over time.
 The bench only draws and reads the mouse; every number on it comes from the solver. Space pauses the circuit's time.
 
 Instruments (docs/developer/Instruments.md): an arrow under each part shows which way its current flows (A hides the
-arrows); ``voltmeter=("a", "GND")`` adds a voltmeter card whose leads move to the next net when clicked; pointing at
+arrows); ``voltmeter=("a", "GND")`` adds a voltmeter (a card, or a row beside the diagram with "+" and "−" marks in
+it) whose leads move to the next net when clicked; pointing at
 the scope reads every trace at that moment, and a click there leaves a marker to measure time and volts from.
 """
 from __future__ import annotations
@@ -53,6 +54,9 @@ PAPER = (250, 247, 240)
 INK = (40, 44, 52)
 FAINT = (140, 140, 140)
 FLOW = (214, 120, 20)                                   # the current arrows: amber, apart from ink and the problems
+PLUS, MINUS = (200, 30, 30), INK                        # a voltmeter's two leads, red and black as on a real meter
+METER_SAYS = ("A voltmeter reads the difference in voltage between its two leads, and draws no current. Click the "
+              "left half to move the + lead to the next net, the right half to move the − lead.")
 TRACE_COLORS = ["#E4572E", "#2E86AB", "#76B041", "#F2A541", "#8E44AD", "#17BEBB"]
 LED_COLORS = {"red": (235, 50, 40), "orange": (255, 140, 20), "yellow": (250, 215, 30), "green": (60, 200, 70),
               "blue": (50, 110, 255), "white": (245, 245, 255)}
@@ -135,12 +139,8 @@ class Bench:
 
     def _placed(self):
         """Where the diagram puts the parts and wires (``diagram.Layout``), made once and kept until the circuit's
-        parts change; None when the circuit is not a ladder or has a voltmeter or a display (then the bench draws
-        cards, and ``_why_cards()`` says why)."""
-        if self.voltmeter or self.displays():
-            self._layout, self._layout_revision = None, None
-            self._why = "A voltmeter or a display is shown on a card, so the parts are shown as cards."
-            return None
+        parts change; None when the circuit is not a ladder (then the bench draws cards, and ``_why_cards()`` says
+        why)."""
         if self._layout_revision != self.circuit.revision:
             self._layout_revision = self.circuit.revision
             self._why = ""
@@ -156,6 +156,10 @@ class Bench:
         """The sentence the bench shows when it draws cards in place of the diagram, or "" when there is no need."""
         self._placed()
         return self._why
+
+    def _instruments(self):
+        """What has a row of its own beside the diagram and no symbol in it: the voltmeter and any display."""
+        return ([self.voltmeter] if self.voltmeter else []) + self.displays()
 
     def _targets(self):
         """What the mouse can point at, as (part, (x, y, w, h)): the cards, or the diagram's parts and list rows."""
@@ -276,7 +280,8 @@ class Bench:
                 elif isinstance(p, (P.Potentiometer, P.LightSensor, P.SoilProbe, P.HumiditySensor, P.SlotSensor,
                                     P.LineSensor, P.TemperatureProbe)) and clicked and slider:
                     self._dragging = (p, x, w)
-        self._picked = self.hover or self._picked
+        if self.hover and not isinstance(self.hover, (Voltmeter, FourDigitDisplay)):
+            self._picked = self.hover
         self._scope_mouse(mx, my, clicked)
         knob = getattr(self, "_pressing", None)         # a knob the bench pushed is let go with the mouse
         if knob is not None and (not pressed or knob is not self.hover):
@@ -364,9 +369,16 @@ class Bench:
             self._scope(left, below, shown, height)
             below += height + 10
         if wide:
-            self._parts_list(layout, left + shown + 16, top, f.width - (left + shown + 16) - 16)
+            x, w = left + shown + 16, f.width - (left + shown + 16) - 16
+            end = self._parts_list(layout, x, top, w)
+            if not self.scope:                          # with no chart there is room under the diagram
+                self._problem_lines(left, below + 14, shown)
+            elif end is not None:
+                self._problem_lines(x, end, w)
         else:
-            part = self.hover or self._picked
+            for p in self._instruments():               # a lead can only be moved from a row that is there
+                below += self._row(p, left, below, f.width - 32) + 8
+            part = self._picked
             if part is None:
                 f.no_stroke()
                 f.fill(*INK)
@@ -397,12 +409,21 @@ class Bench:
         for item in layout.items:
             self._diagram_item(layout, item, colors, pins, ox, oy, s)
         for j in layout.junctions:
-            f.fill(*INK)
-            f.circle(j.x, j.y, 9)
+            if j.loose:                                 # an open ring: nothing is joined here
+                f.fill(*PAPER)
+                f.stroke(*INK)
+                f.stroke_width(2)
+                f.circle(j.x, j.y, 10)
+                f.no_stroke()
+            else:
+                f.fill(*INK)
+                f.circle(j.x, j.y, 9)
         for pin in layout.pins:
             f.fill(colors.get(pin.net, INK))
             f.circle(pin.x, pin.y, 12)
         self._current(layout)
+        if self.voltmeter:
+            self._probes(layout)
         f.pop()
 
     def _diagram_item(self, layout, item, colors, pins, ox, oy, s):
@@ -447,6 +468,13 @@ class Bench:
             f.text_size(11)
             f.text_align("left" if left else "right", "baseline")
             f.text("reads %d" % counts(self.result.v(item.name)), box.x if left else box.right, box.y + 12)
+        elif kind == "loose":
+            f.fill(*PROBLEM_COLORS["open"])
+            f.text_style("bold")
+            f.text_size(12)
+            f.text_align("left" if not left else "right", "baseline")
+            f.text("not joined", box.right if left else box.x, box.y + 12)
+            f.text_style("normal")
         elif kind == "title":
             f.fill(*INK)
             f.text_style("bold")
@@ -541,8 +569,36 @@ class Bench:
                 if not any(box.holds(x, y) for box in boxes):          # dots run along wires, not through parts
                     f.circle(x, y, 7)
 
+    # --- the voltmeter's leads, marked where they touch -----------------------------------------------------------
+    def _probes(self, layout):
+        taken = []
+        for net, color in ((self.voltmeter.plus, PLUS), (self.voltmeter.minus, MINUS)):
+            touch = _touch(layout, net)
+            if touch is None:
+                continue
+            x, y, toward = touch
+            cx = x + 17 * toward
+            while (cx, y) in taken:                     # both leads on one net: side by side
+                cx += 19 * toward
+            taken.append((cx, y))
+            f.stroke(*color)
+            f.stroke_width(2)
+            f.line(x, y, cx, y)
+            f.no_stroke()
+            f.fill(*color)
+            f.circle(cx, y, 18)
+            f.stroke(255)
+            f.stroke_width(2.5)
+            f.line(cx - 4, y, cx + 4, y)
+            if color == PLUS:
+                f.line(cx, y - 4, cx, y + 4)
+            f.no_stroke()
+
     # --- the parts list: one row for each part and each pin that is used ----------------------------------------
     def _parts_list(self, layout, x, y, w):
+        """The rows, from (x, y) down; returns where the next thing may go, or None if not every row fitted."""
+        for p in self._instruments():                   # first, so they are never the rows left out
+            y += self._row(p, x, y, w) + 6
         used = {pin.net for pin in layout.pins}
         rows = [self.circuit[n] for n in layout.part_names()]
         rows += [p for p in self.circuit.parts if _is_pin(p) and p.nodes[0] in used]
@@ -550,9 +606,9 @@ class Bench:
         for p in rows:
             h = self._row(p, x, y, w, p is shown, limit=f.height - 12)
             if h is None:
-                return
+                return None
             y += h + 6
-        self._problem_lines(x, y, w)
+        return y
 
     def _shown(self, rows):
         """The part whose row says what it is doing: the one pointed at, else the one last pointed at, else the first
@@ -579,6 +635,10 @@ class Bench:
         """A part's row; returns its height (None, and nothing drawn, if it would pass ``limit``). Pointing at it marks
         the part in the diagram too. The row of the ``shown`` part says what it is doing, and its volts, current and
         power."""
+        if isinstance(p, Voltmeter):
+            return self._meter_row(p, x, y, w)
+        if isinstance(p, FourDigitDisplay):
+            return self._display_row(p, x, y, w)
         ends = self._connects(p)
         said = self._wrapped(self.result.explain(p.name) if self.result and self.result.ok else "Not solved.",
                              w - 20) if shown else []
@@ -587,12 +647,7 @@ class Bench:
         if limit is not None and y + h > limit:
             return None
         problems = self._problems_for(p)
-        f.stroke_width(2 if problems or p is self.hover else 1)
-        f.stroke(*(PROBLEM_COLORS.get(problems[0].kind, FAINT) if problems else (230, 180, 0) if p is self.hover
-                   else (205, 200, 190)))
-        f.fill(*((255, 245, 205) if p is self.hover else (255, 255, 255)))
-        f.rect(x, y, w, h, 8)
-        f.no_stroke()
+        self._row_frame(p, x, y, w, h, problems[0].kind if problems else None)
         f.fill(*INK)
         f.text_style("bold")
         f.text_size(13)
@@ -620,7 +675,65 @@ class Bench:
             f.fill(*FAINT)
             f.text_size(10)
             f.text("hold to press" if p.momentary else "click to switch", x + 10, y + h - 8)
+        return h
+
+    def _row_frame(self, p, x, y, w, h, problem=None):
+        """A row's box, marked when pointed at or when something is wrong (``problem`` its kind); the mouse can point
+        at it."""
+        f.stroke_width(2 if problem or p is self.hover else 1)
+        f.stroke(*(PROBLEM_COLORS.get(problem, FAINT) if problem else (230, 180, 0) if p is self.hover
+                   else (205, 200, 190)))
+        f.fill(*((255, 245, 205) if p is self.hover else (255, 255, 255)))
+        f.rect(x, y, w, h, 8)
+        f.no_stroke()
         self._hits.append((p, (x, y, w, h)))
+
+    def _meter_row(self, meter, x, y, w):
+        said = self._wrapped(METER_SAYS, w - 20) if meter is self.hover else []
+        volts, wrong = self._meter_reading(meter)
+        h = 82 + (14 if wrong else 0) + 15 * len(said)
+        self._row_frame(meter, x, y, w, h)
+        f.fill(*INK)
+        f.text_style("bold")
+        f.text_size(13)
+        f.text("voltmeter", x + 10, y + 18)
+        at = x + 10
+        for sign, net, color in (("+", meter.plus, PLUS), ("−", meter.minus, MINUS)):
+            text = "%s %s" % (sign, net)
+            if _touch(self._layout, net) is None:       # a net inside the board or a display
+                text += " (not drawn)"
+            f.fill(*color)
+            f.text(text, at, y + 34)
+            at += f.text_width(text) + 14
+        f.text_style("normal")
+        f.fill(*INK)
+        f.text_size(22)
+        f.text(volts, x + 10, y + 60)
+        f.fill(*PROBLEM_COLORS["floating"])
+        f.text_size(11)
+        if wrong:
+            f.text(wrong, x + 10, y + 74)
+        f.fill(*INK)
+        f.text_size(12)
+        for k, line in enumerate(said):
+            f.text(line, x + 10, y + 70 + (14 if wrong else 0) + 15 * k)
+        f.fill(*FAINT)
+        f.text_size(10)
+        f.text("click left: move +   ·   right: move −", x + 10, y + h - 8)
+        return h
+
+    def _display_row(self, d, x, y, w):
+        h = 124
+        self._row_frame(d, x, y, w, h, self._display_problem(d))
+        f.fill(*INK)
+        f.text_style("bold")
+        f.text_size(13)
+        f.text(d.name, x + 10, y + 18)
+        f.text_style("normal")
+        f.fill(*FAINT)
+        f.text_size(11)
+        f.text("4 digits · common %s" % d.common, x + 10, y + 34)
+        self._display_face(d, x, y, w, h)
         return h
 
     def _wrapped(self, text, width):
@@ -661,11 +774,13 @@ class Bench:
         f.text_size(20)
         f.text_align("left", "baseline")
         f.text(self.title, self.x + 16, self.y + 34)
+        room = f.width - 16 - (self.x + 16 + f.text_width(self.title)) - 12
         f.text_size(13)
         f.fill(*FAINT)
-        state = "paused (Space)" if self.paused else "running (Space pauses)"
+        said = "circuit time %.2f s" % self.circuit.time
+        state = said + "   ·   " + ("paused (Space)" if self.paused else "running (Space pauses)")
         f.text_align("right", "baseline")
-        f.text("circuit time %.2f s   ·   %s" % (self.circuit.time, state), f.width - 16, self.y + 34)
+        f.text(state if f.text_width(state) <= room else said, f.width - 16, self.y + 34)   # a phone has no Space key
         f.text_align("left", "baseline")
 
     def _problems_for(self, part):
@@ -949,14 +1064,10 @@ class Bench:
     def _display_card(self, d, x, y, w, h):
         """A four-digit display: each segment drawn as bright as its glow (its average current, the share of time it
         is lit included), and under it the refresh rate, or that it flickers."""
-        problems = d.problems(self.result)
-        hz = d.refresh_hertz()
-        flickers = hz is not None and hz < DISPLAY["flicker_hertz"]
-        f.stroke_width(2 if problems or flickers or d is self.hover else 1)
-        if problems:
-            f.stroke(*PROBLEM_COLORS.get(problems[0].kind, FAINT))
-        elif flickers:
-            f.stroke(*PROBLEM_COLORS["floating"])
+        problem = self._display_problem(d)
+        f.stroke_width(2 if problem or d is self.hover else 1)
+        if problem:
+            f.stroke(*PROBLEM_COLORS.get(problem, FAINT))
         else:
             f.stroke(*((90, 120, 200) if d is self.hover else (205, 200, 190)))
         f.fill(255, 255, 255)
@@ -968,6 +1079,19 @@ class Bench:
         f.fill(*FAINT)
         f.text_size(11)
         f.text("4 digits · common %s" % d.common, x + 12, y + 35)
+        self._display_face(d, x, y, w, h)
+
+    def _display_problem(self, d):
+        """The kind of thing wrong with a display, flickering counted as floating is coloured, or None."""
+        problems = d.problems(self.result)
+        if problems:
+            return problems[0].kind
+        hz = d.refresh_hertz()
+        return "floating" if hz is not None and hz < DISPLAY["flicker_hertz"] else None
+
+    def _display_face(self, d, x, y, w, h):
+        """The four digits on their dark face and the line under them, for a card or a row ``w`` by ``h``."""
+        hz = d.refresh_hertz()
         f.fill(30, 30, 34)
         f.rect(x + 10, y + 42, w - 20, 58, 4)
         rgb = LED_COLORS.get(d.color, LED_COLORS["red"])
@@ -976,7 +1100,7 @@ class Bench:
         f.text_size(11)
         if hz is None:
             line, color = ("held on, not multiplexed" if d.text().strip() else "dark"), FAINT
-        elif flickers:
+        elif hz < DISPLAY["flicker_hertz"]:
             line, color = "flickers: %.0f Hz (under %d)" % (hz, DISPLAY["flicker_hertz"]), PROBLEM_COLORS["floating"]
         else:
             line, color = "each digit %.0f times a second" % hz, FAINT
@@ -1015,21 +1139,26 @@ class Bench:
         f.fill(*FAINT)
         f.text_size(11)
         f.text("+ %s   − %s" % (meter.plus, meter.minus), x + 12, y + 35)
-        volts = meter.read(self.result)
+        volts, wrong = self._meter_reading(meter)
         f.fill(*INK)
         f.text_size(24)
-        if volts is not None:
-            avg = " avg" if self.result and hasattr(self.result.solution, "pieces") else ""
-            f.text(_si(volts, "V") + avg, x + 12, y + 72)
-        else:
-            f.text("—", x + 12, y + 72)
+        f.text(volts, x + 12, y + 72)
+        if wrong:
             f.fill(*PROBLEM_COLORS["floating"])
             f.text_size(11)
-            solved = self.result is not None and self.result.ok
-            f.text("a lead is on a floating net" if solved else "not solved", x + 12, y + 90)
+            f.text(wrong, x + 12, y + 90)
         f.fill(*FAINT)
         f.text_size(10)
         f.text("click left: move +   ·   right: move −", x + 12, y + h - 8)
+
+    def _meter_reading(self, meter):
+        """What the voltmeter shows, and why it shows no number (or "")."""
+        volts = meter.read(self.result)
+        if volts is not None:
+            avg = " avg" if hasattr(self.result.solution, "pieces") else ""
+            return _si(volts, "V") + avg, ""
+        solved = self.result is not None and self.result.ok
+        return "—", "a lead is on a floating net" if solved else "not solved"
 
     def _slider(self, x, y, w, h, t, label):
         f.stroke(210, 205, 195)
@@ -1450,6 +1579,21 @@ class Bench:
                 lines = max(1, round(f.text_width("• " + q) / w + 0.5))
                 y += 16 * lines + 8
         return rest
+
+
+def _touch(layout, net):
+    """Where a voltmeter's lead touches ``net`` in the diagram, and which way (-1 left, 1 right) its mark stands from
+    there, clear of the labels; None when the net is not drawn. A dot or loose end in a column is chosen before a pin
+    on the board's edge."""
+    middle = layout.board.x + layout.board.w / 2
+    for j in layout.junctions:
+        if j.net == net and (j.labelled or j.loose):
+            away = 1 if j.x > middle else -1            # the side of its column away from the board
+            return j.x, j.y, -away if j.loose else away  # "not joined" is written on the away side
+    for pin in layout.pins:
+        if pin.net == net:
+            return pin.x, pin.y, 1 if pin.side == "right" else -1
+    return None
 
 
 def _length(path):

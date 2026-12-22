@@ -102,12 +102,71 @@ def test_two_columns_on_a_side_keep_their_rails_from_crossing_a_column(tops):
     assert len(layout.columns) == 2 and layout.clashes() == []
 
 
-def test_more_columns_on_a_side_than_fit_are_not_a_ladder():
+def test_three_columns_on_a_side_fit_and_a_fourth_does_not():
     c, nano = two_leds("D9", "D10")
     c.resistor("D11", "d", 220)
     c.led("d", "GND", color="blue")
-    with pytest.raises(D.NotALadder, match="3 columns"):
+    layout = D.place(c, nano)
+    assert len(layout.columns) == 3 and layout.clashes() == []
+    c.resistor("D12", "e", 220)
+    c.led("e", "GND", color="white")
+    with pytest.raises(D.NotALadder, match="4 columns"):
         D.place(c, nano)
+
+
+# --- a loose end: a net only one part touches -----------------------------------------------------------------------
+def test_the_mistakes_example_is_drawn_with_its_loose_end_marked_and_nothing_overlaps(monkeypatch, capsys):
+    made = load("07_mistakes.py", monkeypatch)
+    capsys.readouterr()
+    layout = made["bench"]._placed()
+    assert layout is not None and len(layout.columns) == 3 and layout.clashes() == []
+    assert sorted(layout.part_names()) == sorted(p.name for p in D.learner_parts(made["c"]))
+    ring, = [j for j in layout.junctions if j.loose]
+    assert ring.net == "loose" and [i.name for i in layout.items if i.kind == "loose"] == ["loose"]
+    assert not any(pin.net == "loose" for pin in layout.pins)
+
+
+@pytest.mark.parametrize("ends", [("D9", "x"), ("x", "GND"), ("5V", "x"), ("x", "y")])
+def test_a_loose_end_fits_at_the_top_or_the_foot_of_a_column(ends):
+    c = circuits.Circuit("loose")
+    nano = circuits.Nano(c)
+    c.resistor(*ends, 220)
+    c.resistor("D10", "b", 220)                          # a taller column beside it, with rails to clear
+    c.led("b", "GND", color="red")
+    layout = D.place(c, nano)
+    assert layout.clashes() == []
+    assert sorted(j.net for j in layout.junctions if j.loose) == sorted(n for n in ends if n in ("x", "y"))
+
+
+def test_a_part_joined_to_a_display_is_not_called_loose_the_circuit_is_shown_as_cards():
+    c = circuits.Circuit("display")
+    nano = circuits.Nano(c)
+    c.resistor("D2", "display a", 1200)
+    circuits.FourDigitDisplay(c)
+    with pytest.raises(D.NotALadder, match="not drawn"):
+        D.place(c, nano)
+
+
+# --- the voltmeter and a display are rows beside the diagram ---------------------------------------------------------
+def test_a_voltmeter_or_a_display_keeps_the_diagram():
+    c, nano = night_light()
+    assert circuits.Bench(nano, voltmeter=("A0", "GND"))._placed() is not None
+    circuits.FourDigitDisplay(c)
+    bench = circuits.Bench(nano, voltmeter=("A0", "GND"))
+    assert bench._placed() is not None and bench._why_cards() == ""
+    assert bench._instruments() == [bench.voltmeter] + bench.displays()
+
+
+def test_a_lead_is_marked_where_its_net_is_drawn():
+    import funground_circuits.bench as B
+    c, nano = night_light()
+    layout = D.place(c, nano)
+    for net in ("5V", "A0", "D9", "a", "GND"):
+        x, y, toward = B._touch(layout, net)
+        assert toward in (-1, 1)
+        mark = D.Box(x + 17 * toward - 9, y - 9, 18, 18)
+        assert not any(mark.overlaps(i.box) for i in layout.items if i.kind in ("part", "label"))
+    assert B._touch(layout, "nowhere") is None
 
 
 def test_the_clash_check_sees_what_it_is_there_to_see():
@@ -158,10 +217,7 @@ def test_a_part_with_three_ends_is_not_a_ladder():
         D.place(c, nano)
 
 
-def test_a_voltmeter_or_no_parts_at_all_keeps_the_cards_and_a_fair_reason():
-    c, nano = night_light()
-    meter = circuits.Bench(nano, voltmeter=("A0", "GND"))
-    assert meter._placed() is None and "voltmeter" in meter._why_cards()
+def test_no_parts_at_all_keeps_the_cards_with_nothing_to_explain():
     empty = circuits.Bench(circuits.Nano(circuits.Circuit("nothing")))
     assert empty._placed() is None and empty._why_cards() == ""
 
@@ -303,6 +359,16 @@ def test_the_bench_draws_the_diagram_in_a_wide_a_tall_and_a_small_window(size):
     assert bench._chart.on_runs(bench.scope.last_time)                  # the LED was on: the sketch ran in the dark
 
 
+@pytest.mark.parametrize("size, whole", [((960, 600), True), ((390, 760), False)])
+def test_the_clock_beside_the_title_is_shortened_where_it_would_run_into_it(size, whole, monkeypatch):
+    funground = pytest.importorskip("funground")
+    said, text = [], funground.text
+    monkeypatch.setattr(funground, "text", lambda words, *a, **k: (said.append(str(words)), text(words, *a, **k))[1])
+    run_sketch(NIGHT_SKETCH % size)
+    clock = [w for w in said if w.startswith("circuit time")]
+    assert clock and all(("Space" in w) is whole for w in clock)
+
+
 def test_pointing_at_a_part_in_the_list_or_the_diagram_marks_it_in_both(monkeypatch):
     bench = run_sketch(NIGHT_SKETCH % (960, 600))
     seen = {}
@@ -336,3 +402,21 @@ def test_the_current_is_drawn_as_dots_that_are_never_more_than_a_bound_and_none_
     assert B._length(path) == 200
     assert len(B._along(path, 18, 0)) <= B.MAX_DOTS
     assert B.DOTS_MIN_AMPS > 1e-6
+
+
+@pytest.mark.parametrize("size", [(960, 600), (390, 760)])
+def test_the_bench_draws_a_voltmeter_and_a_display_as_rows_and_a_click_moves_a_lead(size, monkeypatch):
+    source = NIGHT_SKETCH.replace("bench = circuits.Bench(nano, ",
+                                  'circuits.FourDigitDisplay(c)\nbench = circuits.Bench(nano, voltmeter=("A0", "GND"), ')
+    bench = run_sketch(source % size)
+    rows = {getattr(p, "name", "voltmeter"): box for p, box in bench._hits}
+    assert {"voltmeter", "display"} <= set(rows)
+    funground = pytest.importorskip("funground")
+    x, y, w, h = rows["voltmeter"]
+    nets = bench.meter_nets()
+    monkeypatch.setattr(funground, "mouse_x", x + w / 4, raising=False)
+    monkeypatch.setattr(funground, "mouse_y", y + h / 2, raising=False)
+    monkeypatch.setattr(funground, "is_mouse_pressed", True, raising=False)
+    bench._mouse()
+    assert bench.voltmeter.plus == nets[(nets.index("A0") + 1) % len(nets)] and bench.voltmeter.minus == "GND"
+    assert bench._picked is not bench.voltmeter                          # a part's sentence is not lost to it

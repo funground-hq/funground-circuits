@@ -4,7 +4,7 @@ real funground window (headless), with every reading the lesson promises checked
     python tools/lesson11_run.py [--images docs/images] [--report docs/developer/runs/Lesson_11_desktop_run.md]
 
 It runs examples/06_capacitor_scope.py at 60 frames a second of circuit time, moves the mouse and clicks where the
-lesson says to (the voltmeter's card, the scope), pauses, and reads what the bench shows. tests/test_lesson_11_bench.py
+lesson says to (the voltmeter, the scope), pauses, and reads what the bench shows. tests/test_lesson_11_bench.py
 runs it on every desktop CI (Linux and Windows) without the images; the report is what one run wrote.
 """
 from __future__ import annotations
@@ -98,8 +98,11 @@ def run(images=None, max_frames=900):
               _si(volts, "V"), abs(volts + 2.25) < 0.02, image)
 
         # 3. Your turn: + on A0, − on GND. Click the left half (moves +), then the right half (moves −) until there
-        k = len(bench.cards()) - 1
-        x, y, w, h = bench._card_box(k)
+        def box(name):
+            """Where the bench drew what ``name`` names: its card, or its symbol, pin or row beside the diagram."""
+            return next(b for p, b in bench._targets() if getattr(p, "name", "voltmeter") == name)
+
+        x, y, w, h = box("voltmeter")
         for lead, target, side in (("plus", "A0", x + w * 0.25), ("minus", "GND", x + w * 0.75)):
             for _ in range(len(bench.meter_nets())):
                 if getattr(bench.voltmeter, lead) == target:
@@ -110,7 +113,7 @@ def run(images=None, max_frames=900):
                 yield
         meter = bench.voltmeter
         volts = meter.read(bench.result)
-        check("Your turn: click the card's halves to put + on A0, − on GND", "the voltmeter reads A0's voltage",
+        check("Your turn: click the voltmeter's halves to put + on A0, − on GND", "the voltmeter reads A0's voltage",
               "+ %s, − %s: %s (A0 is %s)" % (meter.plus, meter.minus, _si(volts, "V"), _si(bench.result.v("A0"), "V")),
               (meter.plus, meter.minus) == ("A0", "GND") and abs(volts - bench.result.v("A0")) < 1e-9)
 
@@ -143,8 +146,7 @@ def run(images=None, max_frames=900):
         yield
 
         # 5. Point at C1: its note ends by saying no rating is known
-        names = [getattr(p, "name", None) for p in bench.cards()]
-        x, y, w, h = bench._card_box(names.index("C1"))
+        x, y, w, h = box("C1")
         point(x + w / 2, y + h / 3)
         yield
         note = bench.result.explain("C1")

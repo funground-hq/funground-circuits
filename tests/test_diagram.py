@@ -157,6 +157,16 @@ def test_a_voltmeter_or_a_display_keeps_the_diagram():
     assert bench._instruments() == [bench.voltmeter] + bench.displays()
 
 
+def test_a_lead_beside_the_diagram_moves_only_to_nets_it_draws():
+    c, nano = night_light()
+    nano.write(13, 1)                                                  # brings the board's own light and its nets
+    bench = circuits.Bench(nano, voltmeter=("A0", "GND"))
+    assert bench._placed() is not None
+    nets = bench.meter_nets()
+    assert nets[0] == "GND" and {"5V", "A0", "D9", "a"} <= set(nets)
+    assert not [n for n in nets if n.startswith("L")]
+
+
 def test_a_lead_is_marked_where_its_net_is_drawn():
     import funground_circuits.bench as B
     c, nano = night_light()

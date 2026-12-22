@@ -125,12 +125,16 @@ class Bench:
         return [w for w in getattr(self.circuit, "watchers", ()) if isinstance(w, FourDigitDisplay)]
 
     def meter_nets(self):
-        """The nets a voltmeter lead can move to: ground first, then every net a card's part touches."""
+        """The nets a voltmeter lead can move to: ground first, then every net a card's part touches; beside a diagram,
+        only those it draws, so a learner always sees where the lead is."""
         nets = ["GND"]
         for p in self.cards():
             for n in getattr(p, "nodes", ()):
                 if n not in nets:
                     nets.append(n)
+        layout = self._placed()
+        if layout is not None:
+            nets = [n for n in nets if _touch(layout, n) is not None]
         return ground_first(nets)
 
     def _card_box(self, k):

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **A circuit you can read** (S-506): the bench draws a circuit diagram, with your parts in columns beside the board,
+  joined by wires, the LED glowing and the current moving along them; a list of the parts beside it, and the chart
+  under it. A voltmeter is a row of that list, with "+" and "−" marks in the diagram, and a four-digit display is a
+  row showing its digits. A wire that goes nowhere ends in an open ring marked "not joined". `Bench(..., scope={"A0":
+  DARK})` takes a dict of net to limit as well as a list, and draws a dashed limit line; each line is named after the
+  parts on its net, an analog pin is drawn in 0 to 1023, and the time each output pin was on is shaded. A circuit that
+  is not a simple ladder keeps the cards. `examples/04_night_light.py` names its limit, `DARK`.
 - **Circuits over time** (FC-S-028, CIR-12): every capacitor's time constant is a line in `Result.assumptions()`,
   `time constant, C1: τ = R × C = …`, with R the resistance the capacitor actually sees (a divider halves it), and
   `Result.time_constants()` gives the numbers. The scope gets a **time base**: `Bench(..., scope_time_base=0.1)` is

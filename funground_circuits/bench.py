@@ -1,5 +1,7 @@
-"""The bench: a circuit drawn with funground, live. Every part is a card with its meters; LEDs glow with their
-computed current; switches click, buttons press, knobs and light sensors slide; a scope draws voltages over time.
+"""The bench: a circuit drawn with funground, live. A simple circuit is drawn as a circuit diagram (diagram.py places the
+parts and wires) with a list of its parts and a chart; any other is a card for each part with its meters. LEDs glow with
+their computed current; switches click, buttons press, knobs and light sensors slide; the chart (or scope) draws
+voltages over time. In the diagram, a voltmeter and a four-digit display are rows of the list.
 
     import funground as f
     import funground_circuits as circuits
@@ -21,7 +23,8 @@ computed current; switches click, buttons press, knobs and light sensors slide; 
 The bench only draws and reads the mouse; every number on it comes from the solver. Space pauses the circuit's time.
 
 Instruments (docs/developer/Instruments.md): an arrow under each part shows which way its current flows (A hides the
-arrows); ``voltmeter=("a", "GND")`` adds a voltmeter card whose leads move to the next net when clicked; pointing at
+arrows); ``voltmeter=("a", "GND")`` adds a voltmeter (a card, or a row beside the diagram with "+" and "−" marks in
+it) whose leads move to the next net when clicked; pointing at
 the scope reads every trace at that moment, and a click there leaves a marker to measure time and volts from.
 """
 from __future__ import annotations
@@ -30,19 +33,30 @@ import math
 
 import funground as f
 
+from . import diagram as D
 from . import hd44780
 from . import parts as P
 from .board import Nano, Pin, Supply
+from .chart import ADC_TOP, Chart, counts
+from .chart import frame as chart_frame
+from .chart import height_for as chart_height
 from .circuit import _si
 from .display import DISPLAY, LETTERS, FourDigitDisplay
 from .instruments import BOARD, Voltmeter, flow, ground_first
 from .scope import Scope
 
 CARD_W, CARD_H, GAP = 196, 124, 12
+LIST_WIDTH = 250                                        # the parts list's least width beside the diagram
+DOTS_MIN_AMPS = 5e-5                                    # under 50 microamps the current is not shown moving
+DOT_EDGES, DOT_SPEEDS = (1e-3, 1e-2), (24, 56, 110)     # pixels a second: under 1 mA slow, under 10 mA, then fast
+DOT_SPACING, MAX_DOTS = 18, 60
 PAPER = (250, 247, 240)
 INK = (40, 44, 52)
 FAINT = (140, 140, 140)
 FLOW = (214, 120, 20)                                   # the current arrows: amber, apart from ink and the problems
+PLUS, MINUS = (200, 30, 30), INK                        # a voltmeter's two leads, red and black as on a real meter
+METER_SAYS = ("A voltmeter reads the difference in voltage between its two leads, and draws no current. Click the "
+              "left half to move the + lead to the next net, the right half to move the − lead.")
 TRACE_COLORS = ["#E4572E", "#2E86AB", "#76B041", "#F2A541", "#8E44AD", "#17BEBB"]
 LED_COLORS = {"red": (235, 50, 40), "orange": (255, 140, 20), "yellow": (250, 215, 30), "green": (60, 200, 70),
               "blue": (50, 110, 255), "white": (245, 245, 255)}
@@ -52,15 +66,20 @@ PROBLEM_COLORS = {"over_rating": (210, 40, 40), "short": (210, 40, 40), "no_grou
 
 
 class Bench:
-    """Draws ``source`` (a Nano or a Circuit) as cards and a scope, and lets the mouse work its controls."""
+    """Draws ``source`` (a Nano or a Circuit) as a circuit diagram, a list of its parts and a chart (or, for a circuit
+    that is not a ladder, as cards and a scope), and lets the mouse work its controls.
+
+    ``scope`` is the nets the chart follows: a list, or a dict of net to limit, ``{"A0": DARK}``, which draws a dashed
+    line at the limit in the units of that line (an analog pin in 0 to 1023, any other net in volts)."""
 
     def __init__(self, source, scope=(), scope_seconds=5.0, x=0, y=0, columns=3, title=None, voltmeter=None,
                  clock=None, scope_time_base=None):
         self.nano = source if isinstance(source, Nano) else None
         self.circuit = source.circuit if self.nano else source
         # scope_time_base: seconds a division, ten across (overrides scope_seconds); with a clock, whole steps of it
-        self.scope = (Scope(scope, scope_seconds, time_base=scope_time_base, step=clock.h if clock else None)
+        self.scope = (Scope(list(scope), scope_seconds, time_base=scope_time_base, step=clock.h if clock else None)
                       if scope else None)
+        self._chart = Chart(self.circuit, scope, self.nano.ANALOG_PINS if self.nano else ()) if scope else None
         self.x, self.y, self.columns = x, y, columns
         self.title = title or self.circuit.name
         self.voltmeter = Voltmeter(*voltmeter) if voltmeter else None
@@ -72,6 +91,10 @@ class Bench:
         self._paused = False
         self.frame_seconds = None                       # None: real time (f.delta_time); a number: that much a frame
         self.hover = None
+        self._picked = None                             # the part last pointed at: a tall window shows only its row
+        self._hits = None                               # what the mouse can point at in the diagram, as drawn
+        self._lines = {}                                # a sentence -> its lines, for the parts list
+        self._layout, self._layout_revision, self._why = None, None, ""
         self._dragging = None
         self._holding = set()                           # sensors the mouse is holding active (a wave, a clap)
         self._was_pressed = False
@@ -102,17 +125,51 @@ class Bench:
         return [w for w in getattr(self.circuit, "watchers", ()) if isinstance(w, FourDigitDisplay)]
 
     def meter_nets(self):
-        """The nets a voltmeter lead can move to: ground first, then every net a card's part touches."""
+        """The nets a voltmeter lead can move to: ground first, then every net a card's part touches; beside a diagram,
+        only those it draws, so a learner always sees where the lead is."""
         nets = ["GND"]
         for p in self.cards():
             for n in getattr(p, "nodes", ()):
                 if n not in nets:
                     nets.append(n)
+        layout = self._placed()
+        if layout is not None:
+            nets = [n for n in nets if _touch(layout, n) is not None]
         return ground_first(nets)
 
     def _card_box(self, k):
         col, row = k % self.columns, k // self.columns
         return (self.x + 16 + col * (CARD_W + GAP), self.y + 56 + row * (CARD_H + GAP), CARD_W, CARD_H)
+
+    def _placed(self):
+        """Where the diagram puts the parts and wires (``diagram.Layout``), made once and kept until the circuit's
+        parts change; None when the circuit is not a ladder (then the bench draws cards, and ``_why_cards()`` says
+        why)."""
+        if self._layout_revision != self.circuit.revision:
+            self._layout_revision = self.circuit.revision
+            self._why = ""
+            try:
+                self._layout = D.place(self.circuit, self.nano)
+            except D.NotALadder as e:
+                self._layout = None
+                if D.learner_parts(self.circuit):
+                    self._why = "This circuit is too large for a diagram, so its parts are shown as cards."
+        return self._layout
+
+    def _why_cards(self):
+        """The sentence the bench shows when it draws cards in place of the diagram, or "" when there is no need."""
+        self._placed()
+        return self._why
+
+    def _instruments(self):
+        """What has a row of its own beside the diagram and no symbol in it: the voltmeter and any display."""
+        return ([self.voltmeter] if self.voltmeter else []) + self.displays()
+
+    def _targets(self):
+        """What the mouse can point at, as (part, (x, y, w, h)): the cards, or the diagram's parts and list rows."""
+        if self._hits is not None and self._placed() is not None:
+            return self._hits
+        return [(p, self._card_box(k)) for k, p in enumerate(self.cards())]
 
     def _catch_up(self):
         """Take the answer for the circuit as it is now, if the sketch changed it after ``update()``: a pin written for
@@ -149,9 +206,16 @@ class Bench:
         else:
             self.result = self.circuit.run(dt) if dt > 0 else self.circuit.solve()
         self._revision = self.circuit.revision
-        if self.scope:
-            self.scope.sample(self.result)
+        self._sample(self.result)
         return self.result
+
+    def _sample(self, result):
+        """The scope takes a reading, and the chart notes which outputs are on at the time of it."""
+        if self.scope:
+            before = self.scope.last_time
+            self.scope.sample(result)
+            if self.scope.last_time != before:
+                self._chart.sample(self.scope.last_time, self.scope.seconds)
 
     @property
     def paused(self):
@@ -183,16 +247,14 @@ class Bench:
         return self.result
 
     def _stepped(self, result):
-        if self.scope:
-            self.scope.sample(result)
+        self._sample(result)
 
     def _mouse(self):
         mx, my, pressed = f.mouse_x, f.mouse_y, f.is_mouse_pressed
         clicked = pressed and not self._was_pressed
         self._was_pressed = pressed
         self.hover = None
-        for k, p in enumerate(self.cards()):
-            x, y, w, h = self._card_box(k)
+        for p, (x, y, w, h) in self._targets():
             if x <= mx <= x + w and y <= my <= y + h:
                 self.hover = p
                 slider = y + h - 18 <= my <= y + h - 2
@@ -222,6 +284,8 @@ class Bench:
                 elif isinstance(p, (P.Potentiometer, P.LightSensor, P.SoilProbe, P.HumiditySensor, P.SlotSensor,
                                     P.LineSensor, P.TemperatureProbe)) and clicked and slider:
                     self._dragging = (p, x, w)
+        if self.hover and not isinstance(self.hover, (Voltmeter, FourDigitDisplay)):
+            self._picked = self.hover
         self._scope_mouse(mx, my, clicked)
         knob = getattr(self, "_pressing", None)         # a knob the bench pushed is let go with the mouse
         if knob is not None and (not pressed or knob is not self.hover):
@@ -274,15 +338,439 @@ class Bench:
         f.background(*PAPER)
         f.text_style("normal")
         self._title()
-        for k, p in enumerate(self.cards()):
-            self._card(p, *self._card_box(k))
-        right = self.x + 16 + self.columns * (CARD_W + GAP) + 8
-        if self.scope:
-            self._scope(right, self.y + 56, f.width - right - 16, 220)
-            self._notes(right, self.y + 290, f.width - right - 16)
+        layout = self._placed()
+        if layout is not None:
+            self._draw_diagram(layout)
         else:
-            self._notes(right, self.y + 56, f.width - right - 16)
+            self._hits = None
+            if self._why:
+                f.fill(*FAINT)
+                f.text_size(12)
+                f.text(self._why, self.x + 16, self.y + 50)
+            for k, p in enumerate(self.cards()):
+                self._card(p, *self._card_box(k))
+            right = self.x + 16 + self.columns * (CARD_W + GAP) + 8
+            if self.scope:
+                self._scope(right, self.y + 56, f.width - right - 16, 220)
+                self._notes(right, self.y + 290, f.width - right - 16)
+            else:
+                self._notes(right, self.y + 56, f.width - right - 16)
         f.pop()
+
+    # --- the circuit diagram (docs/design/Circuit_Diagram.md in lekhagar) -------------------------------------------
+    def _draw_diagram(self, layout):
+        """The diagram on the left, the chart under it and the parts list on the right; in a window taller than it is
+        wide, the diagram, the chart, and under them only the row of the part pointed at."""
+        wide = f.width >= f.height
+        left, top = self.x + 16, self.y + 46
+        s = min(1.0, (f.width - 32 - (LIST_WIDTH + 16 if wide else 0)) / layout.width)
+        self._hits = []
+        self._diagram(layout, left, top, s)
+        below = top + layout.height * s + 10
+        shown = layout.width * s if wide else f.width - 32
+        if self.scope:
+            height = chart_height(len(self.scope.nets))
+            self._scope(left, below, shown, height)
+            below += height + 10
+        if wide:
+            x, w = left + shown + 16, f.width - (left + shown + 16) - 16
+            end = self._parts_list(layout, x, top, w)
+            if not self.scope:                          # with no chart there is room under the diagram
+                self._problem_lines(left, below + 14, shown)
+            elif end is not None:
+                self._problem_lines(x, end, w)
+        else:
+            for p in self._instruments():               # a lead can only be moved from a row that is there
+                below += self._row(p, left, below, f.width - 32) + 8
+            part = self._picked
+            if part is None:
+                f.no_stroke()
+                f.fill(*INK)
+                f.text_size(13)
+                f.text("Point at a part to see what it is doing, and why.", left, below + 14)
+                below += 30
+            else:
+                below += self._row(part, left, below, f.width - 32) + 8
+            self._problem_lines(left, below, f.width - 32)
+
+    def _diagram(self, layout, ox, oy, s):
+        """Wires, board, parts, labels and current, in the layout's own pixels scaled by ``s`` from (ox, oy)."""
+        colors = {n: TRACE_COLORS[k % len(TRACE_COLORS)] for k, n in enumerate(self.scope.nets)} if self.scope else {}
+        pins = {p.nodes[0]: p for p in self.circuit.parts if _is_pin(p)}
+        f.push()
+        f.translate(ox, oy)
+        f.scale(s)
+        f.stroke(*INK)
+        f.stroke_width(2.5)
+        f.no_fill()
+        for wire in layout.wires:
+            for p, q in wire.segments():
+                f.line(p[0], p[1], q[0], q[1])
+        b = layout.board
+        f.fill(226, 233, 245)
+        f.rect(b.x, b.y, b.w, b.h, 12)
+        f.no_stroke()
+        for item in layout.items:
+            self._diagram_item(layout, item, colors, pins, ox, oy, s)
+        for j in layout.junctions:
+            if j.loose:                                 # an open ring: nothing is joined here
+                f.fill(*PAPER)
+                f.stroke(*INK)
+                f.stroke_width(2)
+                f.circle(j.x, j.y, 10)
+                f.no_stroke()
+            else:
+                f.fill(*INK)
+                f.circle(j.x, j.y, 9)
+        for pin in layout.pins:
+            f.fill(colors.get(pin.net, INK))
+            f.circle(pin.x, pin.y, 12)
+        self._current(layout)
+        if self.voltmeter:
+            self._probes(layout)
+        f.pop()
+
+    def _diagram_item(self, layout, item, colors, pins, ox, oy, s):
+        box, kind = item.box, item.kind
+        left = item.side == "left"
+        if kind == "part":
+            self._diagram_part(layout, item, ox, oy, s)
+        elif kind == "label":
+            p = self.circuit[item.name]
+            f.fill(*INK)
+            f.text_style("bold")
+            f.text_size(12)
+            f.text_align("right" if left else "left", "baseline")
+            tx = box.right if left else box.x
+            f.text(p.name, tx, box.y + 14)
+            f.text_style("normal")
+            f.fill(*FAINT)
+            f.text_size(11)
+            plain, value = _plain_name(p), _value_label(p)
+            f.text(plain, tx, box.y + 29)
+            if value and value != plain:                # "yellow LED" says it already
+                f.text(value, tx, box.y + 44)
+        elif kind == "volts" and self.result and self.result.ok:
+            f.fill(colors.get(item.name, INK))
+            f.text_style("bold")
+            f.text_size(12)
+            f.text_align("left" if left else "right", "baseline")
+            f.text(_si(self.result.v(item.name), "V"), box.x if left else box.right, box.bottom - 3)
+            f.text_style("normal")
+        elif kind == "pin":
+            f.fill(*INK)
+            f.text_style("bold")
+            f.text_size(12)
+            f.text_align("left" if left else "right", "baseline")
+            f.text(item.name, box.x if left else box.right, box.y + 13)
+            f.text_style("normal")
+            if item.name in pins:
+                self._hits.append((pins[item.name], (ox + s * (box.x - 8), oy + s * (box.y - 4), s * (box.w + 16),
+                                                     s * (box.h + 8))))
+        elif kind == "note" and self.result and self.result.ok:
+            f.fill(*FAINT)
+            f.text_size(11)
+            f.text_align("left" if left else "right", "baseline")
+            f.text("reads %d" % counts(self.result.v(item.name)), box.x if left else box.right, box.y + 12)
+        elif kind == "loose":
+            f.fill(*PROBLEM_COLORS["open"])
+            f.text_style("bold")
+            f.text_size(12)
+            f.text_align("left" if not left else "right", "baseline")
+            f.text("not joined", box.right if left else box.x, box.y + 12)
+            f.text_style("normal")
+        elif kind == "title":
+            f.fill(*INK)
+            f.text_style("bold")
+            f.text_size(16)
+            f.text_align("center", "baseline")
+            f.text(item.name, box.x + box.w / 2, box.y + 18)
+            f.text_style("normal")
+            f.fill(*FAINT)
+            f.text_size(11)
+            source = self.circuit[layout.source] if layout.source else None
+            f.text("%s battery" % _si(source.volts, "V") if source else "runs your code", box.x + box.w / 2,
+                   box.y + 34)
+        elif kind == "light" and self._shows_board_light():
+            self._board_light(box)
+        f.text_align("left", "baseline")
+
+    def _shows_board_light(self):
+        """The board's own LED is drawn when the sketch uses pin 13 (it is wired to it)."""
+        if "L" not in {p.name for p in self.circuit.parts}:
+            return False
+        d13 = next((p for p in self.circuit.parts if _is_pin(p) and p.nodes[0] == "D13"), None)
+        return (d13 is not None and d13.mode == "output") or any(
+            "D13" in p.nodes for p in D.learner_parts(self.circuit))
+
+    def _board_light(self, box):
+        light = self.circuit["L"]
+        glow = min(1.0, light.brightness(self.result.solution)) if self.result and self.result.ok else 0.0
+        f.stroke(*INK)
+        f.stroke_width(1.5)
+        f.fill(*(round(off + (on - off) * glow) for off, on in zip((200, 200, 205), LED_COLORS["orange"])))
+        f.circle(box.x + 8, box.y + 10, 12)
+        f.no_stroke()
+        f.fill(*INK)
+        f.text_size(11)
+        f.text("L", box.x + 20, box.y + 14)
+
+    def _diagram_part(self, layout, item, ox, oy, s):
+        """One part's symbol, turned so its first end is where the column's net is; boxed when pointed at."""
+        p = self.circuit[item.name]
+        column = next(c for c in layout.columns if p.name in c.parts)
+        k = column.parts.index(p.name)
+        box = item.box
+        cx, cy = box.x + box.w / 2, box.y + box.h / 2
+        problems = self._problems_for(p)
+        self._hits.append((p, (ox + s * box.x, oy + s * box.y, s * box.w, s * box.h)))
+        if p is self.hover or problems:
+            f.stroke_width(3)
+            f.stroke(*(PROBLEM_COLORS.get(problems[0].kind, FAINT) if problems else (230, 180, 0)))
+            f.fill(255, 215, 0, 40)
+            f.rect(box.x, box.y, box.w, box.h, 10)
+        f.push()
+        f.translate(cx, cy)
+        f.rotate(90 if p.nodes[0] == column.nets[k] else -90)
+        f.stroke(*INK)
+        f.stroke_width(2)
+        reach = 16 if isinstance(p, (P.LightSensor, P.SoilProbe)) else 24
+        for end in (-1, 1):
+            f.line(end * 28, 0, end * reach, 0)       # the wire, to the symbol's own leads
+        self._symbol(p, 0, 0)
+        f.pop()
+        if isinstance(p, P.Potentiometer):              # its wiper, an arrow in from the side nearest the board
+            toward = -1 if column.side == "right" else 1
+            f.stroke(*INK)
+            f.stroke_width(2)
+            f.line(cx + toward * 28, cy, cx + toward * 8, cy)
+            f.line(cx + toward * 8, cy, cx + toward * 14, cy - 4)
+            f.line(cx + toward * 8, cy, cx + toward * 14, cy + 4)
+        f.no_stroke()
+
+    # --- the current, moving along the wires (FC-D-024) ---------------------------------------------------------
+    def _current(self, layout):
+        if not (self.arrows and self.result and self.result.ok):
+            return
+        paths = []
+        for column in layout.columns:
+            fl = flow(self.circuit[column.parts[0]], self.result.solution)
+            if fl.amps < DOTS_MIN_AMPS:
+                continue
+            down = fl.source == column.nets[0]
+            paths.append((column.path if down else column.path[::-1], fl.amps))
+        if not paths:
+            return
+        f.no_stroke()
+        f.fill(*FLOW)
+        total = sum(_length(path) for path, _ in paths)
+        spacing = max(DOT_SPACING, total / MAX_DOTS)
+        boxes = [i.box for i in layout.items if i.kind == "part"]
+        for path, amps in paths:
+            speed = DOT_SPEEDS[sum(amps >= edge for edge in DOT_EDGES)]
+            along = (self.circuit.time * speed) % spacing
+            for x, y in _along(path, spacing, along):
+                if not any(box.holds(x, y) for box in boxes):          # dots run along wires, not through parts
+                    f.circle(x, y, 7)
+
+    # --- the voltmeter's leads, marked where they touch -----------------------------------------------------------
+    def _probes(self, layout):
+        taken = []
+        for net, color in ((self.voltmeter.plus, PLUS), (self.voltmeter.minus, MINUS)):
+            touch = _touch(layout, net)
+            if touch is None:
+                continue
+            x, y, toward = touch
+            cx = x + 17 * toward
+            while (cx, y) in taken:                     # both leads on one net: side by side
+                cx += 19 * toward
+            taken.append((cx, y))
+            f.stroke(*color)
+            f.stroke_width(2)
+            f.line(x, y, cx, y)
+            f.no_stroke()
+            f.fill(*color)
+            f.circle(cx, y, 18)
+            f.stroke(255)
+            f.stroke_width(2.5)
+            f.line(cx - 4, y, cx + 4, y)
+            if color == PLUS:
+                f.line(cx, y - 4, cx, y + 4)
+            f.no_stroke()
+
+    # --- the parts list: one row for each part and each pin that is used ----------------------------------------
+    def _parts_list(self, layout, x, y, w):
+        """The rows, from (x, y) down; returns where the next thing may go, or None if not every row fitted."""
+        for p in self._instruments():                   # first, so they are never the rows left out
+            y += self._row(p, x, y, w) + 6
+        used = {pin.net for pin in layout.pins}
+        rows = [self.circuit[n] for n in layout.part_names()]
+        rows += [p for p in self.circuit.parts if _is_pin(p) and p.nodes[0] in used]
+        shown = self._shown(rows)
+        for p in rows:
+            h = self._row(p, x, y, w, p is shown, limit=f.height - 12)
+            if h is None:
+                return None
+            y += h + 6
+        return y
+
+    def _shown(self, rows):
+        """The part whose row says what it is doing: the one pointed at, else the one last pointed at, else the first
+        LED (or the first part). Every row's sentence would be a screenful of text a frame, which Play draws slowly
+        (S-506, measured in docs/developer/Instruments.md)."""
+        for p in (self.hover, self._picked):
+            if p in rows:
+                return p
+        return next((p for p in rows if isinstance(p, P.LED)), rows[0])
+
+    def _connects(self, p):
+        """Where a part's ends are, in words."""
+        ends = " to ".join(dict.fromkeys((p.nodes[0], p.nodes[-1]))) if not _is_pin(p) else ""
+        if isinstance(p, P.Potentiometer):
+            ends += ", wiper to " + p.nodes[1]
+        if _is_pin(p):
+            mine = [q.name for q in D.learner_parts(self.circuit) if p.nodes[0] in q.nodes]
+            ends = "joins the board to " + (", ".join(mine) if mine else "nothing")
+        else:
+            ends = "connects " + ends
+        return ends
+
+    def _row(self, p, x, y, w, shown=True, limit=None):
+        """A part's row; returns its height (None, and nothing drawn, if it would pass ``limit``). Pointing at it marks
+        the part in the diagram too. The row of the ``shown`` part says what it is doing, and its volts, current and
+        power."""
+        if isinstance(p, Voltmeter):
+            return self._meter_row(p, x, y, w)
+        if isinstance(p, FourDigitDisplay):
+            return self._display_row(p, x, y, w)
+        ends = self._connects(p)
+        said = self._wrapped(self.result.explain(p.name) if self.result and self.result.ok else "Not solved.",
+                             w - 20) if shown else []
+        control = self._control(p)
+        h = 42 + (15 * len(said) + 22 if shown else 0) + (32 if control or isinstance(p, P.Switch) else 0)
+        if limit is not None and y + h > limit:
+            return None
+        problems = self._problems_for(p)
+        self._row_frame(p, x, y, w, h, problems[0].kind if problems else None)
+        f.fill(*INK)
+        f.text_style("bold")
+        f.text_size(13)
+        f.text(p.name, x + 10, y + 18)
+        name_end = x + 10 + f.text_width(p.name)
+        f.text_style("normal")
+        f.fill(*FAINT)
+        f.text_size(11)
+        if not _is_pin(p):                              # "pin A0" is plain already
+            f.text(_plain_name(p), name_end + 8, y + 18)
+        f.text(ends, x + 10, y + 32)
+        f.fill(*INK)
+        f.text_size(12)
+        for k, line in enumerate(said):
+            f.text(line, x + 10, y + 52 + 15 * k)
+        if shown and self.result and self.result.ok:
+            r = P.report(p, self.result.solution)
+            volts, amps = r.get("volts", 0.0), r.get("amps", 0.0)
+            f.fill(90, 90, 90)
+            f.text("%s · %s · %s" % (_si(volts, "V"), _si(amps, "A"), _si(r.get("watts", volts * amps), "W")),
+                   x + 10, y + 52 + 15 * len(said))
+        if control:
+            self._slider(x, y, w, h, *control)
+        elif isinstance(p, P.Switch):
+            f.fill(*FAINT)
+            f.text_size(10)
+            f.text("hold to press" if p.momentary else "click to switch", x + 10, y + h - 8)
+        return h
+
+    def _row_frame(self, p, x, y, w, h, problem=None):
+        """A row's box, marked when pointed at or when something is wrong (``problem`` its kind); the mouse can point
+        at it."""
+        f.stroke_width(2 if problem or p is self.hover else 1)
+        f.stroke(*(PROBLEM_COLORS.get(problem, FAINT) if problem else (230, 180, 0) if p is self.hover
+                   else (205, 200, 190)))
+        f.fill(*((255, 245, 205) if p is self.hover else (255, 255, 255)))
+        f.rect(x, y, w, h, 8)
+        f.no_stroke()
+        self._hits.append((p, (x, y, w, h)))
+
+    def _meter_row(self, meter, x, y, w):
+        said = self._wrapped(METER_SAYS, w - 20) if meter is self.hover else []
+        volts, wrong = self._meter_reading(meter)
+        h = 82 + (14 if wrong else 0) + 15 * len(said)
+        self._row_frame(meter, x, y, w, h)
+        f.fill(*INK)
+        f.text_style("bold")
+        f.text_size(13)
+        f.text("voltmeter", x + 10, y + 18)
+        at = x + 10
+        for sign, net, color in (("+", meter.plus, PLUS), ("−", meter.minus, MINUS)):
+            text = "%s %s" % (sign, net)
+            if _touch(self._layout, net) is None:       # a net inside the board or a display
+                text += " (not drawn)"
+            f.fill(*color)
+            f.text(text, at, y + 34)
+            at += f.text_width(text) + 14
+        f.text_style("normal")
+        f.fill(*INK)
+        f.text_size(22)
+        f.text(volts, x + 10, y + 60)
+        f.fill(*PROBLEM_COLORS["floating"])
+        f.text_size(11)
+        if wrong:
+            f.text(wrong, x + 10, y + 74)
+        f.fill(*INK)
+        f.text_size(12)
+        for k, line in enumerate(said):
+            f.text(line, x + 10, y + 70 + (14 if wrong else 0) + 15 * k)
+        f.fill(*FAINT)
+        f.text_size(10)
+        f.text("click left: move +   ·   right: move −", x + 10, y + h - 8)
+        return h
+
+    def _display_row(self, d, x, y, w):
+        h = 124
+        self._row_frame(d, x, y, w, h, self._display_problem(d))
+        f.fill(*INK)
+        f.text_style("bold")
+        f.text_size(13)
+        f.text(d.name, x + 10, y + 18)
+        f.text_style("normal")
+        f.fill(*FAINT)
+        f.text_size(11)
+        f.text("4 digits · common %s" % d.common, x + 10, y + 34)
+        self._display_face(d, x, y, w, h)
+        return h
+
+    def _wrapped(self, text, width):
+        """``text`` broken into lines no wider than ``width`` at size 12. A sentence is measured once and kept: the
+        words are measured one by one, which costs more than drawing the line."""
+        key = (text, round(width))
+        lines = self._lines.get(key)
+        if lines is None:
+            if len(self._lines) > 200:
+                self._lines.clear()
+            f.text_size(12)
+            lines, line = [], ""
+            for word in text.split():
+                if line and f.text_width(line + " " + word) > width:
+                    lines.append(line)
+                    line = word
+                else:
+                    line = (line + " " + word).strip()
+            self._lines[key] = lines = lines + [line]
+        return lines
+
+    def _problem_lines(self, x, y, w):
+        if not (self.result and self.result.problems):
+            return
+        f.no_stroke()
+        f.fill(*PROBLEM_COLORS["over_rating"])
+        f.text_size(12)
+        for q in self.result.problems:
+            if y > f.height - 30:
+                break
+            text = "• " + str(q)
+            f.text_box(text, x, y, w, f.height - y - 10)
+            y += 16 * max(1, round(f.text_width(text) / w + 0.5)) + 8
 
     def _title(self):
         f.no_stroke()
@@ -290,11 +778,13 @@ class Bench:
         f.text_size(20)
         f.text_align("left", "baseline")
         f.text(self.title, self.x + 16, self.y + 34)
+        room = f.width - 16 - (self.x + 16 + f.text_width(self.title)) - 12
         f.text_size(13)
         f.fill(*FAINT)
-        state = "paused (Space)" if self.paused else "running (Space pauses)"
+        said = "circuit time %.2f s" % self.circuit.time
+        state = said + "   ·   " + ("paused (Space)" if self.paused else "running (Space pauses)")
         f.text_align("right", "baseline")
-        f.text("circuit time %.2f s   ·   %s" % (self.circuit.time, state), f.width - 16, self.y + 34)
+        f.text(state if f.text_width(state) <= room else said, f.width - 16, self.y + 34)   # a phone has no Space key
         f.text_align("left", "baseline")
 
     def _problems_for(self, part):
@@ -338,24 +828,13 @@ class Bench:
         for k, line in enumerate(lines):
             f.fill(*(INK if k else (90, 90, 90)))
             f.text(line, x + 84, y + 54 + 16 * k)
-        if isinstance(p, P.Potentiometer):
-            self._slider(x, y, w, h, p.turn, "turn %d%%" % round(100 * p.turn))
-        elif isinstance(p, P.LightSensor):
-            self._slider(x, y, w, h, math.log10(max(p.lux, 1)) / 4, "%g lux" % p.lux)
-        elif isinstance(p, P.SoilProbe):
-            self._slider(x, y, w, h, p.moisture, "moisture %d%%" % round(100 * p.moisture))
+        control = self._control(p)
+        if control:
+            self._slider(x, y, w, h, *control)
         elif isinstance(p, (P.MotionSensor, P.SoundSensor)):
             f.fill(*FAINT)
             f.text_size(10)
             f.text("hold to wave" if isinstance(p, P.MotionSensor) else "hold to clap", x + 12, y + h - 8)
-        elif isinstance(p, P.HumiditySensor):
-            self._slider(x, y, w, h, min(1.0, max(0.0, p.celsius / 50)), "%g °C" % p.celsius)
-        elif isinstance(p, P.SlotSensor):
-            self._slider(x, y, w, h, min(1.0, max(0.0, p.turns_per_second / 10)), "%g turns/s" % p.turns_per_second)
-        elif isinstance(p, P.LineSensor):
-            self._slider(x, y, w, h, p.reflectance, "%d%% reflected" % round(100 * p.reflectance))
-        elif isinstance(p, P.TemperatureProbe):
-            self._slider(x, y, w, h, min(1.0, max(0.0, (p.celsius + 20) / 80)), "feels %g °C" % p.celsius)
         elif isinstance(p, P.Switch):
             f.fill(*FAINT)
             f.text_size(10)
@@ -376,6 +855,24 @@ class Bench:
             f.fill(*FAINT)
             f.text_size(10)
             f.text("click: the next button", x + 12, y + h - 8)
+
+    def _control(self, p):
+        """The slider a part has on its card or its row, as (how far along it is, 0 to 1, and its label), or None."""
+        if isinstance(p, P.Potentiometer):
+            return p.turn, "turn %d%%" % round(100 * p.turn)
+        if isinstance(p, P.LightSensor):
+            return math.log10(max(p.lux, 1)) / 4, "%g lux" % p.lux
+        if isinstance(p, P.SoilProbe):
+            return p.moisture, "moisture %d%%" % round(100 * p.moisture)
+        if isinstance(p, P.HumiditySensor):
+            return min(1.0, max(0.0, p.celsius / 50)), "%g °C" % p.celsius
+        if isinstance(p, P.SlotSensor):
+            return min(1.0, max(0.0, p.turns_per_second / 10)), "%g turns/s" % p.turns_per_second
+        if isinstance(p, P.LineSensor):
+            return p.reflectance, "%d%% reflected" % round(100 * p.reflectance)
+        if isinstance(p, P.TemperatureProbe):
+            return min(1.0, max(0.0, (p.celsius + 20) / 80)), "feels %g °C" % p.celsius
+        return None
 
     def _oled(self, p, x, y, w, h):
         """Its screen, a pixel a pixel, black with its lit pixels pale blue; under it, why it is dark if it is."""
@@ -571,14 +1068,10 @@ class Bench:
     def _display_card(self, d, x, y, w, h):
         """A four-digit display: each segment drawn as bright as its glow (its average current, the share of time it
         is lit included), and under it the refresh rate, or that it flickers."""
-        problems = d.problems(self.result)
-        hz = d.refresh_hertz()
-        flickers = hz is not None and hz < DISPLAY["flicker_hertz"]
-        f.stroke_width(2 if problems or flickers or d is self.hover else 1)
-        if problems:
-            f.stroke(*PROBLEM_COLORS.get(problems[0].kind, FAINT))
-        elif flickers:
-            f.stroke(*PROBLEM_COLORS["floating"])
+        problem = self._display_problem(d)
+        f.stroke_width(2 if problem or d is self.hover else 1)
+        if problem:
+            f.stroke(*PROBLEM_COLORS.get(problem, FAINT))
         else:
             f.stroke(*((90, 120, 200) if d is self.hover else (205, 200, 190)))
         f.fill(255, 255, 255)
@@ -590,6 +1083,19 @@ class Bench:
         f.fill(*FAINT)
         f.text_size(11)
         f.text("4 digits · common %s" % d.common, x + 12, y + 35)
+        self._display_face(d, x, y, w, h)
+
+    def _display_problem(self, d):
+        """The kind of thing wrong with a display, flickering counted as floating is coloured, or None."""
+        problems = d.problems(self.result)
+        if problems:
+            return problems[0].kind
+        hz = d.refresh_hertz()
+        return "floating" if hz is not None and hz < DISPLAY["flicker_hertz"] else None
+
+    def _display_face(self, d, x, y, w, h):
+        """The four digits on their dark face and the line under them, for a card or a row ``w`` by ``h``."""
+        hz = d.refresh_hertz()
         f.fill(30, 30, 34)
         f.rect(x + 10, y + 42, w - 20, 58, 4)
         rgb = LED_COLORS.get(d.color, LED_COLORS["red"])
@@ -598,7 +1104,7 @@ class Bench:
         f.text_size(11)
         if hz is None:
             line, color = ("held on, not multiplexed" if d.text().strip() else "dark"), FAINT
-        elif flickers:
+        elif hz < DISPLAY["flicker_hertz"]:
             line, color = "flickers: %.0f Hz (under %d)" % (hz, DISPLAY["flicker_hertz"]), PROBLEM_COLORS["floating"]
         else:
             line, color = "each digit %.0f times a second" % hz, FAINT
@@ -637,21 +1143,26 @@ class Bench:
         f.fill(*FAINT)
         f.text_size(11)
         f.text("+ %s   − %s" % (meter.plus, meter.minus), x + 12, y + 35)
-        volts = meter.read(self.result)
+        volts, wrong = self._meter_reading(meter)
         f.fill(*INK)
         f.text_size(24)
-        if volts is not None:
-            avg = " avg" if self.result and hasattr(self.result.solution, "pieces") else ""
-            f.text(_si(volts, "V") + avg, x + 12, y + 72)
-        else:
-            f.text("—", x + 12, y + 72)
+        f.text(volts, x + 12, y + 72)
+        if wrong:
             f.fill(*PROBLEM_COLORS["floating"])
             f.text_size(11)
-            solved = self.result is not None and self.result.ok
-            f.text("a lead is on a floating net" if solved else "not solved", x + 12, y + 90)
+            f.text(wrong, x + 12, y + 90)
         f.fill(*FAINT)
         f.text_size(10)
         f.text("click left: move +   ·   right: move −", x + 12, y + h - 8)
+
+    def _meter_reading(self, meter):
+        """What the voltmeter shows, and why it shows no number (or "")."""
+        volts = meter.read(self.result)
+        if volts is not None:
+            avg = " avg" if hasattr(self.result.solution, "pieces") else ""
+            return _si(volts, "V") + avg, ""
+        solved = self.result is not None and self.result.ok
+        return "—", "a lead is on a floating net" if solved else "not solved"
 
     def _slider(self, x, y, w, h, t, label):
         f.stroke(210, 205, 195)
@@ -901,43 +1412,100 @@ class Bench:
         return next((q for q in self.circuit.parts if q.kind == "pin" and q.nodes[0] == servo.nodes[2]), None)
 
     def _scope(self, x, y, w, h):
+        """The chart: a line for each net in the units it is named in, its limit dashed, and the time each output pin
+        was on shaded behind them (FC-D-023)."""
         self._scope_box = (x, y, w, h)
         f.stroke(205, 200, 190)
         f.stroke_width(1)
         f.fill(24, 28, 34)
         f.rect(x, y, w, h, 8)
-        top = 5.0
-        for n in self.scope.nets:
-            for _, v in self.scope.trace(n):
-                top = max(top, v)
+        lines = self._chart.lines()
+        frame = chart_frame(x, y, w, h, len(lines))
+        plot = frame.plot
+        top = max([5.0] + [v for ln in lines if not ln.analog for _, v in self.scope.trace(ln.net)]
+                  + [ln.limit for ln in lines if not ln.analog and ln.limit is not None])
+
+        def height(line, value):                        # how far up the chart a value is, 0 to 1
+            return value / (ADC_TOP if line.analog else top)
+
         f.stroke(55, 62, 72)
         for k in range(1, 5):
-            f.line(x + 8, y + h * k / 5, x + w - 8, y + h * k / 5)
+            f.line(plot.x, plot.y + plot.h * k / 5, plot.right, plot.y + plot.h * k / 5)
         for t in self.scope.divisions():                # the time base's grid: fixed times, scrolling left
             gx = self._scope_x(t, x, w)
-            f.line(gx, y + 6, gx, y + h - 6)
-        for k, n in enumerate(self.scope.nets):
-            trace = self.scope.trace(n)
+            f.line(gx, plot.y, gx, plot.bottom)
+        self._on_times(x, w, frame)
+        for k, line in enumerate(lines):
+            color = TRACE_COLORS[k % len(TRACE_COLORS)]
+            if line.limit is not None:
+                self._dashed(color, plot.x, plot.right, plot.bottom - plot.h * height(line, line.limit))
+            trace = self.scope.trace(line.net)
+            text = "%s  %s" % (line.name, self._reading(line, trace[-1][1])) if trace else line.name
+            if line.limit is not None:
+                text += "   (limit %s)" % self._worded(line, line.limit)
+            f.no_stroke()
+            f.fill(color)
+            f.text_size(12)
+            f.text(text, frame.legend[k].x + 4, frame.legend[k].bottom - 4)
             if len(trace) < 2:
                 continue
             end = trace[-1][0]
-            f.stroke(TRACE_COLORS[k % len(TRACE_COLORS)])
+            f.stroke(color)
             f.stroke_width(2)
             f.no_fill()
             f.begin_shape()
             for t, v in trace:
-                f.vertex(x + 8 + (w - 16) * (1 - (end - t) / self.scope.seconds), y + h - 10 - (h - 20) * v / top)
+                f.vertex(plot.x + plot.w * (1 - (end - t) / self.scope.seconds),
+                         plot.bottom - plot.h * height(line, self._chart.value(line, v)))
             f.end_shape()
-            f.no_stroke()
-            f.fill(TRACE_COLORS[k % len(TRACE_COLORS)])
-            f.text_size(12)
-            f.text("%s  %s" % (n, _si(trace[-1][1], "V")), x + 12, y + 18 + 16 * k)
+        f.no_stroke()
         f.fill(150, 155, 165)
         f.text_size(10)
         f.text_align("right", "baseline")
-        f.text("%g V top · %s" % (top, self.scope.label()), x + w - 10, y + h - 6)
+        ranges = (["0 to %d" % ADC_TOP] if any(ln.analog for ln in lines) else []) + (
+            ["%g V top" % top] if any(not ln.analog for ln in lines) else [])
+        f.text("%s · %s" % (" · ".join(ranges), self.scope.label()), frame.scale.right - 2, frame.scale.bottom - 3)
         f.text_align("left", "baseline")
         self._scope_cursors(x, y, w, h)
+
+    def _reading(self, line, volts):
+        """A voltage as the chart names it: a whole number for an analog pin, volts for any other net."""
+        return self._worded(line, self._chart.value(line, volts))
+
+    @staticmethod
+    def _worded(line, value):
+        return "%d" % value if line.analog else _si(value, "V")
+
+    def _dashed(self, color, x0, x1, y):
+        f.stroke(color)
+        f.stroke_width(1.5)
+        for x in range(int(x0), int(x1) - 6, 12):
+            f.line(x, y, x + 6, y)
+
+    def _on_times(self, x, w, frame):
+        """Behind the lines, a band for each stretch an output pin was on, named after what it drives; its name goes in
+        the strip above the plot, at the band's own x."""
+        plot, strip = frame.plot, frame.band
+        last = self.scope.last_time
+        if last is None:
+            return
+        f.no_stroke()
+        for net, runs in self._chart.on_runs(last).items():
+            driven = self._chart.driven(net)
+            part = next((p for p in self.circuit.parts if p.name == driven), None)
+            rgb = LED_COLORS.get(getattr(part, "color", None), (255, 215, 0))
+            for a, b in runs:
+                x0, x1 = max(plot.x, self._scope_x(a, x, w)), min(plot.right, self._scope_x(b, x, w))
+                if x1 <= x0:
+                    continue
+                f.fill(*rgb, 70)
+                f.rect(x0, plot.y, x1 - x0, plot.h)
+                if x1 - x0 > 60:
+                    f.fill(*rgb)
+                    f.text_size(11)
+                    f.text_align("center", "baseline")
+                    f.text("%s on" % driven, (x0 + x1) / 2, strip.bottom - 3)
+                    f.text_align("left", "baseline")
 
     def _scope_x(self, t, x, w):
         return x + 8 + (w - 16) * (1 - (self.scope.last_time - t) / self.scope.seconds)
@@ -966,14 +1534,14 @@ class Bench:
         lines = ["%s s ago" % _short(last - self.cursor)]
         if self.marker is not None:
             lines[0] += "   Δt %s s" % _short(self.cursor - self.marker)
-        for n in self.scope.nets:
-            here = self.scope.at(n, self.cursor)
+        for ln in self._chart.lines():
+            here = self.scope.at(ln.net, self.cursor)
             if here is None:
                 continue
-            line = "%s  %s" % (n, _si(here[1], "V"))
-            there = self.scope.at(n, self.marker) if self.marker is not None else None
+            line = "%s  %s" % (ln.net, self._reading(ln, here[1]))
+            there = self.scope.at(ln.net, self.marker) if self.marker is not None else None
             if there is not None:
-                line += "   ΔV %s" % _si(here[1] - there[1], "V")
+                line += "   Δ%s %s" % ("" if ln.analog else "V", self._worded(ln, self._chart.value(ln, here[1]) - self._chart.value(ln, there[1])))
             lines.append(line)
         wide = max(f.text_width(line) for line in lines)
         f.fill(24, 28, 34, 230)                         # the scope's own colour, so the readings sit clear of traces
@@ -1015,6 +1583,38 @@ class Bench:
                 lines = max(1, round(f.text_width("• " + q) / w + 0.5))
                 y += 16 * lines + 8
         return rest
+
+
+def _touch(layout, net):
+    """Where a voltmeter's lead touches ``net`` in the diagram, and which way (-1 left, 1 right) its mark stands from
+    there, clear of the labels; None when the net is not drawn. A dot or loose end in a column is chosen before a pin
+    on the board's edge."""
+    middle = layout.board.x + layout.board.w / 2
+    for j in layout.junctions:
+        if j.net == net and (j.labelled or j.loose):
+            away = 1 if j.x > middle else -1            # the side of its column away from the board
+            return j.x, j.y, -away if j.loose else away  # "not joined" is written on the away side
+    for pin in layout.pins:
+        if pin.net == net:
+            return pin.x, pin.y, 1 if pin.side == "right" else -1
+    return None
+
+
+def _length(path):
+    return sum(math.dist(p, q) for p, q in zip(path, path[1:]))
+
+
+def _along(path, spacing, offset):
+    """Points on a path of corners, ``spacing`` apart, the first ``offset`` from its start."""
+    found, walked, d = [], 0.0, offset
+    for p, q in zip(path, path[1:]):
+        size = math.dist(p, q)
+        while d < walked + size:
+            t = (d - walked) / size
+            found.append((p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t))
+            d += spacing
+        walked += size
+    return found
 
 
 def _short(seconds):
@@ -1066,6 +1666,26 @@ def _kind_label(p, board="Nano"):
             "pixel_ring": "WS2812B pixel ring",
             "rc522": "RC522 card reader",
             "vs1838b": "infrared receiver"}.get(p.kind, p.kind.replace("_", " "))
+
+
+def _plain_name(p):
+    """What a part is, in plain words, for a learner who sees only its code name ("R1"): "resistor", "yellow LED",
+    "light sensor". A part kind with no words of its own is called by its kind."""
+    if isinstance(p, P.LED):
+        return "%s LED" % p.color
+    if isinstance(p, P.Resistor):
+        return "resistor"
+    if isinstance(p, P.Potentiometer):
+        return "knob"
+    if isinstance(p, P.LightSensor):
+        return "light sensor"
+    if isinstance(p, P.Switch):
+        return "push button" if p.momentary else "switch"
+    if isinstance(p, P.Capacitor):
+        return "capacitor"
+    if isinstance(p, P.VoltageSource):
+        return "battery"
+    return _kind_label(p)
 
 
 def _value_label(p):

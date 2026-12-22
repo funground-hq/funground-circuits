@@ -1,7 +1,7 @@
 # Instruments
 
 *FC-S-016. Code: `funground_circuits/instruments.py`, `scope.py` (`at`, `last_time`), `bench.py` (arrows, the
-voltmeter card, the scope's cursor and marker). Tests: `tests/test_instruments.py`. Learner page:
+voltmeter card, the scope's cursor and marker; S-506: the dots on the diagram). Tests: `tests/test_instruments.py`. Learner page:
 [lesson 11](../learn/11_measuring.md).*
 
 ## Problem
@@ -44,11 +44,14 @@ plus to minus; the learner page says that electrons go the other way.
 ### A voltmeter between two nets: `Voltmeter`
 
 `Voltmeter(plus, minus)` reads `result.volts(plus, minus)`, an ideal meter that takes no current. When either lead is
-on a **floating** net (a `floating` problem), it reads **None**, and the card says so. A floating net's number comes
+on a **floating** net (a `floating` problem), it reads **None**, and the bench says so. A floating net's number comes
 only from the tiny leaks the solver adds, and showing it would invent a reading.
 
-On the bench it is the last card. Clicking the card's left half moves the + lead to the next net, and the right half
-moves the − lead. The nets are GND first, then every net a card's part touches. Clicking is used instead of a menu
+Beside the circuit diagram it is the first row of the list, and a "+" and a "−" mark stand where its leads touch the
+drawing (at a column's dot or loose end, else at the board's pin). Among cards it is the last card. Clicking the left
+half of the row or card moves the + lead to the next net, and the right half moves the − lead. The nets are GND first,
+then every net a card's part touches, so a lead can be on a net the diagram does not draw (inside the board or a
+display): the row then says "(not drawn)". Clicking is used instead of a menu
 because the bench has no menus, and five or six nets go round quickly.
 
 ### The time base: `Scope(time_base=..., step=...)` (FC-S-028)
@@ -83,12 +86,33 @@ scrolls off the left edge is dropped. Both are circuit times, not pixels, so the
 check its datasheet."*, and `Result.table()` ends with a `?` line that names every such part. The board's own parts
 are left out: they are the simulation's, not the learner's, and the pins are rated anyway.
 
+### On the circuit diagram: dots along the wires (S-506, FC-D-024)
+
+The bench draws a circuit diagram (`diagram.py`, `bench.py`; design note `Circuit_Diagram.md` in lekhagar), so there
+are now wires to draw along. The same `Flow` of a column's first part (every part in a column carries one current)
+drives **moving dots** along the column's wire, from its pin round the rails to the bottom pin. Each earlier reason
+for rejecting them is answered:
+
+- *Their speed suggests a scale with no meaning.* There are three speeds only (under 1 mA, under 10 mA, more), and no
+  dots under 50 microamps. They are a picture of "current is flowing, and more or less", not a measurement; the
+  numbers are on the row of the part pointed at.
+- *A draw call per dot every frame.* The number of dots is bounded (`MAX_DOTS`, 60 across the diagram: when the wires
+  are long the dots are further apart), none are drawn inside a part's box, and the cost was **measured** in Play
+  (headless Chrome on one PC, Night light, three runs): 13.2, 12.2 and 13.0 frames a second with the diagram against
+  13.5, 13.2 and 12.5 (and 12.0, 13.0 on a later run) for the cards. With the dots left out the diagram ran at 9.5
+  and 9.2 when it drew a sentence under every row, so the dots themselves cost under a tenth.
+- *The cards still show an arrow* (A hides the arrows, and the dots). A circuit drawn as cards keeps its arrows.
+
+What did cost frames in Play was text: about 0.06 ms a character. A sentence under each of the six rows took Night
+light from 13.1 to 9.2 frames a second, so only the row of the part pointed at (else the one last pointed at, else the
+LED) says what the part is doing.
+
 ## Rejected
 
-- **Arrows drawn along wires.** The bench draws cards, not a schematic, so there are no wires to draw along. When the
-  breadboard view (FC-S-004) or a 3D scene (DD-007, anchors) exists, the same `Flow` can drive arrows there.
-- **Animated dots for current.** They look lively, but their speed would suggest a scale with no meaning, and they
-  cost a draw call per dot every frame.
+- **Arrows drawn along wires, while the bench drew cards.** There were no wires to draw along; the diagram has them
+  now, and draws dots.
+- **Animated dots for current, while there were only cards.** See above for why they were rejected then and are
+  drawn now.
 - **Interpolating the scope at the cursor.** Rejected for the reason above: it would be a number nobody computed.
 - **Ratings made up for the capacitor and the battery** (for example 16 V and 1 A). They are not part of the models'
   sources, and saying "unknown" is more honest than a typical number dressed up as this part's.
@@ -102,7 +126,7 @@ are left out: they are the simulation's, not the learner's, and the pins are rat
 
 ## Limits
 
-- Arrows are drawn on the cards, not on a circuit diagram.
+- Arrows are drawn on the cards; on the diagram the current is the dots.
 - A potentiometer's arrow is for its upper half (first end to wiper) only. The lower half's current differs by
   whatever the wiper carries away.
 - The voltmeter's net list follows the bench's cards, so it holds no net that only a hidden part (the board's supply,

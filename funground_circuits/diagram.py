@@ -20,8 +20,12 @@ board's place.
         +---------------+                                      |
                                                             rail ---+
 
-Anything that is not a ladder (a part with more than two ends, a net three parts meet at, a pin or a net nothing
-holds, two columns on one side that both need a level wire) is refused with ``NotALadder``, and the bench draws cards.
+A net of the learner's own that only one part touches is a loose end: its column stops there, with a short wire to a
+ring marked "not joined", so the mistake can be seen.
+
+Anything that is not a ladder (a part with more than two ends, a net three parts meet at, a net joined to a part that
+is not drawn, two columns on one side that both need a level wire, more columns on a side than fit) is refused with
+``NotALadder``, and the bench draws cards.
 
 Every number below is in pixels of the diagram's own picture; the origin is its top left corner.
 """
@@ -48,8 +52,11 @@ PIN_W, PIN_H = 36, 18          # a pin's name inside the board
 NOTE_W, NOTE_H = 66, 16        # what a pin reads, under its name
 TITLE_W, TITLE_H = 88, 40      # the board's name, at the bottom
 EDGE = 20            # the board's margin beyond its outermost rail
+STUB = 14            # the wire from a part to a loose end
+LOOSE_W, LOOSE_H = 66, 16      # the words "not joined" beside a loose end
+LOOSE_GAP = 9
 PAD = 6
-MAX_SIDE_COLUMNS = 2
+MAX_SIDE_COLUMNS = 3
 
 
 class NotALadder(Exception):
@@ -91,7 +98,7 @@ class Box:
 @dataclass(frozen=True)
 class Item:
     """Something with a box: a ``part`` symbol, a ``label`` beside it (its name and value), a ``volts`` label by a
-    junction, the ``board`` and what is written ``inside`` it (a ``pin`` name, a ``note`` under it, its ``title``, the
+    junction, the ``loose`` words by a loose end, the ``board`` and what is written ``inside`` it (a ``pin`` name, a ``note`` under it, its ``title``, the
     ``light`` that is the board's own LED)."""
     kind: str
     name: str                  # a part's name, a net, or the board's title
@@ -112,11 +119,13 @@ class Wire:
 
 @dataclass(frozen=True)
 class Junction:
-    """A dot, where wires of one net meet. ``labelled`` ones carry a voltage label."""
+    """A dot, where wires of one net meet. ``labelled`` ones carry a voltage label; a ``loose`` one is the ring at the
+    end of a wire that goes nowhere."""
     net: str
     x: float
     y: float
     labelled: bool = False
+    loose: bool = False
 
 
 @dataclass(frozen=True)
@@ -254,14 +263,16 @@ class _Chain:
     parts: list
     nets: list                 # the net above the first part ... below the last one
     taps: dict = field(default_factory=dict)   # net -> name of the knob it is the wiper of ({} for any other chain)
+    loose: set = field(default_factory=set)    # those of its two end nets that go nowhere
 
     def flip(self):
         self.parts.reverse()
         self.nets.reverse()
 
 
-def _chains(parts, board, source):
-    """Walk the parts into chains that end at the board's nets, taking each part once; NotALadder if they do not."""
+def _chains(parts, board, source, hidden):
+    """Walk the parts into chains that end at the board's nets or at loose ends, taking each part once; NotALadder if
+    they do not. ``hidden`` are the nets of parts the diagram does not draw (a display's segments)."""
     incident = {}                                       # net -> [(part, other end, which terminal)]
     for p in parts:
         if len(p.nodes) == 3 and isinstance(p, P.Potentiometer):
@@ -277,7 +288,9 @@ def _chains(parts, board, source):
     wipers = {p.nodes[1] for p in parts if isinstance(p, P.Potentiometer)}
     for net in incident:
         role = _role(net, board, source)
-        if role is None and len(incident[net]) != 2:
+        if role is None and net in hidden:
+            raise NotALadder("net %s joins a part that is not drawn" % net)
+        if role is None and len(incident[net]) > 2:
             raise NotALadder("net %s has %d part ends and nothing holds it" % (net, len(incident[net])))
         if role in ("analog", "digital") and len(incident[net]) > 2:
             raise NotALadder("pin %s has %d part ends" % (net, len(incident[net])))
@@ -310,6 +323,8 @@ def _chains(parts, board, source):
     if len(seen) != len(parts):
         raise NotALadder("parts that go round in a loop: %s" % ", ".join(p.name for p in parts if p.name not in seen))
     for chain in chains:
+        chain.loose = {n for n in (chain.nets[0], chain.nets[-1])
+                       if _role(n, board, source) is None and len(incident[n]) == 1}
         for part in chain.parts:
             if isinstance(part, P.Potentiometer):
                 chain.taps[part.nodes[1]] = part.name
@@ -337,6 +352,7 @@ def place(circuit, board=None):
     """The diagram's places for ``circuit`` (wired to ``board``, a Nano or Uno, or with none: then its battery stands
     where the board would). Raises ``NotALadder`` when the circuit does not fit."""
     parts = learner_parts(circuit)
+    hidden = {n for p in circuit.parts if p not in parts and not isinstance(p, (Pin, Supply)) for n in p.nodes}
     source = None
     if board is None:
         sources = [p for p in parts if isinstance(p, P.VoltageSource)]
@@ -346,7 +362,7 @@ def place(circuit, board=None):
         parts = [p for p in parts if p is not source]
     if not parts:
         raise NotALadder("no parts to draw")
-    chains = _chains(parts, board, source)
+    chains = _chains(parts, board, source, hidden)
     for chain in chains:
         _top_first(chain, board, source)
 
@@ -374,7 +390,8 @@ def _rails(chain_list, end):
     reach = {}
     for k, chain in enumerate(chain_list):
         net = chain.nets[end]
-        reach[net] = max(reach.get(net, 0), k)
+        if net not in chain.loose:                      # a loose end has no rail
+            reach[net] = max(reach.get(net, 0), k)
     return {net: rank for rank, net in enumerate(sorted(reach, key=lambda n: (reach[n], n)))}
 
 
@@ -431,19 +448,25 @@ def _build(circuit, board, source, columns):
             centres = tuple(top + PART / 2 + i * (PART + GAP) for i in range(n))
             tops = [c - PART / 2 for c in centres]
             bottoms = [c + PART / 2 for c in centres]
-            rail_top = rail0_top - RAIL * top_rank[side][chain.nets[0]]
-            rail_bottom = rail0_bottom + RAIL * bottom_rank[side][chain.nets[-1]]
             for i, part in enumerate(chain.parts):
                 layout.items.append(Item("part", part.name, Box(cx - PART / 2, tops[i], PART, PART)))
                 away = cx + HALF + LABEL_GAP if side == "right" else cx - HALF - LABEL_GAP - LABEL_W
                 layout.items.append(Item("label", part.name, Box(away, centres[i] - LABEL_H / 2, LABEL_W, LABEL_H),
                                          side=side))
-            pin(side, chain.nets[0], rail_top)
-            pin(side, chain.nets[-1], rail_bottom)
-            _rail(layout, chain_list, k, 0, rail_top, sign, edge[side])
-            _rail(layout, chain_list, k, -1, rail_bottom, sign, edge[side])
-            layout.wires.append(Wire(chain.nets[0], ((cx, rail_top), (cx, tops[0]))))
-            layout.wires.append(Wire(chain.nets[-1], ((cx, bottoms[-1]), (cx, rail_bottom))))
+            ends = []                                   # the current's way to the top of the column, and from its foot
+            for end, ranks, rail0, part_y, outward in ((0, top_rank, rail0_top, tops[0], -1),
+                                                       (-1, bottom_rank, rail0_bottom, bottoms[-1], 1)):
+                net = chain.nets[end]
+                if net in chain.loose:
+                    y = part_y + outward * STUB
+                    _loose_end(layout, net, cx, part_y, y, side)
+                    ends.append([(cx, y)])
+                else:
+                    rail_y = rail0 + outward * RAIL * ranks[side][net]
+                    pin(side, net, rail_y)
+                    _rail(layout, chain_list, k, end, rail_y, sign, edge[side])
+                    layout.wires.append(Wire(net, ((cx, part_y), (cx, rail_y))))
+                    ends.append([(edge[side], rail_y), (cx, rail_y)])
             volts_x = cx - sign * 34 - (VOLT_W if sign > 0 else 0)
             for i in range(n - 1):                      # the nets between two parts of the column
                 net, y = chain.nets[i + 1], (bottoms[i] + tops[i + 1]) / 2
@@ -462,11 +485,20 @@ def _build(circuit, board, source, columns):
                 layout.wires.append(Wire(net, ((cx - sign * PART / 2, centres[i]), (p.x, centres[i]))))
                 layout.items.append(Item("volts", net, Box(volts_x, centres[i] - VOLT_H - 6, VOLT_W, VOLT_H),
                                          side=side))
-            path = [(edge[side], rail_top), (cx, rail_top), (cx, rail_bottom), (edge[side], rail_bottom)]
+            path = ends[0] + ends[1][::-1]
             layout.columns.append(Column(side, cx, tuple(p.name for p in chain.parts), tuple(chain.nets), centres,
                                          tuple(path)))
     layout.pins = list(pin_points.values())
     return layout
+
+
+def _loose_end(layout, net, x, part_y, y, side):
+    """A short wire from a part to a ring that nothing else joins, and room for the words that say so beside it, on the
+    side away from the board."""
+    layout.wires.append(Wire(net, ((x, part_y), (x, y))))
+    layout.junctions.append(Junction(net, x, y, loose=True))
+    left = x + LOOSE_GAP if side == "right" else x - LOOSE_GAP - LOOSE_W
+    layout.items.append(Item("loose", net, Box(left, y - LOOSE_H / 2, LOOSE_W, LOOSE_H), side=side))
 
 
 def _rail(layout, chain_list, k, end, y, sign, edge_x):

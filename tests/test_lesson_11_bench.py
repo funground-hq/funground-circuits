@@ -1,5 +1,5 @@
 """Lesson 11 on the drawn bench (CIR-9): tools/lesson11_run.py drives the lesson's sketch as a learner would (the
-voltmeter's card, the scope's marker and cursor, pointing at C1) and checks every reading the lesson promises. Runs on
+voltmeter, the scope's marker and cursor, pointing at C1) and checks every reading the lesson promises. Runs on
 every desktop CI, Linux and Windows; needs funground."""
 from __future__ import annotations
 

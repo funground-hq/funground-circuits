@@ -242,16 +242,18 @@ each press and when. The board's time going on (`nano.advance`) plays the bursts
 `circuits.Bench(nano_or_circuit, scope=(), scope_seconds=5.0, x=0, y=0, columns=3, title=None, voltmeter=None,
 clock=None, scope_time_base=None)`: draws the circuit with funground (needs funground installed): a circuit diagram on
 the left (the board as a box, your parts in columns beside it, joined by wires; the LED glows, the current moves along
-the wires), a list of the parts and used pins on the right, and the chart under the diagram. A circuit that is not a
-simple ladder (a part with more than two ends, a net three parts meet at, more than two columns on a side) is drawn as
-a card for each part, and the bench says so. `scope` is the nets the chart follows: a list (`scope=["A0", "a"]`), or a
+the wires), a list of the parts and used pins on the right, and the chart under the diagram. A wire that only one part
+touches is drawn ending in an open ring marked "not joined". A circuit that is not a simple ladder (a part with more
+than two ends, a net three parts meet at, a part wired to a display's own pins, more than three columns on a side) is
+drawn as a card for each part, and the bench says so. `scope` is the nets the chart follows: a list (`scope=["A0", "a"]`), or a
 dict of net to limit (`scope={"A0": DARK, "a": None}`), which also draws a dashed line at each limit. A line is named
 after the parts on its net ("A0: LDR1 and R1"); an analog pin is drawn in what the code reads, 0 to 1023, and its limit
 is in those units; any other net is in volts, and so is its limit. Any net may have a limit, and any number of them. The
 time each pin the code drives was on is shaded behind the lines, named after what it drives. `scope_time_base=0.1`
 sets the scope to 100 ms a division, ten across (in place of `scope_seconds`); with a clock, a division is a whole number
-of its steps. `voltmeter=("a", "GND")` adds a voltmeter
-card, + lead on `a` and − lead on GND. `clock=` hands time to the shared simulation clock, which then runs fixed steps
+of its steps. `voltmeter=("a", "GND")` adds a voltmeter,
++ lead on `a` and − lead on GND: a card, or beside a diagram a row of the list, with "+" and "−" marks where the leads
+touch. A four-digit display is likewise a row beside the diagram, showing its digits. `clock=` hands time to the shared simulation clock, which then runs fixed steps
 of the circuit ([Simulation_Clock.md](../developer/Simulation_Clock.md); for builders, ADR-P2).
 
 | | |
@@ -267,7 +269,7 @@ of the circuit ([Simulation_Clock.md](../developer/Simulation_Clock.md); for bui
 | `bench.cursor`, `bench.marker` | the circuit times the mouse points at on the scope, and that was last clicked there; None when there is none |
 
 Mouse: click a switch; hold a button; drag the slider at the bottom of a knob's or a light sensor's card or row; click the
-left or right half of the voltmeter's card to move its + or − lead to the next net; point at the scope to read it at
+left or right half of the voltmeter's card or row to move its + or − lead to the next net; point at the scope to read it at
 that moment, and click there to leave a marker (Δt and ΔV are measured from it). Keys: Space pauses, A shows or hides
 the current arrows.
 

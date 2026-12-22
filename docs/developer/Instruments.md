@@ -44,11 +44,14 @@ plus to minus; the learner page says that electrons go the other way.
 ### A voltmeter between two nets: `Voltmeter`
 
 `Voltmeter(plus, minus)` reads `result.volts(plus, minus)`, an ideal meter that takes no current. When either lead is
-on a **floating** net (a `floating` problem), it reads **None**, and the card says so. A floating net's number comes
+on a **floating** net (a `floating` problem), it reads **None**, and the bench says so. A floating net's number comes
 only from the tiny leaks the solver adds, and showing it would invent a reading.
 
-On the bench it is the last card. Clicking the card's left half moves the + lead to the next net, and the right half
-moves the − lead. The nets are GND first, then every net a card's part touches. Clicking is used instead of a menu
+Beside the circuit diagram it is the first row of the list, and a "+" and a "−" mark stand where its leads touch the
+drawing (at a column's dot or loose end, else at the board's pin). Among cards it is the last card. Clicking the left
+half of the row or card moves the + lead to the next net, and the right half moves the − lead. The nets are GND first,
+then every net a card's part touches, so a lead can be on a net the diagram does not draw (inside the board or a
+display): the row then says "(not drawn)". Clicking is used instead of a menu
 because the bench has no menus, and five or six nets go round quickly.
 
 ### The time base: `Scope(time_base=..., step=...)` (FC-S-028)

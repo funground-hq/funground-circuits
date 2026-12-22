@@ -37,7 +37,7 @@ and the LED. Wire a real Uno the same way and it is the same circuit.
 
 **Explain:** the last row. On an Uno, a small amplifier (a *buffer*) watches pin 13's voltage and drives the L light
 itself. With the pull-up, pin 13 sits at 5 V, so the buffer drives the light at full. The buffer takes no current from
-pin 13 at all: check the pin's card on the bench. On a Nano, pin 13 feeds the L light through 1 kΩ, and a pull-up
+pin 13 at all: after `uno.mode(13, "input_pullup")`, `print(c.now().table())` shows only 10 pA through pin D13. On a Nano, pin 13 feeds the L light through 1 kΩ, and a pull-up
 (about 35 kΩ) is far too weak to light it.
 
 **Done when** you can say which pin on a real Uno each wire of the night light goes to, and why the L light comes on

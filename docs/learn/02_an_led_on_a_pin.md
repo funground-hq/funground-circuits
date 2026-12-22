@@ -14,14 +14,16 @@ python examples/02_bench_led.py
 
 ## What you see
 
-![The bench titled "An LED on pin 9". Cards show R1 (220 Ω, 2.68 V, 12.2 mA, 32.8 mW), LED1 (a red LED glowing, 2.01 V, 12.2 mA), pin D9 (output, HIGH, 4.69 V, 12.2 mA), pin D13 (input, 0 V) and L, the board's own light, which is dark. On the right a scope shows two square waves: D9 at 4.69 V in orange and the net a at 2.01 V in blue.](../images/bench_led.png)
+![The bench titled "An LED on pin 9". A wire goes from pin D9 of the Uno through R1 (220 Ω) and LED1 (a red LED, glowing) to GND, with orange dots along it and 2.01 V written between the two parts. A list on the right shows R1, LED1 and pin D9; LED1's row says 2.01 V, 12.2 mA and 24.5 mW. Under the diagram a chart shows two square waves: D9 at 4.69 V in orange and the net a at 2.01 V in blue.](../images/bench_led.png)
 
-The LED glows for half a second, then goes dark for half a second, again and again. Each card shows the part's
-**V** (voltage), **I** (current) and **P** (power). The dark panel on the right is a **scope**: a graph of voltage
-against time. Its two lines go up and down together, like steps. Point at a card to read about it.
+The LED glows for half a second, then goes dark for half a second, again and again. The diagram shows the board and
+your parts, joined by wires. The dots show the current going round. The list on the right has a row for each part.
+Point at a part, or at its row, to read about it: the row then shows the part's voltage, current and power. The dark
+panel under the diagram is a **scope**: a graph of voltage against time. Its two lines go up and down together, like
+steps.
 
-Two cards you did not add: **pin D13** and **L**. The Uno has its own small orange light, called L, joined to pin 13.
-It stays dark here because nothing switches pin 13 on.
+The Uno also has its own small orange light, called L, joined to pin 13. The bench draws it on the board only when
+your sketch uses pin 13, so you do not see it here.
 
 ## The circuit
 
@@ -51,7 +53,7 @@ A **pin** is one of the board's metal legs. When code makes a pin an **output**,
 - `uno.write(9, 0)` sets it **LOW**: 0 V.
 
 It is not a perfect 5 V. Inside the chip there is a little resistance, about **25 Ω**, between the 5 V and the pin.
-The more current you take, the more the voltage at the pin sags. That is why the D9 card reads 4.69 V and not 5 V.
+The more current you take, the more the voltage at the pin sags. That is why the scope reads D9 at 4.69 V and not 5 V.
 
 The line in `draw()` that blinks it:
 
@@ -103,14 +105,14 @@ LED1 drops 2.01 V and carries 12.2 mA: 61% of its rated current.
 1. **A bigger resistor.** Change `220` to `1000`. The LED carries 2.99 mA, 15 % of its rating. It glows much more
    faintly. The pin now reads 4.93 V: less current, less sag.
 2. **Turn the LED round.** Change the LED line to `c.led("GND", "a", color="red")`. Now its cathode faces the pin.
-   It never lights. While the pin is HIGH, its card gets an orange border, and pointing at it says:
+   It never lights. While the pin is HIGH, the LED gets an orange box, and pointing at it says:
 
    ```
-   LED1 is reverse biased: its cathode is 5 V above its anode, so only 5 pA flows. An LED conducts only from
+   LED1 is reverse biased: its cathode is 5 V above its anode, so only 0 A flows. An LED conducts only from
    anode (+) to cathode (-).
    ```
 
-   **Reverse biased** means put in the wrong way round. 5 pA (picoamps) is 0.000000000005 A: nothing, really.
+   **Reverse biased** means put in the wrong way round. So little gets through that the solver says 0 A.
 3. **Another colour.** Try `color="blue"`. Blue LEDs need about 3 V, so less is left for the resistor: 8.21 mA,
    41 % of its rating.
 4. **Blink faster.** Change `// 30` to `// 10`. Watch the scope's steps get narrower.
@@ -118,7 +120,7 @@ LED1 drops 2.01 V and carries 12.2 mA: 61% of its rated current.
 ## When nothing happens
 
 - **The LED never lights.** Is it the right way round? The anode (the first net you give `c.led`) must face the pin.
-- **The LED card has a red border.** Too much current. Did you leave the resistor out? Lesson 7 shows what happens.
+- **The LED has a red box round it.** Too much current. Did you leave the resistor out? Lesson 7 shows what happens.
 - **The window opens but nothing changes.** The circuit's time may be paused. Press **Space**.
 
 ## Your turn

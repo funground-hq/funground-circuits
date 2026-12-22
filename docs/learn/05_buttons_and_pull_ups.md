@@ -12,14 +12,15 @@
 python examples/05_button_counter.py
 ```
 
-Hold the mouse button down on the **BTN1** card, then let go. Do it a few times.
+Hold the mouse button down on **BTN1**, in the diagram or in its row, then let go. Do it a few times.
 
 ## What you see
 
-![The bench titled "Counting presses". BTN1 is a push button, open, with 5 V across it and 5 pA through it, and the words "hold to press". Pin D2 is set to input pullup and reads 1, at 5 V. Below the cards, in large text: "presses: 0".](../images/button.png)
+![The bench titled "Counting presses". A diagram shows a push button, BTN1, marked "open", on a wire from pin D2 of the Uno to GND. The BTN1 row says 5 V, 5 pA and "hold to press"; under it is a row for pin D2. In large text below: "presses: 0".](../images/button.png)
 
-While you hold the button, its symbol closes, pin D2 drops to 0 V and reads 0. When you let go, it goes back to 5 V
-and reads 1. Each time you press, the count goes up by one, however long you hold.
+While you hold the button, its symbol closes and dots move round the wire, because current now flows. Pin D2 drops
+to 0 V and reads 0. When you let go, it goes back to 5 V and reads 1. Each time you press, the count goes up by one,
+however long you hold.
 
 ## The circuit
 
@@ -115,7 +116,7 @@ was_down = down
 
 ## Change it
 
-1. **Take the pull-up away.** Change `"input_pullup"` to `"input"`. D2's card gets an orange border. The count jumps
+1. **Take the pull-up away.** Change `"input_pullup"` to `"input"`. BTN1 and pin D2 get orange boxes. The count jumps
    to 1 straight away and then never moves: the simulated floating pin always reads 0, so it looks pressed all the
    time.
 2. **Wire it the other way.** Use `c.button("5V", "D2")`, add `c.resistor("D2", "GND", 10_000)` (a **pull-down**),
@@ -125,7 +126,7 @@ was_down = down
 
 ## When nothing happens
 
-- **The count never goes up.** Hold the mouse on the BTN1 card itself. Letting go outside the card opens the button.
+- **The count never goes up.** Hold the mouse on BTN1 itself. Moving the mouse off it opens the button.
 - **It counts when you let go, not when you press.** Check the `== 0`: with a pull-up, pressed is 0.
 - **On a real board, one press counts two or three times.** Real buttons **bounce**: the metal touches and springs
   apart a few times in a few thousandths of a second. The model's buttons never bounce, so you will not see it here.

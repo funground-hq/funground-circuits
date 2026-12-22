@@ -74,22 +74,22 @@ def run(images=None, max_frames=900):
         def check(what, lesson, shown, ok, image=""):
             steps.append(Step(what, lesson, shown, bool(ok), image))
 
-        # 1. D9 HIGH: R1's arrow from D9 to A0; the voltmeter across R1 falls as C1 fills
+        # 1. D9 HIGH: R1's current from D9 to A0; the voltmeter across R1 falls as C1 fills
         image = yield from until(1.0, "lesson11_run_1_high.png")
         flow = bench.result.flow("R1")
-        check("1 s in, D9 HIGH: R1's arrow", "from D9 to A0", "from %s to %s" % (flow.source, flow.to),
+        check("1 s in, D9 HIGH: the way R1's current flows", "from D9 to A0", "from %s to %s" % (flow.source, flow.to),
               (flow.source, flow.to) == ("D9", "A0"))
         volts = bench.voltmeter.read(bench.result)
         check("1 s in: the voltmeter, + on D9, − on A0", "1.84 V", _si(volts, "V"), abs(volts - 1.84) < 0.02, image)
 
-        # 2. Half a second after D9 goes LOW: the arrow turns round, 262 µA flows back. The sketch switches the pin
+        # 2. Half a second after D9 goes LOW: the current turns round, 262 µA flows back. The sketch switches the pin
         #    at the first frame at or after 2 s, so "after D9 goes LOW" is measured from that frame
         while c["pin D9"].level:
             yield
         low = c.time - FRAME                                    # the frame that switched it started here
         yield from until(low + 0.5)
         flow = bench.result.flow("R1")
-        check("0.5 s after D9 went LOW (at %.3f s): R1's arrow" % low, "from A0 to D9, 262 µA",
+        check("0.5 s after D9 went LOW (at %.3f s): the way R1's current flows" % low, "from A0 to D9, 262 µA",
               "from %s to %s, %s" % (flow.source, flow.to, _si(flow.amps, "A")),
               (flow.source, flow.to) == ("A0", "D9") and abs(flow.amps - 262e-6) < 3e-6)
         image = yield from until(low + 0.65, "lesson11_run_2_low.png")
@@ -113,7 +113,7 @@ def run(images=None, max_frames=900):
                 yield
         meter = bench.voltmeter
         volts = meter.read(bench.result)
-        check("Your turn: click the voltmeter's halves to put + on A0, − on GND", "the voltmeter reads A0's voltage",
+        check("Your turn: click the halves of the voltmeter's row to put + on A0, − on GND", "the voltmeter reads A0's voltage",
               "+ %s, − %s: %s (A0 is %s)" % (meter.plus, meter.minus, _si(volts, "V"), _si(bench.result.v("A0"), "V")),
               (meter.plus, meter.minus) == ("A0", "GND") and abs(volts - bench.result.v("A0")) < 1e-9)
 

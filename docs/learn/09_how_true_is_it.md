@@ -5,7 +5,8 @@
 **You will** find out what each part's model leaves out, how sure each one is, and why a simplified model is still
 good for learning.
 
-**Open it:** any example. Point at a part on the bench: after its explanation comes `Model:` and what it assumes.
+**Open it:** no example is needed: type the lines below. (In a circuit big enough to be drawn as cards, pointing at
+a card also shows `Model:` and what the part's model assumes.)
 
 ## Run it
 

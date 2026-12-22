@@ -16,7 +16,7 @@ Wait about ten seconds and watch the scope.
 
 ## What you see
 
-![The bench titled "Charging a capacitor", at circuit time 7.00 s. Cards show R1 (10 kΩ), C1 (100 µF, 1.65 V), pin A0 (reads 337), pin D9 (output, LOW) and pin D13. The scope shows D9 in orange as a square wave, and A0 in blue as a curve that rises slowly while D9 is high and falls slowly while it is low.](../images/capacitor.png)
+![The bench titled "Charging a capacitor", at circuit time 7.00 s. A diagram shows R1 (10 kΩ) from D9 to A0 and C1 (100 µF) from A0 to GND, with 1.65 V at A0, which reads 337. A voltmeter's + and − marks sit at D9 and A0. The list shows the voltmeter at −1.65 V and R1 with −165 µA. The chart shows D9 in orange as a square wave, shaded while it is high, and A0 in blue as a curve that rises slowly while D9 is high and falls slowly while it is low.](../images/capacitor.png)
 
 Pin D9 (orange) jumps between 0 V and 5 V every two seconds. A0 (blue) does not jump. It **curves**: fast at
 first, then slower and slower. In the picture, at 7.00 s, D9 has been LOW for about a second and A0 has fallen to
@@ -74,8 +74,8 @@ cycle. By then the capacitor never quite empties between charges, so at 6 s it s
 only looks at the clock once a frame, so the pin went LOW one frame (1/60 s) after 6 s: by 7 s it has emptied for a
 little less than a second. 4.39 V × e^(−59/60) is about 1.65 V.
 
-While it empties, the current flows **backwards**, out of the capacitor and into pin D9. That is why the cards show
-−165 µA. Ohm's law checks it: 1.65 V ÷ 10,000 Ω = 165 µA. Even pin D9, LOW, sits at 4.11 mV, not 0: 165 µA through
+While it empties, the current flows **backwards**, out of the capacitor and into pin D9. The dots turn round, and
+that is why R1's row shows −165 µA. Ohm's law checks it: 1.65 V ÷ 10,000 Ω = 165 µA. Even pin D9, LOW, sits at 4.11 mV, not 0: 165 µA through
 its 25 Ω inside.
 
 ## How it works: the circuit's own clock

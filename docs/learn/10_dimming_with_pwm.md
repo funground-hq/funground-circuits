@@ -12,14 +12,14 @@
 python examples/09_fade.py
 ```
 
-Drag the slider on the **POT1** card. The green LED gets brighter and dimmer.
+Drag the slider in the **POT1** row, at the right of the window. The green LED gets brighter and dimmer.
 
 ## What you see
 
-![The bench titled "Dimming an LED with PWM". POT1 is turned 60 %. Pin A0 reads 614. Pin D9's card says "output, PWM 60 %". LED1 glows green and its card says 6.84 mA avg. Every reading ends in "avg". Under the cards: "A0 reads 614, so analog_write(9, 153): on 60 % of the time".](../images/fade.png)
+![The bench titled "Dimming an LED with PWM". A diagram has a knob into A0 on the Uno's left, marked 3 V and "reads 614", and a 220 Ω resistor and a glowing green LED from D9 on its right. The POT1 slider is at 60 %. The LED1 row says 6.84 mA. The chart shows A0 at 614, shaded and labelled "LED1 on". Below: "A0 reads 614, so analog_write(9, 153): on 60 % of the time".](../images/fade.png)
 
 With the knob at 60 %, A0 reads 614. The code turns that into 153, and pin 9 is on **60 % of the time**. The LED
-carries 6.84 mA **on average**. Every reading on the bench ends in **avg** while a pin is doing this.
+carries 6.84 mA **on average**. While a pin is doing this, the volts, current and power on the bench are averages.
 
 ## A pin cannot give "a bit of" 5 V
 
@@ -84,8 +84,7 @@ by how long it lasts: 60 % and 40 %.
            = 0.6 × 11.40 mA + 0.4 × 0 mA = 6.84 mA
 ```
 
-A real multimeter does the same: it is too slow to follow 490 flashes, so it shows the average. That is what the
-"avg" on the cards means.
+A real multimeter does the same: it is too slow to follow 490 flashes, so it shows the average. So does the bench.
 
 The **peak** still matters. Pin 9's rating (20 mA, 40 mA at most) is for the current **at any moment**, not the
 average. Put a 50 Ω resistor on pin 9 with `analog_write(9, 64)` (25 %): on average it is only about 17 mA, but
@@ -107,10 +106,10 @@ flash: it stops at each switch, 980 times a second, so this costs more work than
 
 ## Try this
 
-1. Turn the knob all the way down, then all the way up. What does pin 9's card say at 0 and at 255?
+1. Turn the knob all the way down, then all the way up. Point at pin D9's row. What does it say at 0 and at 255?
 2. Change `color="green"` to `color="blue"`. A blue LED needs about 3 V before it turns on. Does PWM still dim it
    smoothly?
-3. Change the 220 Ω resistor to `50` and turn the knob to about 25 %. Which card warns, and what does the message
+3. Change the 220 Ω resistor to `50` and turn the knob to about 25 %. Which part turns red, and what does the message
    say about the current while on and the average?
 4. Add the resistor and capacitor above to a new circuit, run it for a second with `c.run(1.0)`, and print
    `c["C1"].volts`. Is it close to 1.25 V?

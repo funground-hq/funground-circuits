@@ -13,11 +13,11 @@ it, and the code switches an LED.
 python examples/04_night_light.py
 ```
 
-Drag the slider on the **LDR1** card. Left is dark, right is bright.
+Drag the slider in the **LDR1** row, at the right of the window. Left is dark, right is bright.
 
 ## What you see
 
-![The bench titled "Night light". The LDR1 card shows a light sensor at 2 lux, 30.9 kΩ. R1 is 10 kΩ with 1.22 V. R2 is 220 Ω. LED1, a yellow LED, glows with 11.8 mA. Pin A0 reads 250 at 1.22 V; pin D9 is an output set HIGH. Below the cards: "A0 reads 250: dark, so the light is on".](../images/night_light.png)
+![The bench titled "Night light". A diagram has the Uno in the middle. On its left, a light sensor (30.9 kΩ) and a 10 kΩ resistor run from 5V to GND, joined to A0 at 1.22 V, which reads 250. On its right, a 220 Ω resistor and a glowing yellow LED run from D9 to GND. The LDR1 row has a slider at 2 lux; the LED1 row says 11.8 mA. The chart shows A0 under a dashed line marked "limit 512", shaded and labelled "LED1 on". Below: "A0 reads 250: dark, so the light is on".](../images/night_light.png)
 
 In the picture there are only 2 **lux** on the sensor (lux measures how much light falls on something: about 1 in a
 dark room, 300 at a desk, 10,000 in daylight). A0 reads 250, the code decides it is dark, and the yellow LED is on.
@@ -106,8 +106,9 @@ The solver does the rest: with D9 HIGH, the yellow LED carries 11.8 mA.
    below about 30 lux.
 2. **Swap the halves.** Put the LDR at the bottom: `c.resistor("5V", "A0", 10_000)` and
    `c.light_sensor("A0", "GND", lux=300)`. Now more light means a *lower* reading. What must change in the `if`?
-3. **Watch the scope.** The orange line is A0, the blue one is the LED's anode `a`. Slide slowly past 10 lux and see
-   the blue line jump the moment the orange one crosses half way.
+3. **Watch the scope.** The orange line is A0, the blue one is the LED's anode `a`. The dashed line is `DARK`, and
+   the shading shows when the LED is on. Slide slowly past 10 lux and see the blue line jump the moment the orange one
+   crosses the dashed line.
 
 ## When nothing happens
 

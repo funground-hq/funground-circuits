@@ -11,7 +11,7 @@ the foil a bigger capacitor, so it takes longer.
 python examples/38_touch_lamp.py
 ```
 
-Hold the mouse on the foil's card to touch it. The L light comes on.
+Hold the mouse on the foil, in the diagram or in its row, to touch it. The L light on the board comes on.
 
 ## Words
 

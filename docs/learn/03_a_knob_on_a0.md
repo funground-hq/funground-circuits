@@ -2,7 +2,7 @@
 
 *Circuits · 15 minutes*
 
-**You will** turn a knob on the bench and watch the Nano turn a voltage into a number from 0 to 1023.
+**You will** turn a knob on the bench and watch the Uno turn a voltage into a number from 0 to 1023.
 
 **Open it:** [the example, `03_knob_colour.py`](../../examples/03_knob_colour.py)
 
@@ -12,14 +12,14 @@
 python examples/03_knob_colour.py
 ```
 
-Drag the blue dot on the slider at the bottom of the **POT1** card, left and right.
+The **POT1** row, at the right of the window, has a slider. Drag its blue dot from side to side.
 
 ## What you see
 
-![The bench titled "A knob on A0". The POT1 card shows a 10 kΩ potentiometer with its slider at 72 %. The pin A0 card says "input, reads 737" and 3.6 V. The scope shows a flat orange line at 3.6 V. Below the cards, the words "A0 reads 737" sit beside a large purple circle.](../images/knob.png)
+![The bench titled "A knob on A0". A diagram shows POT1, a 10 kΩ knob, between 5V and GND of the Uno, with its middle wire going to A0, marked 3.6 V and "reads 737". The POT1 row has a slider at 72 %. The chart shows a flat orange line, "A0: POT1 737". Below, the words "A0 reads 737" sit beside a large purple circle.](../images/knob.png)
 
-As you slide, the scope's line moves up and down, the number under the cards changes, and the circle changes size
-and colour. The picture shows the knob turned 72 % of the way: A0 is at 3.6 V and reads 737.
+As you slide, the scope's line moves up and down, the numbers change, and the circle changes size
+and colour. The scope draws A0 as the number your code reads, from 0 to 1023. The picture shows the knob turned 72 % of the way: A0 is at 3.6 V and reads 737.
 
 ## The circuit
 
@@ -61,19 +61,19 @@ POT1 and the solver agrees:
 POT1 is turned 30% of the way; its wiper sits at 1.5 V.
 ```
 
-A current goes down the whole strip all the time: 5 V ÷ 10 kΩ = 0.5 mA. You can see "I 500 µA" on the card
+A current goes down the whole strip all the time: 5 V ÷ 10 kΩ = 0.5 mA. You can see "500 µA" in the POT1 row
 (500 µA, microamps, is 0.5 mA).
 
 ## How it works: from volts to a number
 
-Pin **A0** is an **analogue input**: a measuring pin. Inside the Nano's chip is an **ADC** (analogue-to-digital
+Pin **A0** is an **analogue input**: a measuring pin. Inside the Uno's chip is an **ADC** (analogue-to-digital
 converter). It turns a voltage from 0 to 5 V into a whole number from 0 to 1023:
 
 ```
    reading = whole part of ( volts × 1024 ÷ 5 ),  never more than 1023
 ```
 
-`nano.analog_read("A0")` gives you that number, just as `analogRead(A0)` does on a real board.
+`uno.analog_read("A0")` gives you that number, just as `analogRead(A0)` does on a real board.
 
 | Knob turned | Wiper voltage | A0 reads |
 |---|---|---|
@@ -107,7 +107,7 @@ which is purple.
 
 ## When nothing happens
 
-- **The number does not change.** Drag the blue dot on the slider itself, at the bottom of the POT1 card.
+- **The number does not change.** Drag the blue dot on the slider itself, in the POT1 row.
 - **The number is stuck at 0.** Check the ends: the middle one must be `"A0"`, and the other two `"5V"` and `"GND"`.
 - **It reads 1023 all the time.** The wiper may be on `"5V"`. The order is end, wiper, end.
 

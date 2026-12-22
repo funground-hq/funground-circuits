@@ -10,7 +10,7 @@ over a two-wire bus called I2C, and they answer with numbers kept in their **reg
 
 | Word | What it means |
 |---|---|
-| **I2C** ("I squared C") | A bus: two wires shared by many parts. **SDA** carries the data, **SCL** the clock. On a Nano or an Uno, SDA is A4 and SCL is A5. |
+| **I2C** ("I squared C") | A bus: two wires shared by many parts. **SDA** carries the data, **SCL** the clock. On an Uno or a Nano, SDA is A4 and SCL is A5. |
 | **address** | Each part on the bus has a number it answers to. The DS3231 clock's is 0x68. |
 | **0x68** | A number written in **hexadecimal** (base 16): 0x68 is 6 × 16 + 8 = 104. Programmers write addresses and registers this way. |
 | **register** | One numbered byte inside the part. The clock keeps its seconds in register 0, minutes in 1, and so on. |

@@ -1,12 +1,12 @@
-# funground's board lesson 4 (a knob on A0), with a simulated Nano instead of a real one.
+# funground's board lesson 4 (a knob on A0), with a simulated Uno instead of a real one.
 # Only the four lines marked "simulated" are new; the rest is the lesson as it is. Put this file beside the lesson's
 # board.py (examples/lessons/board in funground) so that `import board` finds it.
 import funground as f
 import funground_circuits as circuits                          # simulated
 
-bench_circuit = circuits.Circuit("lesson 4 on a simulated Nano")  # simulated
+bench_circuit = circuits.Circuit("lesson 4 on a simulated Uno")  # simulated
 bench_circuit.potentiometer("5V", "A0", "GND", turn=0.6)         # simulated
-circuits.plug_in(circuits.Nano(bench_circuit))                   # simulated: `import serial` now finds this Nano
+circuits.plug_in(circuits.Uno(bench_circuit))                   # simulated: `import serial` now finds this Uno
 
 import board  # noqa: E402
 

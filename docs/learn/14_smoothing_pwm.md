@@ -20,7 +20,7 @@ another board's analogue input may want a voltage that *is* 2.5 V, not one that 
                                       GND
 ```
 
-![The bench for lesson 14 at 0.65 s of circuit time. Cards show the knob at half turn, R1 10 kilohms, C1 10 microfarads at 2.48 V, pin D9 doing PWM at 50 %, and a voltmeter reading 2.48 V average on out. The scope on the right has a grid of 100 ms divisions, labelled 5 V top and 100 ms per division; the orange trace of out climbs steeply from 0 V and levels off near 2.5 V within about five divisions.](../images/smoothing_pwm.png)
+![The bench for lesson 14 at 0.65 s of circuit time. A diagram shows the knob into A0 on the Uno's left, and on its right R1 (10 kΩ) from D9 to out and C1 (10 µF) from out to GND, with 2.49 V at out. The voltmeter row reads 2.49 V average on out, and the knob's slider is at 50 %. The chart under the diagram has a grid of 100 ms divisions, labelled 5 V top and 100 ms per division; the orange trace of out climbs from near 0 V and levels off near 2.5 V within about three divisions.](../images/smoothing_pwm.png)
 
 ## Why it works
 

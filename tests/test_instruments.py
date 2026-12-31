@@ -193,9 +193,9 @@ def sketch():
     return Sketch(funground, api)
 
 
-def test_the_bench_shows_a_voltmeter_card_whose_leads_move_to_the_bench_s_nets(sketch):
+def test_the_bench_shows_a_voltmeter_row_whose_leads_move_to_the_bench_s_nets(sketch):
     bench = sketch.bench
-    assert bench.cards()[-1] is bench.voltmeter
+    assert bench._placed() is not None and bench.voltmeter in [p for p, _ in bench._hits]       # it has a row
     assert bench.voltmeter.read(bench.result) == pytest.approx(bench.result.v("A0"))
     nets = bench.meter_nets()
     assert nets[0] == "GND" and "A0" in nets and "D9" in nets

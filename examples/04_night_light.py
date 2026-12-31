@@ -9,9 +9,8 @@ c.light_sensor("5V", "A0", lux=300)          # more light, less resistance, high
 c.resistor("A0", "GND", 10_000)
 c.resistor("D9", "a", 220)
 c.led("a", "GND", color="yellow")
-bench = circuits.Bench(nano, scope=["A0", "a"])
-
 DARK = 512                                     # about 10 lux: the sensor is 10 kilohms, so A0 is half of 5 V
+bench = circuits.Bench(nano, scope={"A0": DARK, "a": None})     # a dict adds a dashed limit line to the chart
 
 
 def setup():

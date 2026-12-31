@@ -76,7 +76,7 @@ version Play loads: when Play moves, move this pin with it.
 
 A lesson that promises readings has a test that checks them: `tests/test_lesson_11.py` checks every number lesson
 11 gives, in plain Python, so it runs in Pyodide too. `tools/lesson11_run.py` drives the lesson's sketch on the drawn
-bench as a learner would: it moves the mouse, clicks the voltmeter's card and the scope, pauses, and reads what the
+bench as a learner would: it moves the mouse, clicks the voltmeter and the scope, pauses, and reads what the
 bench shows. `tests/test_lesson_11_bench.py` runs it on desktop CI (Linux and Windows). Its recorded runs, with
 pictures, are in [runs/](runs/): [desktop](runs/Lesson_11_desktop_run.md), [Pyodide](runs/Lesson_11_pyodide_run.md).
 To record a new desktop run:

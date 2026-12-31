@@ -1,4 +1,4 @@
-# The night light on an Uno instead of a Nano (FC-S-021).
+# The night light on an Uno, and what changes on a Nano (FC-S-021).
 #
 #   python examples/12_uno.py
 #

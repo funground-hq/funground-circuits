@@ -88,7 +88,7 @@ The resistor and the LED are in **series**: one after the other, on one path. So
 ## Reading `explain()`
 
 `result.explain("R1")` writes a sentence from the solved numbers. It is the same text you see when you point at a
-card on the bench in later lessons. It always says three things: how much **voltage** is across the part, how much
+part on the bench in later lessons. It always says three things: how much **voltage** is across the part, how much
 **current** goes through it, and how much **power** it uses. For an LED it also says how hard it is working: 72 % of
 its **rating**, the most current it should carry for a long time (20 mA for a typical LED).
 

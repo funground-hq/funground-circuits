@@ -2,12 +2,14 @@
 
 These lessons teach you how electricity moves through a circuit, and how a small board like an Arduino can read and
 control it. You build each circuit in Python, a solver works out what the electricity does, and a funground sketch
-draws it live on a **bench**: every part is a card with its own meters.
+draws it live on a **bench**: a circuit diagram, with your parts joined by wires around the board, dots that move
+where current flows, a list of the parts and a chart of the voltages. (A bigger circuit shows a card for each part
+instead.)
 
 You need **no board and no parts**. Everything is simulated: the computer works it out from the laws of electricity.
 When you have a real board later, the ideas are the same.
 
-![The bench for lesson 2. Five white cards show a resistor, a red LED that glows, pin D9 set to HIGH, pin D13 and the board's own light L. Each card lists its voltage, current and power. On the right, a dark scope shows two square waves: D9 jumping between 0 and 4.69 V, and the LED's anode between 0 and 2.01 V.](../images/bench_led.png)
+![The bench for lesson 2. A circuit diagram shows a wire from pin D9 of the Uno through a 220 Ω resistor and a glowing red LED back to GND, with orange dots along the wire. A list on the right shows R1, LED1 and pin D9; LED1's row says it drops 2.01 V and carries 12.2 mA. Under the diagram, a chart shows two square waves: D9 jumping between 0 and 4.69 V, and the LED's anode between 0 and 2.01 V.](../images/bench_led.png)
 
 ## What you need
 
@@ -31,7 +33,8 @@ python examples/01_first_circuit.py
 ```
 
 Lesson 1 prints its answers in the terminal. From lesson 2 on, each example opens a window with the bench. Point at
-a card to read what that part is doing and why. Press **Space** to pause the circuit's time, and again to go on.
+a part, in the diagram or in the list, to read what it is doing and why. Press **Space** to pause the circuit's time,
+and again to go on.
 
 ## The lessons
 
@@ -49,11 +52,11 @@ Short of time, or want a goal? [The learner ladder](ladder/README.md) takes one 
 | 5 | [Buttons and pull-ups](05_buttons_and_pull_ups.md) | Floating inputs, and why LOW can mean pressed | 20 |
 | 6 | [Capacitors take time](06_capacitors_take_time.md) | Charging curves and the time constant | 20 |
 | 7 | [When things go wrong](07_when_things_go_wrong.md) | The six kinds of problem the solver reports | 20 |
-| 8 | [Board lessons without a board](08_board_lessons_without_a_board.md) | funground's board lessons on a simulated Nano | 20 |
+| 8 | [Board lessons without a board](08_board_lessons_without_a_board.md) | funground's board lessons on a simulated Uno | 20 |
 | 9 | [How true is it?](09_how_true_is_it.md) | What the models leave out, and why that is fine | 15 |
 | 10 | [Dimming with PWM](10_dimming_with_pwm.md) | Switching fast to dim an LED; averages and peaks | 20 |
-| 11 | [Measuring](11_measuring.md) | Current arrows, a voltmeter, the scope's cursor; measuring τ | 20 |
-| 12 | [Nano or Uno](12_nano_or_uno.md) | The same chip on a bigger board: what changes, and a wiring picture | 10 |
+| 11 | [Measuring](11_measuring.md) | Moving dots for current, a voltmeter, the scope's cursor; measuring τ | 20 |
+| 12 | [Uno or Nano](12_nano_or_uno.md) | The same chip on the smaller board: what changes, and a wiring picture | 10 |
 | 13 | [Is my program right?](13_is_my_program_right.md) | Checks the simulator runs: which failed, and when | 15 |
 | 14 | [Smoothing PWM](14_smoothing_pwm.md) | An RC filter: an average from a fast switch; τ = R × C on the scope's time base | 20 |
 | 16 | [Find the fault](16_find_the_fault.md) | Diagnose three broken circuits with meters, and say why | 25 |
@@ -125,7 +128,7 @@ Each word is explained again in the lesson where it first comes up.
 | **scope** | Short for oscilloscope: a graph of voltage against time. |
 | **cursor** | A line on the scope that reads every trace at one moment. |
 | **voltmeter** | A meter that reads the voltage between its two leads, + and −. |
-| **conventional current** | Current drawn from plus to minus, as the bench's arrows show it. Electrons go the other way. |
+| **conventional current** | Current drawn from plus to minus, as the bench's moving dots show it. Electrons go the other way. |
 | **line_link** | The plain-text language that funground's board lessons use to talk to a board. |
 | **model** | The simplified description of a part that the solver uses. |
 | **transistor** (NPN) | A part with three legs, **collector**, **base** and **emitter**: a small current into the base lets a larger one flow from collector to emitter. |

@@ -6,11 +6,11 @@ import funground as f
 import funground_circuits as circuits
 
 c = circuits.Circuit("Smoothing PWM")
-nano = circuits.Nano(c)
+uno = circuits.Uno(c)
 c.potentiometer("5V", "A0", "GND", ohms=10_000, turn=0.5)
 c.resistor("D9", "out", 10_000)
 c.capacitor("out", "GND", 10e-6)
-bench = circuits.Bench(nano, scope=["out"], scope_time_base=0.1, voltmeter=("out", "GND"))
+bench = circuits.Bench(uno, scope=["out"], scope_time_base=0.1, voltmeter=("out", "GND"))
 
 
 def setup():
@@ -18,8 +18,8 @@ def setup():
 
 
 def draw():
-    level = nano.analog_read("A0") // 4      # 0 to 255
-    nano.analog_write(9, level)
+    level = uno.analog_read("A0") // 4      # 0 to 255
+    uno.analog_write(9, level)
     bench.update()
     bench.draw()
     tau = bench.result.time_constants()[0].seconds

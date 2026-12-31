@@ -132,6 +132,8 @@ Problem kinds: `no_ground`, `short`, `open`, `floating`, `reversed`, `over_ratin
 
 ## Nano
 
+The lessons use the Uno (next section). The Nano is kept for later, with the same pins and the same code.
+
 `circuits.Nano(circuit=None, onboard_led=True, step=None)`: a simulated Arduino Nano wired into `circuit` (a new one
 if None). Nets named `D2`…`D13`, `A0`…`A7`, `5V`, `3V3` and `GND` are its pins. It adds its 5V and 3V3 supplies and,
 with `onboard_led`, the L light on D13.

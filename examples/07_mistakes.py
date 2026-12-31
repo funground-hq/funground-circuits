@@ -4,15 +4,15 @@ import funground as f
 import funground_circuits as circuits
 
 c = circuits.Circuit("What went wrong?")
-nano = circuits.Nano(c, onboard_led=False)
+uno = circuits.Uno(c, onboard_led=False)
 c.led("D9", "GND", color="red", name="no resistor")
 c.resistor("D10", "b", 220)
 c.led("GND", "b", color="green", name="backwards")
 c.resistor("D11", "loose", 220, name="loose wire")
-nano.write(9, 1)
-nano.write(10, 1)
-nano.write(11, 1)
-bench = circuits.Bench(nano)
+uno.write(9, 1)
+uno.write(10, 1)
+uno.write(11, 1)
+bench = circuits.Bench(uno)
 
 
 def setup():

@@ -1,28 +1,28 @@
 # funground-circuits
 
-**Circuits you can code with.** Build a circuit in a few lines of Python, wire it to a simulated Arduino Nano, and
-watch it on a live bench: LEDs glow with the current the solver found, meters show volts, amps and watts, arrows
-show which way each current flows, a voltmeter goes between any two nets, a scope draws voltages over time with a
-cursor to read them, and when something is wrong it tells you what and why, with the numbers. When a part's limits
-are not known, it says that too. Your
+**Circuits you can code with.** Build a circuit in a few lines of Python, wire it to a simulated Arduino Uno, and
+watch it on a live bench: your parts drawn as a circuit diagram, LEDs glow with the current the solver found, a list
+shows volts, amps and watts, moving dots show which way the current flows, a voltmeter goes between any two nets, a
+scope draws voltages over time with a cursor to read them, and when something is wrong it tells you what and why, with the
+numbers. When a part's limits are not known, it says that too. Your
 [funground](https://github.com/funground-hq/funground) sketch drives the pins and reads them back, exactly as it would
 a real board.
 
-![The night light on the bench: a light sensor and a 10 kilohm resistor make 1.22 V on A0, which reads 250; the code
-decides it is dark and drives pin 9, so the yellow LED glows with 11.8 mA. A scope on the right shows A0 and the
-LED's anode.](docs/images/night_light.png)
+![The night light on the bench, drawn as a circuit diagram around an Uno: a light sensor and a 10 kilohm resistor make
+1.22 V on A0, which reads 250; the code decides it is dark and drives pin 9, so the yellow LED glows with 11.8 mA. A
+chart under the diagram shows A0 against its limit, and the LED's anode.](docs/images/night_light.png)
 
 ```python
 import funground as f
 import funground_circuits as circuits
 
 c = circuits.Circuit("Night light")
-nano = circuits.Nano(c)
+uno = circuits.Uno(c)
 c.light_sensor("5V", "A0", lux=300)       # more light, less resistance, higher A0
 c.resistor("A0", "GND", 10_000)
 c.resistor("D9", "a", 220)
 c.led("a", "GND", color="yellow")
-bench = circuits.Bench(nano, scope=["A0", "a"])
+bench = circuits.Bench(uno, scope=["A0", "a"])
 
 
 def setup():
@@ -30,7 +30,7 @@ def setup():
 
 
 def draw():
-    nano.write(9, nano.analog_read("A0") < 512)   # dark? light the LED
+    uno.write(9, uno.analog_read("A0") < 512)   # dark? light the LED
     bench.update()
     bench.draw()
 
@@ -98,12 +98,12 @@ and no Rust. Without Repath, a circuit tells you how to get it;
 
 | | |
 |---|---|
-| ![An LED blinking on pin 9; the scope shows pin 9 and the LED's anode as square waves.](docs/images/bench_led.png) | ![A 100 microfarad capacitor charging and emptying through 10 kilohms; the scope shows the curves.](docs/images/capacitor.png) |
-| ![Three mistakes: the LED with no resistor glows red with a red border; the reversed LED and the loose wire have amber borders; the problems are listed with their numbers.](docs/images/mistakes.png) | ![A knob on A0 at 72 percent; a coloured circle drawn by the sketch grows with the reading.](docs/images/knob.png) |
+| ![An LED blinking on pin 9, drawn as a circuit diagram; the chart shows pin 9 and the LED's anode as square waves.](docs/images/bench_led.png) | ![A 100 microfarad capacitor charging and emptying through 10 kilohms, drawn as a circuit diagram with a voltmeter across the resistor; the chart shows the curves.](docs/images/capacitor.png) |
+| ![Three mistakes on one diagram: the LED with no resistor glows in a red box; the reversed LED and the loose wire are in amber boxes, the loose end marked "not joined"; the problems are listed with their numbers.](docs/images/mistakes.png) | ![A circuit diagram of a knob on A0 at 72 percent; a coloured circle drawn by the sketch grows with the reading.](docs/images/knob.png) |
 
 ## What it does not do (yet)
 
-Inductors, transistors, motors and op-amps (Repath has them; they are not wired in yet); breadboard or schematic drawing (the bench shows cards); Arduino C
+Inductors, transistors, motors and op-amps (Repath has them; they are not wired in yet); breadboard drawing, or a circuit diagram of every circuit (bigger ones show as cards); Arduino C
 programs. See [Architecture § 9](docs/developer/Architecture.md#9-what-is-deliberately-not-here-yet).
 
 ## Licence and credits

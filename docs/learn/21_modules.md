@@ -89,7 +89,7 @@ c.resistor("A0", "GND", 10000)          # a divider, just like the light sensor 
 ```
 
 Water carries current, so wetter soil has less resistance between the prongs: about 1 MΩ dry and 5 kΩ standing
-in water. In this divider, dry soil reads near 0 and water reads 682. **Drag the slider** on its card.
+in water. In this divider, dry soil reads near 0 and water reads 682. **Drag the slider** in its row on the bench.
 
 ```
 soil  20% of the way to water: A0 reads   28  (water it)

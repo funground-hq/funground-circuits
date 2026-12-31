@@ -13,7 +13,7 @@ Every number on this page is **simulated**: solved by the circuit's models, not 
 python examples/04_night_light.py
 ```
 
-Drag the slider on the **LDR1** card all the way left (dark). The yellow LED lights. Drag it right (bright), and past
+Drag the slider in the **LDR1** row all the way left (dark). The yellow LED lights. Drag it right (bright), and past
 about 10 lux it goes out. That is the whole gadget: the light sensor makes a voltage on A0, the code reads it, and
 if the reading is below 512 the code switches D9 on. [Lesson 4](../04_a_night_light.md) explains each part.
 

@@ -12,14 +12,14 @@
 python examples/07_mistakes.py
 ```
 
-Point at each card with a coloured border.
+Point at each part with a coloured box round it.
 
 ## What you see
 
-![The bench titled "What went wrong?". The "no resistor" LED glows bright red with 115 mA and has a red border. The "backwards" LED is dark with an orange border and shows −5 V. The "loose wire" resistor has an orange border and 0 A. Pin D9 has a red border and 115 mA. On the right, four red messages explain each problem.](../images/mistakes.png)
+![The bench titled "What went wrong?". A diagram shows three wires from the Uno. The "no resistor" LED on D9 glows bright red in a red box, with dots moving through its wire. The "backwards" LED is dark in an orange box. The "loose wire" resistor is in an orange box and its far end is an open ring marked "not joined". In the list, the rows for these three and for pin D9 have coloured borders. Under the diagram, four red messages explain each problem.](../images/mistakes.png)
 
-A **red** border means too much: a part is past its rating, or a source is shorted. An **orange** border means
-something is missing or the wrong way round. The list on the right gives every problem in words.
+A **red** box means too much: a part is past its rating, or a source is shorted. An **orange** box means
+something is missing or the wrong way round. The red text under the diagram gives every problem in words.
 
 The six kinds of problem are below. Each has a name the code uses (its `kind`), a picture, and the message the solver
 really gives. You can list them yourself:
@@ -65,7 +65,7 @@ R1 turns 532 mW into heat, more than its 250 mW rating (a common 1/4 W resistor)
 ```
 
 ```
-backwards is reverse biased: its cathode is 5 V above its anode, so only 5 pA flows. An LED conducts only from
+backwards is reverse biased: its cathode is 5 V above its anode, so only 0 A flows. An LED conducts only from
 anode (+) to cathode (-).
 ```
 
@@ -97,8 +97,8 @@ simulated version of a wire that has slipped out of its hole. Often it is a typi
          R1
 ```
 
-Build it: `c = circuits.Circuit(); nano = circuits.Nano(c); c.resistor("A0", "x", 10_000)`, then
-`nano.analog_read("A0")`. Among the problems:
+Build it: `c = circuits.Circuit(); uno = circuits.Uno(c); c.resistor("A0", "x", 10_000)`, then
+`uno.analog_read("A0")`. Among the problems:
 
 ```
 A0 is not joined to anything that sets its voltage (an open circuit). A meter there reads whatever it picks up.
@@ -155,10 +155,10 @@ Voltages are always measured from somewhere. Without a **ground**, the solver ca
 ## Change it
 
 1. **Fix all three.** In the example, put a 220 Ω resistor before the "no resistor" LED, swap the nets of
-   "backwards", and join `"loose"` to an LED going to GND. Run it again. No borders.
+   "backwards", and join `"loose"` to an LED going to GND. Run it again. No coloured boxes.
 2. **Make a typing mistake.** Write `"gnd"` for one end and `"GND"` for another. Both are taken as ground, so it
    still works. Now try `"Gnd"`: that is just a net name, and you get an `open` problem.
-3. **Short the board.** Add `c.switch("D9", "GND", closed=True)` to a new Nano with pin 9 HIGH. The pin gives
+3. **Short the board.** Add `c.switch("D9", "GND", closed=True)` to a new Uno with pin 9 HIGH. The pin gives
    200 mA, five times its absolute maximum.
 
 ## Islands

@@ -5,7 +5,8 @@
 **You will** find out what each part's model leaves out, how sure each one is, and why a simplified model is still
 good for learning.
 
-**Open it:** any example. Point at a part on the bench: after its explanation comes `Model:` and what it assumes.
+**Open it:** no example is needed: type the lines below. (In a circuit big enough to be drawn as cards, pointing at
+a card also shows `Model:` and what the part's model assumes.)
 
 ## Run it
 
@@ -98,8 +99,8 @@ A **datasheet** is the maker's document about a part. "Typical" means a middle v
 | LED | simplified | A diode curve fitted to its colour's forward voltage at 10 mA | Its light: brightness is taken as current ÷ 20 mA. Differences between LEDs |
 | Light sensor | typical | R = 10 kΩ × (lux ÷ 10)^−0.7, between 100 Ω and 1 MΩ | Real ones take tens of milliseconds to respond, and vary a lot from one to the next |
 | Capacitor | ideal | Charges in small steps of time; the solver picks each step's length so it is off by less than 0.1 % | Leaking, and its own small resistance |
-| Nano pin | simplified | Output: 5 V or 0 V behind 25 Ω. Input: 100 MΩ to GND. Pull-up: 35 kΩ | The real sag is a curve, not a straight line, and every chip differs a little |
-| Nano 5V and 3V3 | simplified | A steady supply with a fraction of an ohm inside | Any limit on how much current they can give |
+| Uno pin | simplified | Output: 5 V or 0 V behind 25 Ω. Input: 100 MΩ to GND. Pull-up: 35 kΩ | The real sag is a curve, not a straight line, and every chip differs a little |
+| Uno 5V and 3V3 | simplified | A steady supply with a fraction of an ohm inside | Any limit on how much current they can give |
 
 The pin's numbers are all in one place, `circuits.PIN_MODEL`:
 

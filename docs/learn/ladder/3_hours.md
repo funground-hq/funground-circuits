@@ -32,7 +32,7 @@ python examples/ladder/night_light_predict.py
 
 For each row it prints your prediction, the textbook formula's, the simulated value and the differences. Check the
 simulated ones yourself on the bench: run `examples/04_night_light.py`, set the light sensor to 2 lux, then 100 lux,
-and read A0 and the LED's current on their cards, or put the voltmeter on A0 ([lesson 11](../11_measuring.md)).
+and read A0 under the A0 pin and the LED's current in the LED1 row (point at it), or put the voltmeter on A0 ([lesson 11](../11_measuring.md)).
 
 ## 3. Explain (about 1 hour 30 minutes)
 
@@ -51,7 +51,7 @@ LED current, LED on
 ```
 
 The textbook took 2 V for the LED and nothing for the pin. The model's yellow LED drops 2.11 V at this current,
-and the pin is 25 Ω behind its 5 V: (5 − 2.11) ÷ (220 + 25) = 11.8 mA. **Check it:** the LED card shows its volts.
+and the pin is 25 Ω behind its 5 V: (5 − 2.11) ÷ (220 + 25) = 11.8 mA. **Check it:** point at the LED and its row shows its volts.
 
 ```
 A0 reads at 2 lux

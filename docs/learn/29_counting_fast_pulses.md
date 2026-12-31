@@ -34,7 +34,7 @@ python examples/32_wheel_speed.py
 
 ## Counting with an interrupt
 
-On an Uno or Nano only pins **2 and 3** can start an interrupt. In Arduino code:
+On an Uno (or a Nano) only pins **2 and 3** can start an interrupt. In Arduino code:
 
 ```cpp
 volatile unsigned long count = 0;

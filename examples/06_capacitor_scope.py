@@ -4,12 +4,12 @@ import funground as f
 import funground_circuits as circuits
 
 c = circuits.Circuit("Charging a capacitor")
-nano = circuits.Nano(c)
+uno = circuits.Uno(c)
 c.resistor("D9", "A0", 10_000)
 c.capacitor("A0", "GND", 100e-6)
 # The voltmeter starts across R1 (D9 to A0); click its card to move its leads. Point at the scope to read a moment;
 # click there to leave a marker, then point one time constant later: A0 has climbed about 63 % of the way.
-bench = circuits.Bench(nano, scope=["D9", "A0"], scope_seconds=8, voltmeter=("D9", "A0"))
+bench = circuits.Bench(uno, scope=["D9", "A0"], scope_seconds=8, voltmeter=("D9", "A0"))
 
 
 def setup():
@@ -17,7 +17,7 @@ def setup():
 
 
 def draw():
-    nano.write(9, int(c.time // 2) % 2 == 0)  # the circuit's own clock, not the frame count
+    uno.write(9, int(c.time // 2) % 2 == 0)  # the circuit's own clock, not the frame count
     bench.update()
     bench.draw()
 

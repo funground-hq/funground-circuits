@@ -46,7 +46,8 @@ def fade_level(reading, dark=512):
 python examples/ladder/night_light_parts.py
 ```
 
-It lists the parts to buy and each one's size, from `funground_circuits.bodies`: the Nano (45 × 18 mm), its USB
+It lists the parts to buy and each one's size, from `funground_circuits.bodies`. This small project uses the Nano, the
+smaller board (it has the same chip and the same code as the Uno): the Nano (45 × 18 mm), its USB
 socket, the light sensor, two resistors and the LED. Three need the case to open over them: the LED (to be seen), the
 light sensor (to see the room) and the USB socket (for power). Each size says **nominal**, how far a real part may be
 off, and where the number comes from. Where the source gives no height, it says so: **measure yours**. Before day 2,
